@@ -48,7 +48,7 @@ const shopData = JSON.parse(await readFile(join(PUBLIC_DIR, 'assets/data/shop.js
 async function iconSet(sub) { try { return new Set((await readdir(join(PUBLIC_DIR, 'assets/build-icons', sub))).filter(x => x.endsWith('.png')).map(x => x.replace(/\.png$/, ''))); } catch { return new Set(); } }
 const ctx = buildContext(dataset, builds, { items: await iconSet('items'), runes: await iconSet('runes') });
 ctx.shop = shopData;
-const APP_VERSION = '3.1';
+const APP_VERSION = '3.2';
 const lcu = new LcuReadOnly(ctx);
 const lolAssistant = new LolAssistantService(ctx, lcu);
 const lolClient = new LolClientService(ctx, lcu);
@@ -102,7 +102,7 @@ try {
   if (savedFlash && Array.isArray(savedFlash.records)) pendingFlashRestore = savedFlash;
 } catch { /* 首次运行或文件损坏时忽略，不影响启动 */ }
 let flashWriteChain = Promise.resolve();
-const EMPTY_FLASH = Object.freeze({ sessionId: null, version: 0, clockBasis: 'game', gameTime: null, baseCooldownSec: 300, adjustStepSec: 10, urgentSec: 15, readyDisplayMs: 3000, minRemainingMs: 1000, timers: [] });
+const EMPTY_FLASH = Object.freeze({ sessionId: null, version: 0, clockBasis: 'game', gameTime: null, baseCooldownSec: 300, adjustStepSec: 10, urgentSec: 15, readyDisplayMs: 5000, minRemainingMs: 1000, timers: [] });
 function flashStateOf(session) {
   try { return session ? session.flashPublicState() : { ...EMPTY_FLASH, timers: [] }; } catch { return { ...EMPTY_FLASH, timers: [] }; }
 }
@@ -295,7 +295,7 @@ function compareVersionParts(a, b) {
 }
 // 离线检查更新：只读取本机可选的更新清单，不发起任何网络请求。
 // 清单查找顺序：LIVE_COACH_UPDATE_MANIFEST 环境变量 -> live-coach-data/update/manifest.json -> live-coach/update.json -> 程序根目录/update.json
-// 清单格式：{ "version": "3.1", "title": "可选标题", "notes": ["条目"] 或 "说明", "url": "https://..."（可选）, "publishedAt": "可选" }
+// 清单格式：{ "version": "3.2", "title": "可选标题", "notes": ["条目"] 或 "说明", "url": "https://..."（可选）, "publishedAt": "可选" }
 async function checkForUpdate() {
   const checkedAt = new Date().toISOString();
   const currentVersion = APP_VERSION;
@@ -324,7 +324,7 @@ async function checkForUpdate() {
   const latestParts = parseVersionParts(latestVersion);
   const currentParts = parseVersionParts(currentVersion);
   if (!latestParts || !currentParts) {
-    return { ok: false, code: 'UPDATE_MANIFEST_INVALID', currentVersion, source: 'local-manifest', offline: true, checkedAt, message: '本机更新清单缺少有效的版本号（示例：3.1）。' };
+    return { ok: false, code: 'UPDATE_MANIFEST_INVALID', currentVersion, source: 'local-manifest', offline: true, checkedAt, message: '本机更新清单缺少有效的版本号（示例：3.2）。' };
   }
   const hasUpdate = compareVersionParts(latestParts, currentParts) > 0;
   const notesRaw = manifest?.notes;

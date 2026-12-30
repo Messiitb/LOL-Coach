@@ -1,5 +1,5 @@
 /**
- * 敌方召唤师技能冷却估算器（玩家上报后的估算，不读取游戏内存、不识别画面、不自动判断是否交技能）。
+ * 敌方召唤师技能冷却估算器（玩家上报、计分板点击、聊天播报 OCR 后的估算；不读取游戏内存）。
  *
  * 这里是唯一权威状态：记录保存在 CoachSession 持有的 FlashTimerStore 里，
  * 界面只通过 /api/flash 发送明确动作并读取服务端返回的权威快照。
@@ -15,7 +15,8 @@
 export const FLASH_BASE_COOLDOWN_SEC = 300;
 export const FLASH_ADJUST_STEP_SEC = 10;
 export const FLASH_URGENT_SECONDS = 15;
-export const FLASH_READY_DISPLAY_MS = 3000;
+// 计时转好后保留 5 秒再自动收起（界面显示“UP / 预计可用”）。
+export const FLASH_READY_DISPLAY_MS = 5000;
 export const FLASH_MIN_REMAINING_MS = 1000;
 export const FLASH_MAX_HASTE = 1000;
 export const FLASH_MAX_ADJUST_DELTA_SEC = 600;
@@ -28,6 +29,7 @@ export const FLASH_SOURCES = Object.freeze({
   manual: '手动上报',
   voice: '语音上报',
   scoreboard: '计分板上报',
+  chat: '聊天播报',
 });
 
 export const FLASH_HASTE_SOURCES = Object.freeze({
@@ -303,7 +305,7 @@ export class FlashTimerStore {
 
     const source = input.source === undefined || input.source === null || input.source === '' ? 'manual' : String(input.source);
     if (!Object.prototype.hasOwnProperty.call(FLASH_SOURCES, source)) {
-      return fail(400, 'FLASH_BAD_SOURCE', '数据来源只能是手动、语音或计分板。');
+      return fail(400, 'FLASH_BAD_SOURCE', '数据来源只能是手动、语音、计分板或聊天播报。');
     }
     const sourceLabel = FLASH_SOURCES[source];
 
@@ -434,6 +436,12 @@ export class FlashTimerStore {
     const previous = this.records.get(mapKey);
     if (!previous && this.records.size >= FLASH_MAX_RECORDS) {
       return fail(409, 'FLASH_FULL', `同时最多保留 ${FLASH_MAX_RECORDS} 条召唤师技能计时，请先清除不需要的记录。`);
+    }
+    // 聊天播报（队友/计分板/死亡回放点击）在计时期间重复出现只记一次：
+    // 同一条播报被 OCR 再次读到，或队友重复点同一个技能图标，都不刷新、不延长已有计时。
+    if (previous && source === 'chat' && reportGameTime < previous.readyAtGameTime) {
+      const flash = this.publicState(now, reportGameTime);
+      return { ok: true, deduped: true, record: flash.timers.find(t => t.id === previous.id) ?? null, flash };
     }
     if (this.lastGameTime === null || reportGameTime > this.lastGameTime) this.lastGameTime = reportGameTime;
     if (this.gameStartWall === null && reportGameTime > 0) this.gameStartWall = now - reportGameTime * 1000;

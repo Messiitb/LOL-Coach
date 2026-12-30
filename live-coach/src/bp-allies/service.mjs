@@ -59,7 +59,7 @@ export class BpAlliesService {
     this.stats = { jobs: 0 };
   }
 
-  // 对外：当前 BP 的队友战绩公共状态；不在 BP 时返回 null
+  // 对外：当前 BP 的双方玩家战绩公共状态（不含自己）；不在 BP 时返回 null
   state() {
     this._sync();
     if (!this.sessionKey || !this.team) return null;
@@ -68,7 +68,8 @@ export class BpAlliesService {
       sessionId: this.sessionId,
       selfSlot: this.team.find(a => a.isSelf)?.slot ?? null,
       provider: this._providerPublic(now),
-      allies: this.team.map(a => this._publicAlly(a, now)),
+      allies: this.team.filter(a => a.side !== 'enemy').map(a => this._publicAlly(a, now)),
+      enemies: this.team.filter(a => a.side === 'enemy').map(a => this._publicAlly(a, now)),
     };
   }
 
@@ -92,7 +93,7 @@ export class BpAlliesService {
     const hasSlot = slot !== undefined && slot !== null;
     if (!hasScope && !hasSlot) return { ok: false, http: 400, error: { code: 'BAD_REQUEST', message: '需要 scope="visible" 或 slot。' } };
     if (hasScope && scope !== 'visible') return { ok: false, http: 400, error: { code: 'BAD_REQUEST', message: 'scope 仅支持 "visible"。' } };
-    if (hasSlot && (typeof slot !== 'string' || !/^slot-\d+$/.test(slot))) return { ok: false, http: 400, error: { code: 'BAD_REQUEST', message: 'slot 格式无效。' } };
+    if (hasSlot && (typeof slot !== 'string' || !/^(?:slot|enemy)-\d+$/.test(slot))) return { ok: false, http: 400, error: { code: 'BAD_REQUEST', message: 'slot 格式无效。' } };
     if (hasScope && hasSlot) return { ok: false, http: 400, error: { code: 'BAD_REQUEST', message: 'scope 与 slot 只能二选一。' } };
     if (sessionId !== undefined && sessionId !== null && sessionId !== this.sessionId) {
       return { ok: false, http: 409, error: { code: 'STALE_SESSION', message: '选人会话已切换，请刷新后再试。' } };
@@ -161,7 +162,9 @@ export class BpAlliesService {
     }
     const bp = snap?.bp;
     const identity = snap?.identity;
-    const active = Boolean(bp?.active && identity && Array.isArray(identity.allies) && identity.allies.length);
+    const hasAllies = Array.isArray(identity?.allies) && identity.allies.length > 0;
+    const hasEnemies = Array.isArray(identity?.enemies) && identity.enemies.length > 0;
+    const active = Boolean(bp?.active && identity && (hasAllies || hasEnemies));
     if (!active) {
       if (this.sessionKey !== null) this._clearSession();
       return;
@@ -179,45 +182,51 @@ export class BpAlliesService {
   }
 
   _buildTeam(bp, identity, snap, now) {
-    const myTeam = new Map();
-    for (const m of Array.isArray(bp?.myTeam) ? bp.myTeam : []) {
-      const cell = Number(m?.cellId);
-      if (Number.isFinite(cell)) myTeam.set(cell, m);
-    }
     const selfProfile = cleanName(snap?.profileName);
     const team = [];
-    for (const ident of identity.allies) {
-      const cellId = Number(ident?.cellId);
-      if (!Number.isFinite(cellId)) continue;
-      const mt = myTeam.get(cellId) || {};
-      const champion = mt.champion && typeof mt.champion === 'object' ? mt.champion : null;
-      const championId = Number(mt.championId || mt.intentId || champion?.id || 0) || 0;
-      const position = String(ident.assignedPosition || mt.assignedPosition || '').toLowerCase();
-      const role = POS_TO_ROLE[position] || 'UNKNOWN';
-      const hidden = Boolean(ident.hidden);
-      const rawPuuid = !hidden && typeof ident.puuid === 'string' && ident.puuid.length >= 8 && ident.puuid.length <= 128 ? ident.puuid : null;
-      let displayName = null;
-      let visibility = 'anonymous';
-      if (hidden) visibility = 'hidden';
-      else if (rawPuuid) {
-        const name = cleanName(ident.displayName) || (ident.isSelf ? selfProfile : null);
-        if (name) { displayName = name; visibility = 'visible'; } else visibility = 'anonymous';
-      } else visibility = 'anonymous';
-      team.push({
-        slot: `slot-${cellId}`,
-        cellId,
-        puuid: visibility === 'visible' ? rawPuuid : null,
-        displayName: visibility === 'visible' ? displayName : null,
-        isSelf: Boolean(ident.isSelf),
-        role,
-        roleLabel: ROLE_LABELS[role],
-        championId,
-        championName: String(champion?.name || ''),
-        championIcon: champion?.portrait || (championId ? `/assets/icons/${championId}.png` : null),
-        visibility,
-        assignedPosition: position,
-      });
-    }
+    const addSide = (rawList, rawTeam, side) => {
+      const byCell = new Map();
+      for (const m of Array.isArray(rawTeam) ? rawTeam : []) {
+        const cell = Number(m?.cellId);
+        if (Number.isFinite(cell)) byCell.set(cell, m);
+      }
+      for (const ident of Array.isArray(rawList) ? rawList : []) {
+        const cellId = Number(ident?.cellId);
+        if (!Number.isFinite(cellId)) continue;
+        const mt = byCell.get(cellId) || {};
+        const champion = mt.champion && typeof mt.champion === 'object' ? mt.champion : null;
+        const championId = Number(mt.championId || mt.intentId || champion?.id || 0) || 0;
+        const position = String(ident.assignedPosition || mt.assignedPosition || '').toLowerCase();
+        const role = POS_TO_ROLE[position] || 'UNKNOWN';
+        const hidden = Boolean(ident.hidden);
+        const rawPuuid = !hidden && typeof ident.puuid === 'string' && ident.puuid.length >= 8 && ident.puuid.length <= 128 ? ident.puuid : null;
+        const isSelf = side === 'ally' && Boolean(ident.isSelf);
+        let displayName = null;
+        let visibility = 'anonymous';
+        if (hidden) visibility = 'hidden';
+        else if (rawPuuid) {
+          const name = cleanName(ident.displayName) || (isSelf ? selfProfile : null);
+          if (name) { displayName = name; visibility = 'visible'; } else visibility = 'anonymous';
+        } else visibility = 'anonymous';
+        team.push({
+          slot: `${side === 'enemy' ? 'enemy' : 'slot'}-${cellId}`,
+          side,
+          cellId,
+          puuid: visibility === 'visible' ? rawPuuid : null,
+          displayName: visibility === 'visible' ? displayName : null,
+          isSelf,
+          role,
+          roleLabel: ROLE_LABELS[role],
+          championId,
+          championName: String(champion?.name || ''),
+          championIcon: champion?.portrait || (championId ? `/assets/icons/${championId}.png` : null),
+          visibility,
+          assignedPosition: position,
+        });
+      }
+    };
+    addSide(identity.allies, bp?.myTeam, 'ally');
+    addSide(identity.enemies, bp?.theirTeam, 'enemy');
     return team;
   }
 
@@ -398,6 +407,7 @@ export class BpAlliesService {
   _baseAlly(ally) {
     return {
       slot: ally.slot,
+      side: ally.side || 'ally',
       cellId: ally.cellId,
       role: ally.role,
       roleLabel: ally.roleLabel,
@@ -446,7 +456,7 @@ export class BpAlliesService {
       const status = data.recent && data.recent.games > 0 ? (missing.length ? 'partial' : 'ready') : 'empty';
       const item = {
         ...base, visibility: 'visible', status, recent: status === 'empty' ? null : data.recent,
-        rank: data.rank, champions: data.champions || [], scope: data.scope,
+        rank: data.rank, champions: data.champions || [], recentGames: Array.isArray(data.recentGames) ? data.recentGames : [], scope: data.scope,
         source: 'cache', fetchedAt: cached.fetchedAt,
         cache: { hit: true, stale, expiresAt: cached.expiresAt },
         refreshing: active,

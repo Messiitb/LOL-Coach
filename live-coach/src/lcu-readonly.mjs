@@ -29,15 +29,8 @@ function publicIdentityName(player) {
   return raw.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, IDENTITY_NAME_MAX) || null;
 }
 
-/**
- * 仅服务端内部使用的己方玩家身份快照（绝不放进 lastState 或响应）。
- * 只读取客户端已经公开的 myTeam 字段：隐藏（nameVisibilityType=HIDDEN）与匿名玩家不保留 PUUID、显示名与可见性。
- * 返回的 allies 仅用于 BpAlliesService 查询/缓存，puuid 与 displayName 不会下发给前端。
- */
-export function extractBpIdentity(cs, now = Date.now()) {
-  const localCellId = Number(cs?.localPlayerCellId);
-  const rawTeam = Array.isArray(cs?.myTeam) ? cs.myTeam : [];
-  const allies = rawTeam.map(p => {
+function extractIdentityTeam(rawTeam, localCellId) {
+  return (Array.isArray(rawTeam) ? rawTeam : []).map(p => {
     const cellId = Number(p?.cellId);
     const visibility = String(p?.nameVisibilityType ?? '').toUpperCase();
     const hidden = visibility === 'HIDDEN';
@@ -56,12 +49,31 @@ export function extractBpIdentity(cs, now = Date.now()) {
       assignedPosition: String(p?.assignedPosition ?? '').toLowerCase(),
     };
   }).filter(a => a.hidden || a.cellId >= 0).sort((a, b) => a.cellId - b.cellId);
-  const fingerprint = allies.map(a => {
+}
+
+function identityFingerprintPart(list) {
+  return list.map(a => {
     const idPart = a.hidden ? 'hidden' : a.puuid ? createHash('sha256').update(a.puuid).digest('hex').slice(0, 16) : 'anon';
     return `${a.cellId}:${idPart}`;
   }).join('|');
+}
+
+/**
+ * 仅服务端内部使用的当前对局玩家身份快照（绝不放进 lastState 或响应）。
+ * 只读取客户端已经公开的 myTeam（allies）与 theirTeam（enemies）字段：
+ * 隐藏（nameVisibilityType=HIDDEN）与匿名玩家不保留 PUUID、显示名与可见性；
+ * 返回的 allies / enemies 仅用于 BpAlliesService 查询/缓存，puuid 与 displayName 不会下发给前端。
+ */
+export function extractBpIdentity(cs, now = Date.now()) {
+  const localCellId = Number(cs?.localPlayerCellId);
+  const allies = extractIdentityTeam(cs?.myTeam, localCellId);
+  const enemies = extractIdentityTeam(cs?.theirTeam, localCellId).map(p => ({ ...p, isSelf: false }));
+  // 己方指纹保持原有口径；只有敌方名单存在时才追加敌方部分，避免改变原有指纹。
+  const allyFp = identityFingerprintPart(allies);
+  const enemyFp = enemies.length ? identityFingerprintPart(enemies) : '';
+  const fingerprint = enemyFp ? `${allyFp}||e:${enemyFp}` : allyFp;
   const sessionKey = createHash('sha256').update(`bp-session:${fingerprint}`).digest('hex');
-  return { localCellId, allies, sessionKey, updatedAt: now };
+  return { localCellId, allies, enemies, sessionKey, updatedAt: now };
 }
 
 function publicChampion(ctx, rawId) {

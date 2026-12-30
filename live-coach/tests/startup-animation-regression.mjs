@@ -121,12 +121,12 @@ check('启动动画在屏幕中央的小透明窗播放，主窗口离屏隐藏�
   && /width:\s*100vw/.test(css) && /height:\s*100vh/.test(css)
   && !/58vw/.test(css) && !/58vh/.test(css),
   '缺少居中小透明启动窗、主窗口离屏隐藏、动画结束后恢复主窗口或缩小动画的逻辑');
-check('README 已记录启动动画与验证边界，版本号仍为 3.1',
+check('README 已记录启动动画与验证边界，版本号保持 3.2',
   readmeTop.includes('启动动画') && readmeTop.includes('loading.html') && readmeTop.includes('停在最后一帧')
   && readmeTop.includes('startup-animation-regression')
   && readmeTop.includes('transparent.mov') && readmeTop.includes('小透明窗')
-  && desktop.includes('internal const string ExpectedVersion = "3.1";')
-  && readmeTop.includes('版本：3.1'),
+  && desktop.includes('internal const string ExpectedVersion = "3.2";')
+  && readmeTop.includes('版本：3.2'),
   'README 或版本号未同步');
 
 console.log('STARTUP_ANIMATION_REGRESSION ' + passed + '/' + passed + ' PASS');

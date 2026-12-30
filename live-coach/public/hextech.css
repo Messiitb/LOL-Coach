@@ -2320,38 +2320,9 @@ body.bp-standalone .bpwin-brand strong {
 
 /* 去掉 BP 侧浮窗右侧的细滚动条：拆分对位分路后内容在一屏内；仍可滚轮滚动，只是不显示滚动条。 */
 html.bp-standalone,
-body.bp-standalone,
-html.lanes-standalone,
-body.lanes-standalone { scrollbar-width: none; -ms-overflow-style: none; }
+body.bp-standalone { scrollbar-width: none; -ms-overflow-style: none; }
 html.bp-standalone::-webkit-scrollbar,
-body.bp-standalone::-webkit-scrollbar,
-html.lanes-standalone::-webkit-scrollbar,
-body.lanes-standalone::-webkit-scrollbar { width: 0; height: 0; display: none; }
-
-/* ---- BP 对位分路独立窗（?laneswin=1）：贴在屏幕右下角的小窗 ---- */
-body.lanes-standalone {
-  min-width: 0 !important;
-  width: 100%;
-  overflow-x: hidden;
-  background: var(--hx-page) !important;
-  color: var(--hx-ink);
-}
-body.lanes-standalone .bg-aurora,
-body.lanes-standalone .topbar,
-body.lanes-standalone .tabs,
-body.lanes-standalone .site-foot { display: none !important; }
-body.lanes-standalone [data-view-panel]:not(#bpView) { display: none !important; }
-body.lanes-standalone #bpView { display: block !important; max-width: none !important; padding: 0 !important; }
-body.lanes-standalone #main { max-width: none !important; padding: 8px 9px 10px !important; }
-body.lanes-standalone .bp-standalone-bar { min-height: 38px; padding: 5px 9px; gap: 6px; }
-body.lanes-standalone .bpwin-brand { gap: 6px; }
-body.lanes-standalone .bpwin-mark { width: 22px; height: 22px; border-radius: 6px; font-size: 10px; }
-body.lanes-standalone .bpwin-brand strong { font-size: 13px; letter-spacing: .01em; white-space: nowrap; }
-body.lanes-standalone .bpwin-brand em { display: none; }
-body.lanes-standalone .bpwin-actions { gap: 6px; margin-left: auto; }
-body.lanes-standalone .bpwin-close { min-height: 24px; height: 24px; padding: 0 8px; font-size: 10.5px; }
-body.lanes-standalone .bpc-block,
-body.lanes-standalone .bpc-wait { margin: 0; }
+body.bp-standalone::-webkit-scrollbar { width: 0; height: 0; display: none; }
 
 /* ============ F 选择器 / 语音 / 提示 ============ */
 .picker-backdrop,

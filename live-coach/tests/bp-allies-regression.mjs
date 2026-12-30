@@ -503,4 +503,124 @@ function makeHarness(opts = {}) {
   check('接入：state 输出 5 名队友且无身份字段泄露', st && st.allies.length === 5 && !JSON.stringify(st).includes('puuid-'));
 }
 
+// ---------------------------------------------------------------------------
+// 9. 当前对局除自己外其余九人：theirTeam（敌方 5 人）也纳入近期战绩
+// ---------------------------------------------------------------------------
+const EPU = { e1: 'puuid-enemy-0001', e2: 'puuid-enemy-0002', eHidden: 'puuid-enemy-hidden-0003', eAnon: 'puuid-enemy-anon-0004', e5: 'puuid-enemy-0005' };
+function makeCsWithEnemies() {
+  const cs = makeCs();
+  cs.theirTeam = [
+    { cellId: 5, puuid: EPU.e1, gameName: '敌方一', nameVisibilityType: 'VISIBLE', assignedPosition: 'top', championId: 86 },
+    { cellId: 6, puuid: EPU.e2, gameName: '敌方二', nameVisibilityType: 'VISIBLE', assignedPosition: 'jungle', championId: 121 },
+    { cellId: 7, puuid: EPU.eHidden, gameName: '敌方隐藏', nameVisibilityType: 'HIDDEN', assignedPosition: 'middle', championId: 238 },
+    { cellId: 8, puuid: EPU.eAnon, gameName: '敌方匿名', nameVisibilityType: 'ANONYMOUS', assignedPosition: 'bottom', championId: 145 },
+    { cellId: 9, puuid: EPU.e5, gameName: '敌方五', nameVisibilityType: 'VISIBLE', assignedPosition: 'utility', championId: 111 },
+  ];
+  return cs;
+}
+function makeBpWithEnemies() {
+  const bp = makeBp();
+  bp.theirTeam = [
+    { cellId: 5, championId: 86, champion: { id: 86, name: '盖伦', portrait: '/assets/icons/86.png' }, assignedPosition: 'top' },
+    { cellId: 6, championId: 121, champion: { id: 121, name: '凯隐', portrait: '/assets/icons/121.png' }, assignedPosition: 'jungle' },
+    { cellId: 7, championId: 238, champion: { id: 238, name: '劫', portrait: '/assets/icons/238.png' }, assignedPosition: 'middle' },
+    { cellId: 8, championId: 145, champion: { id: 145, name: '卡莎', portrait: '/assets/icons/145.png' }, assignedPosition: 'bottom' },
+    { cellId: 9, championId: 111, champion: { id: 111, name: '纳亚菲利', portrait: '/assets/icons/111.png' }, assignedPosition: 'utility' },
+  ];
+  return bp;
+}
+
+{
+  const id = extractBpIdentity(makeCsWithEnemies(), 100);
+  const byCell = new Map(id.enemies.map(a => [a.cellId, a]));
+  check('身份：theirTeam 生成 5 名敌方，isSelf 恒为 false，可见敌方保留 PUUID/显示名',
+    id.enemies.length === 5 && byCell.get(5).puuid === EPU.e1 && byCell.get(5).displayName === '敌方一' &&
+    byCell.get(6).displayName === '敌方二' && [...id.enemies].every(a => a.isSelf === false));
+  check('身份：敌方 HIDDEN / ANONYMOUS 不保留 PUUID 与显示名',
+    byCell.get(7).hidden === true && byCell.get(7).puuid === null && byCell.get(7).displayName === null &&
+    byCell.get(8).anonymous === true && byCell.get(8).puuid === null && byCell.get(8).displayName === null);
+  const swapped = makeCsWithEnemies(); swapped.theirTeam[0] = { ...swapped.theirTeam[0], puuid: 'puuid-enemy-0099' };
+  check('身份：换敌方玩家后会话指纹改变', extractBpIdentity(swapped, 200).sessionKey !== id.sessionKey);
+  const allyOnly = extractBpIdentity(makeCs(), 300);
+  check('身份：旧 myTeam-only 快照 enemies 为空数组且 allies 不变', Array.isArray(allyOnly.enemies) && allyOnly.enemies.length === 0 && allyOnly.allies.length === 5);
+}
+
+{
+  let now = 1000000;
+  const id = extractBpIdentity(makeCsWithEnemies(), now);
+  const snap = { bp: makeBpWithEnemies(), identity: id, profileName: '我本尊' };
+  const calls = [];
+  const dataWithGames = (win) => {
+    const d = sampleData(win);
+    d.recentGames = [
+      { win: true, kills: 5, deaths: 0, assists: 4, championId: 222, championName: '金克丝' },
+      { win: false, kills: 1, deaths: 3, assists: 2, championId: 22, championName: '艾希' },
+    ];
+    return d;
+  };
+  const provider = {
+    id: 'mock', label: 'Mock 数据源', riskNotice: null,
+    async fetchRecent(args) {
+      calls.push({ puuid: args.puuid, slot: args.slot });
+      return dataWithGames(calls.length % 2 === 1);
+    },
+  };
+  const cache = new AlliesCache({ freshMs: 10000, hardMs: 50000, negativeMs: 5000, now: () => now });
+  const service = new BpAlliesService({
+    provider, cache, snapshot: () => snap, accountKey: () => 'acct-9', now: () => now,
+    refreshCooldownMs: 60000, minIntervalMs: 0, maxConcurrent: 3,
+    backoffBaseMs: 1000, backoffMaxMs: 4000, breakerThreshold: 3, breakerCooldownMs: 60000,
+  });
+  service.poll();
+  await waitIdle(service);
+  const st = service.state();
+  check('服务：对局名单同时包含队友（含自己）与敌方 5 人',
+    st && st.allies.length === 5 && st.allies.filter(a => a.isSelf).length === 1 && st.enemies.length === 5);
+  check('服务：请求对象为可见的己方 3 人（含自己，兼容既有口径）与可见敌方 3 人，跳过 1 名隐藏队友、2 名隐藏/匿名敌方',
+    calls.length === 6 && calls.filter(c => c.puuid === PU.self).length === 1 &&
+    calls.filter(c => c.slot.startsWith('enemy-')).length === 3 && calls.filter(c => c.slot.startsWith('slot-')).length === 3 &&
+    calls.every(c => c.puuid !== PU.hidden && c.puuid !== PU.anon && c.puuid !== EPU.eHidden && c.puuid !== EPU.eAnon));
+  const e1 = st.enemies.find(a => a.slot === 'enemy-5');
+  check('服务：敌方项槽位 enemy-<cellId>、side=enemy、isSelf=false，含对局英雄与近 10 局摘要 + 逐场 recentGames',
+    e1 && e1.side === 'enemy' && e1.isSelf === false && e1.cellId === 5 && e1.championId === 86 && e1.championName === '盖伦' &&
+    e1.championIcon === '/assets/icons/86.png' && e1.displayName === '敌方一' && e1.status === 'ready' &&
+    e1.recent && e1.recent.games === 10 && Array.isArray(e1.recentGames) && e1.recentGames.length === 2);
+  const eHidden = st.enemies.find(a => a.slot === 'enemy-7');
+  const eAnon = st.enemies.find(a => a.slot === 'enemy-8');
+  check('服务：隐藏/匿名敌方不请求且状态明确',
+    eHidden.status === 'hidden' && eAnon.status === 'unavailable' && eAnon.errorCode === 'ANONYMOUS_IDENTITY');
+  check('服务：公共状态不含任何 PUUID', !JSON.stringify(st).includes('puuid-') && !JSON.stringify(st).includes('敌方隐藏') && !JSON.stringify(st).includes('敌方匿名'));
+  const refreshed = service.refresh({ slot: 'enemy-5' });
+  check('服务：手动刷新接受 enemy-<cellId> 槽位', refreshed.ok === true && refreshed.accepted.includes('enemy-5'));
+  await waitIdle(service);
+  const bad = service.refresh({ slot: 'enemy-x' });
+  check('服务：手动刷新拒绝非法敌方槽位', bad.ok === false && bad.http === 400 && bad.error?.code === 'BAD_REQUEST');
+  const again = service.refresh({ slot: 'enemy-5' });
+  check('服务：敌方手动刷新同样受冷却约束', again.ok === false && again.http === 429 && again.error?.code === 'REFRESH_COOLDOWN');
+}
+
+{
+  const now = 1760000000000;
+  const mk = (i, win) => ({ win, kills: 5 + (i % 3), deaths: i % 2, assists: 4 + i, championId: 222, championName: '金克丝', queueId: 420, gameCreation: now - i * 1000, durationSec: 1800 });
+  const games = Array.from({ length: 10 }, (_, i) => mk(i, i !== 1 && i !== 4 && i !== 7));
+  const agg = aggregateGames(games, { windowSize: 10 });
+  check('聚合：recentGames 输出最近 10 场逐场摘要（英雄/胜负/KDA）且只含白名单字段',
+    Array.isArray(agg.recentGames) && agg.recentGames.length === 10 &&
+    JSON.stringify(agg.recentGames[0]) === JSON.stringify({ win: true, kills: 5, deaths: 0, assists: 4, championId: 222, championName: '金克丝' }) &&
+    Object.keys(agg.recentGames[0]).join(',') === 'win,kills,deaths,assists,championId,championName');
+  const empty = aggregateGames([], { windowSize: 10 });
+  check('聚合：无数据时 recentGames 为空数组', Array.isArray(empty.recentGames) && empty.recentGames.length === 0);
+}
+
+{
+  const compacted = compactCacheValue({
+    ...sampleData(),
+    recentGames: [{ win: true, kills: 5, deaths: 0, assists: 4, championId: 222, championName: '金克丝', puuid: '不该进入缓存的逐场身份' }],
+  });
+  check('缓存白名单：保留 recentGames 逐场摘要并剥离身份字段',
+    Array.isArray(compacted.recentGames) && compacted.recentGames.length === 1 && compacted.recentGames[0].kills === 5 &&
+    compacted.recentGames[0].championName === '金克丝' && compacted.recentGames[0].puuid === undefined &&
+    !JSON.stringify(compacted).includes('不该进入缓存的身份') && !JSON.stringify(compacted).includes('不该进入缓存的逐场身份'));
+}
+
 console.log(`\nALL PASS (${passed} checks)`);

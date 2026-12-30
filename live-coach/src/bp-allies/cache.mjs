@@ -48,6 +48,14 @@ export function compactCacheValue(data) {
     winRate: Number(c?.winRate) || 0,
     kda: Number(c?.kda) || 0,
   })) : [];
+  const recentGames = Array.isArray(data.recentGames) ? data.recentGames.slice(0, 10).map(g => ({
+    win: Boolean(g?.win),
+    kills: Math.max(0, Number(g?.kills) || 0),
+    deaths: Math.max(0, Number(g?.deaths) || 0),
+    assists: Math.max(0, Number(g?.assists) || 0),
+    championId: Number(g?.championId) || 0,
+    championName: String(g?.championName || '').slice(0, 60),
+  })) : [];
   const s = data.scope && typeof data.scope === 'object' ? data.scope : {};
   const cov = s.coverage && typeof s.coverage === 'object' ? s.coverage : {};
   const scope = {
@@ -63,6 +71,7 @@ export function compactCacheValue(data) {
     recent,
     rank,
     champions,
+    recentGames,
     scope,
     source: SOURCES.has(data.source) ? data.source : 'unknown',
     visibility: 'visible',

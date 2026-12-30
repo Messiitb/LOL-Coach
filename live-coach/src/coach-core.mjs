@@ -45,11 +45,12 @@ export function respawnSecondsAt(level, gameTimeSec) {
 export function normalizeKey(value) {
   return String(value ?? '').trim().toLowerCase().replace(/[\s\-_·'’.,:：!！?？()（）]/g, '');
 }
-// 聊天播报自动计时：同一行 OCR 连续 8 秒看不到才认为已从聊天框滚走；同一英雄同一技能再次“看到新的一行”时，
-// 若上一轮计时仍在冷却且开始不足 60 秒，视为同一播报被重复识别/多人重复报点，不重置（真实双招冷却最短也约 150 秒以上）。
+// 聊天播报自动计时：同一行 OCR 连续 8 秒看不到才认为已从聊天框滚走。
+// 计时期间的重复播报（同一行被再次读到、队友重复点同一个技能）由 FlashTimerStore 的 chat 来源去重，不重置。
 const CAST_LINE_TTL_MS = 8000;
-const CAST_RECAST_MIN_GAP_MS = 60000;
 const CAST_TRACK_KEEP_MS = 10 * 60 * 1000;
+// 手动/关键词报点的计时转好后保留 5 秒（与闪现计时板一致）再自动从“对局计时”收起。
+const MARK_READY_HOLD_MS = 5000;
 /** 两个等长/差一字符的字符串是否至多相差一个字符（用于英雄名 OCR 容错，如「德莱厄斯」被读错一个字）。 */
 function withinOneEdit(a, b) {
   if (Math.abs(a.length - b.length) > 1) return false;
@@ -424,7 +425,11 @@ export class CoachSession {
     const ms = Math.max(0, m.readyAtWall - now), remainingSec = Math.max(0, Math.ceil(ms / 1000));
     return { id: m.id, championId: m.championId, championName: m.championName, portrait: m.portrait, kind: m.kind, key: m.key, name: m.name, icon: m.icon, cooldownSec: m.cooldownSec, remainingSec, elapsedSec: Math.max(0, Math.floor((now - (m.readyAtWall - m.cooldownSec * 1000)) / 1000)), ready: ms <= 0, startedAt: m.startedAt, gameTimeAt: m.gameTimeAt, source: m.source, basis: m.basis };
   }
-  publicMarks(now = Date.now()) { return this.marks.map(m => this.decorateMark(m, now)); }
+  publicMarks(now = Date.now()) {
+    // 转好后停留 5 秒，随后自动消失，不再永久显示“已转好”。
+    this.marks = this.marks.filter(m => now < m.readyAtWall + MARK_READY_HOLD_MS);
+    return this.marks.map(m => this.decorateMark(m, now));
+  }
   undoMark(id) {
     const before = this.marks.length; this.marks = this.marks.filter(m => m.id !== Number(id));
     return { ok: this.marks.length < before, message: this.marks.length < before ? '已撤销这条手动报点。' : '没有找到这条计时。' };
@@ -887,30 +892,29 @@ export class CoachSession {
     return handled;
   }
 
-  /** 一条新出现的“XX使用了YY”播报 → 为该敌方英雄的该召唤师技能启动估算计时并写入“对局计时”。 */
+  /** 一条新出现的“XX使用了YY”播报（队友/计分板/死亡回放点击）→ 写入与计分板点击同一套闪现计时；计时期间重复播报只记一次。 */
   _recordCast(enemy, spell, quote, now) {
-    const existing = this.marks.find(m => m.championId === String(enemy.championId) && m.kind === 'summoner' && m.key === spell);
-    if (existing) {
-      const elapsedMs = now - (existing.readyAtWall - existing.cooldownSec * 1000);
-      // 计时还在走且刚开始不久：多半是同一句播报被 OCR 重复读到、或队友重复点了同一个图标，不重置。
-      if (now < existing.readyAtWall && elapsedMs < CAST_RECAST_MIN_GAP_MS) return { ok: false, message: '这条播报与当前计时对应，不重复重置。' };
-    }
-    const res = this.markSkill({ championId: enemy.championId, kind: 'summoner', key: spell, source: 'ocr', silent: true });
+    const res = this.flashTimers.report(
+      { enemyId: enemy.championId, spellKey: spell, source: 'chat' },
+      { snapshot: this.snapshot, now, sessionId: this.sessionId },
+    );
     if (!res?.ok) return res ?? { ok: false };
-    const mark = res.mark;
-    const cd = Math.max(1, Math.ceil(Number(mark.cooldownSec) || 0));
+    if (res.deduped) return { ok: false, deduped: true, message: '这条播报与当前计时对应，不重复重置。' };
+    const timer = res.record;
+    const name = timer?.spellName || timer?.spellKey || spell;
+    const cd = Math.max(1, Math.ceil(Number(timer?.cooldownSec) || 0));
     const item = this._push(
       'good',
-      `对局计时：${enemy.name} 使用了${mark.name}`,
-      `聊天播报原文：「${quote}」。已从读到这条播报的这一刻起按约 ${cd} 秒估算${mark.name}冷却，并自动显示在「对局计时」里（英雄头像 + 技能图标 + 倒计时）。这是估算，不是游戏官方冷却；符文/装备可能缩短，若识别有误可在计时条上撤销。`,
+      `对局计时：${enemy.name} 使用了${name}`,
+      `聊天播报原文：「${quote}」。已从读到这条播报的这一刻起按约 ${cd} 秒估算${name}冷却，并自动显示在「对局计时」里（英雄头像 + 技能图标 + 倒计时）。这是估算，不是游戏官方冷却；符文/装备可能缩短，若识别有误可在计时条上取消。`,
       { category: 'track', key: `cast-${enemy.championId}-summoner-${spell}`, cooldown: 0 },
     );
     if (item) {
-      item.source = 'screen'; item.evidence = quote; item.markId = mark.id;
-      item.markNote = `已按聊天播报为「${enemy.name}」记下${mark.name}的估算冷却（约 ${cd} 秒）。`;
+      item.source = 'screen'; item.evidence = quote; item.flashId = timer?.id ?? null;
+      item.markNote = `已按聊天播报为「${enemy.name}」记下${name}的估算冷却（约 ${cd} 秒）。`;
       item.championId = String(enemy.championId); item.spell = spell; item.autoTimed = true;
     }
-    this.screen.casts.push({ id: item?.id ?? null, championId: String(enemy.championId), championName: enemy.name, spell, name: mark.name, quote, gameTime: item?.gameTime ?? this.snapshot?.gameTime ?? 0, at: new Date(now).toISOString() });
+    this.screen.casts.push({ id: item?.id ?? null, championId: String(enemy.championId), championName: enemy.name, spell, name, quote, gameTime: item?.gameTime ?? this.snapshot?.gameTime ?? 0, at: new Date(now).toISOString() });
     if (this.screen.casts.length > 8) this.screen.casts.splice(0, this.screen.casts.length - 8);
     return res;
   }
@@ -1081,7 +1085,10 @@ export class CoachSession {
       strengths, improvements, focus,
       timeline: this.timeline.slice(-24), feed: this.feed.slice(-40),
       objectives: { dragonNextAt: this.timers.dragonNextAt, baronNextAt: this.timers.baronNextAt },
-      trackedCalls: this.marks.map(m => ({ champion: m.championName, name: m.name, source: m.source, cooldownSec: m.cooldownSec })),
+      trackedCalls: [
+        ...this.marks.map(m => ({ champion: m.championName, name: m.name, source: m.source, cooldownSec: m.cooldownSec })),
+        ...this.flashTimers.publicState(nowMs, s.gameTime).timers.map(t => ({ champion: t.championName, name: t.spellName, source: t.source, cooldownSec: t.cooldownSec })),
+      ],
       limits: '复盘只基于本机官方实时接口提供的比分、补刀、装备和公开事件；不读取录像细节、不判断队友责任，也没有敌方冷却或战争迷雾信息。它提供训练方向，不是段位/胜率承诺。',
     };
     return this.report;

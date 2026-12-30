@@ -44,7 +44,7 @@ check('首页精简为等待对局板块（内联应用图标 SVG 后仍 < 15500
 check('桌面壳增加系统托盘与关闭到托盘（NotifyIcon / HideToTray / ExitApplication）', desktop.includes('NotifyIcon') && desktop.includes('HideToTray') && desktop.includes('ExitApplication') && desktop.includes('EnsureTray') && desktop.includes('_closeToTray') && desktop.includes('_exiting') && desktop.includes('e.Cancel = true'));
 check('桌面壳新增 tray-preference / hud-preference / theme-tint 分支', desktop.includes('"tray-preference:"') && desktop.includes('"hud-preference:"') && desktop.includes('"theme-tint:"') && desktop.includes('ApplyThemeTint') && desktop.includes('ApplyHudPreference'));
 check('桌面壳两套 tint：浅色暖白 0xE6EDF6FA / 深色玄黑 0xE6080707', desktop.includes('ApplyGlassBackdrop(this, 0xE6EDF6FA)') && desktop.includes('0xE6080707') && desktop.includes('ApplyThemeTint'));
-check('版本号保持 3.1 不升版', server.includes("const APP_VERSION = '3.1';") && index.includes('v3.1'));
+check('版本号保持 3.1 不升版', server.includes("const APP_VERSION = '3.2';") && index.includes('v3.2'));
 check('文档同步设置/主题/托盘修订', read(path.join(root, 'README-使用说明.md')).includes('统一设置弹窗') && read(path.join(here, '..', 'README.md')).includes('统一设置弹窗') && read(path.join(root, 'desktop', 'README.md')).includes('0xE6130A01') && read(path.join(root, '交接提示词-新对话.md')).includes('settings-ui.js'));
 
 console.log('\nSETTINGS_THEME_REGRESSION ' + (fail === 0 ? 'PASS' : 'FAIL') + ' ' + pass + '/' + (pass + fail));

@@ -66,13 +66,13 @@ function isActive(state) {
 function timerRows(a, flash) {
   const board = a.timerBoard || {};
   const rows = [];
-  // 玩家/计分板上报的敌方召唤师技能冷却估算：与既有「对局计时」同列显示，不再新增窗口；到期后 3 秒由服务端收起。
+  // 玩家/计分板/聊天播报上报的敌方召唤师技能冷却估算：与既有「对局计时」同列显示，不再新增窗口；到期后 5 秒由服务端收起。
   const reported = Array.isArray(flash?.timers) ? flash.timers.slice().sort((x, y) => (Number(x.readyAtGameTime) || 0) - (Number(y.readyAtGameTime) || 0) || x.expiresAt - y.expiresAt) : [];
   for (const t of reported) {
     const name = t.championName || '敌方英雄';
     const lane = t.laneLabel || '分路未知';
     const spell = t.spellName || t.spellKey || '闪现';
-    const sourceLabel = t.sourceLabel || (t.source === 'scoreboard' ? '计分板上报' : (t.source === 'voice' ? '语音上报' : '玩家上报'));
+    const sourceLabel = t.sourceLabel || (t.source === 'scoreboard' ? '计分板上报' : (t.source === 'voice' ? '语音上报' : (t.source === 'chat' ? '聊天播报' : '玩家上报')));
     const ready = Boolean(t.ready);
     const urgent = !ready && Boolean(t.urgent);
     const clock = ready ? 'UP · 预计可用' : (t.remainingText || '00:00');

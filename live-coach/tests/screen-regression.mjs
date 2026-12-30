@@ -93,98 +93,121 @@ try {
   // 没有任何对局快照时保持安静：不认识敌方阵容就绝不猜是谁用了技能。
   const lone = new CoachSession('live');
   lone.observeScreen({ lines: ['德莱厄斯使用了闪现'], ocrMs: 400 });
-  check('没有对局快照时不自动计时也不抛错', lone.publicMarks().length === 0 && lone.publicScreen().casts.length === 0);
+  check('没有对局快照时不自动计时也不抛错', lone.publicMarks().length === 0 && lone.publicScreen().casts.length === 0 && lone.flashPublicState(castNow).timers.length === 0);
 
   const castCoach = new CoachSession('live', castCtx);
   castCoach.observe(castSnap(600));
-  check('开局前没有任何召唤师技能计时', castCoach.publicMarks().length === 0 && castCoach.publicState(castNow).assistant.timerBoard.summoners.length === 0);
+  check('开局前没有任何召唤师技能计时', castCoach.publicMarks().length === 0 && castCoach.flashPublicState(castNow).timers.length === 0 && castCoach.publicState(castNow).assistant.timerBoard.summoners.length === 0);
 
-  // 1) 首次读到「德莱厄斯使用了闪现」→ 自动为德莱厄斯记 300 秒闪现计时。
+  // 1) 首次读到「德莱厄斯使用了闪现」→ 写入与计分板点击同一套闪现计时（chat 来源），显示在“对局计时”里。
   castCoach.observeScreen({ lines: ['德莱厄斯使用了闪现'], ocrMs: 480 });
-  let castMarks = castCoach.publicMarks();
-  const flashMark = castMarks.find(m => m.championName === '德莱厄斯' && m.key === '闪现');
-  check('首次读到“XX使用了闪现”自动启动冷却计时', castMarks.length === 1 && flashMark?.kind === 'summoner' && flashMark.cooldownSec === 300 && flashMark.remainingSec === 300 && flashMark.ready === false && flashMark.source === 'ocr');
-  check('计时条目带英雄头像、技能图标与官方中文技能名', flashMark.portrait === '/assets/champion-icons/122.png' && flashMark.icon === '/assets/build-icons/spells/4.png' && flashMark.name === '闪现' && flashMark.championName === '德莱厄斯');
-  check('计时依据写明是聊天播报估算而不是官方冷却', flashMark.basis.includes('按识别到聊天播报/屏幕文字的时刻起算') && !flashMark.basis.includes('按你点按的时刻起算'));
+  let timers = castCoach.flashPublicState(castNow).timers;
+  const flashTimer = timers.find(t => t.championName === '德莱厄斯' && t.spellKey === '闪现');
+  check('首次读到“XX使用了闪现”自动启动闪现计时（聊天播报来源）', timers.length === 1 && flashTimer?.source === 'chat' && flashTimer.sourceLabel === '聊天播报' && flashTimer.cooldownSec === 300 && flashTimer.remainingSec === 300 && flashTimer.ready === false && flashTimer.reportedGameTime === 600);
+  check('计时条目带英雄头像、技能图标与官方中文技能名', flashTimer.portrait === '/assets/champion-icons/122.png' && flashTimer.spellIcon === '/assets/build-icons/spells/4.png' && flashTimer.spellName === '闪现' && flashTimer.championName === '德莱厄斯');
+  check('计时依据写明是聊天播报估算而不是官方冷却', flashTimer.basis.includes('聊天播报') && !flashTimer.basis.includes('按你点按的时刻起算'));
+  check('聊天播报不再写入旧的英雄技能 marks（避免两套计时各显示一份）', castCoach.publicMarks().length === 0);
   let castFeed = castCoach.feed.filter(x => x.autoTimed);
-  check('自动计时写入提醒流并保留播报原文', castFeed.length === 1 && castFeed[0].category === 'track' && castFeed[0].source === 'screen' && castFeed[0].tone === 'good' && castFeed[0].title === '对局计时：德莱厄斯 使用了闪现' && castFeed[0].evidence === '德莱厄斯使用了闪现' && castFeed[0].markId === flashMark.id && castFeed[0].text.includes('聊天播报原文：「德莱厄斯使用了闪现」'));
+  check('自动计时写入提醒流并保留播报原文', castFeed.length === 1 && castFeed[0].category === 'track' && castFeed[0].source === 'screen' && castFeed[0].tone === 'good' && castFeed[0].title === '对局计时：德莱厄斯 使用了闪现' && castFeed[0].evidence === '德莱厄斯使用了闪现' && castFeed[0].flashId === flashTimer.id && castFeed[0].text.includes('聊天播报原文：「德莱厄斯使用了闪现」'));
   let castScreen = castCoach.publicScreen();
   check('屏幕识读面板收到“对局计时”回执', castScreen.casts.length === 1 && castScreen.casts[0].championId === '122' && castScreen.casts[0].championName === '德莱厄斯' && castScreen.casts[0].spell === '闪现' && castScreen.casts[0].name === '闪现' && castScreen.casts[0].quote === '德莱厄斯使用了闪现' && castScreen.casts[0].gameTime === 600);
   let castBoard = castCoach.publicState(castNow).assistant.timerBoard;
-  let castRow = castBoard.summoners.find(r => r.championName === '德莱厄斯' && r.name === '闪现');
-  check('对局计时双招栏显示英雄头像 + 技能图标 + 倒计时', castBoard.summoners.length === 1 && castRow?.portrait === '/assets/champion-icons/122.png' && castRow.icon === '/assets/build-icons/spells/4.png' && castRow.remainingSec === 300 && castRow.clockText === '05:00' && castRow.ready === false);
-  check('播报自动计时只进对局计时，不占用英雄技能栏', castBoard.abilities.length === 0);
+  check('播报自动计时只进闪现计时，不占用英雄技能栏，也不重复出现在双招栏', castBoard.abilities.length === 0 && castBoard.summoners.length === 0 && castCoach.flashPublicState(castNow).timers.length === 1);
 
-  // 2) 同一行被 OCR 连续读到（约 1.4 秒一次）→ 只走秒，不重置、不重复写提醒。
+  // 2) 同一行被 OCR 连续读到（约 2 秒一次）→ 只走秒，不重置、不重复写提醒。
   castNow += 2000;
+  castCoach.observe(castSnap(602));
   castCoach.observeScreen({ lines: ['德莱厄斯使用了闪现'], ocrMs: 460 });
-  castMarks = castCoach.publicMarks();
-  let sameFlash = castMarks.find(m => m.key === '闪现');
-  check('重复识别到同一行播报不重置计时', castMarks.length === 1 && sameFlash.id === flashMark.id && sameFlash.startedAt === flashMark.startedAt && sameFlash.remainingSec === 298);
+  timers = castCoach.flashPublicState(castNow).timers;
+  let sameFlash = timers.find(t => t.championName === '德莱厄斯' && t.spellKey === '闪现');
+  check('重复识别到同一行播报不重置计时', timers.length === 1 && sameFlash.id === flashTimer.id && sameFlash.readyAtGameTime === flashTimer.readyAtGameTime && sameFlash.remainingSec === 298);
   check('重复识别不重复写提醒与回执', castCoach.feed.filter(x => x.autoTimed).length === 1 && castCoach.publicScreen().casts.length === 1);
 
   // 3) 带发送者/观战者前缀且前缀里含另一个敌方英雄名：仍归给真正使用技能的德莱厄斯；同时新技能治疗术→治疗 开始计时。
   castNow += 2000;
+  castCoach.observe(castSnap(604));
   castCoach.observeScreen({ lines: ['金克丝 (凯特琳): 德莱厄斯使用了闪现', '凯特琳使用了治疗术'], ocrMs: 500 });
-  castMarks = castCoach.publicMarks();
-  const healMark = castMarks.find(m => m.championName === '凯特琳' && m.key === '治疗');
-  sameFlash = castMarks.find(m => m.key === '闪现');
-  check('带前缀的播报仍匹配到真正使用技能的英雄', castMarks.length === 2 && sameFlash.id === flashMark.id && sameFlash.remainingSec === 296);
-  check('治疗术/治疗归一后为凯特琳启动 240 秒计时', healMark?.cooldownSec === 240 && healMark.remainingSec === 240 && healMark.icon === '/assets/build-icons/spells/7.png' && healMark.portrait === '/assets/champion-icons/51.png' && healMark.basis.includes('按识别到聊天播报/屏幕文字的时刻起算'));
+  timers = castCoach.flashPublicState(castNow).timers;
+  const healTimer = timers.find(t => t.championName === '凯特琳' && t.spellKey === '治疗');
+  sameFlash = timers.find(t => t.championName === '德莱厄斯' && t.spellKey === '闪现');
+  check('带前缀的播报仍匹配到真正使用技能的英雄', timers.length === 2 && sameFlash.id === flashTimer.id && sameFlash.remainingSec === 296);
+  check('治疗术/治疗归一后为凯特琳启动 240 秒计时', healTimer?.source === 'chat' && healTimer.cooldownSec === 240 && healTimer.remainingSec === 240 && healTimer.spellIcon === '/assets/build-icons/spells/7.png' && healTimer.portrait === '/assets/champion-icons/51.png');
 
   // 4) 新增一条没见过的技能（引燃）触发；同一帧里重复出现的治疗不重置。
   castNow += 1000;
+  castCoach.observe(castSnap(605));
   castCoach.observeScreen({ lines: ['凯特琳使用了治疗', '德莱厄斯使用了引燃'], ocrMs: 490 });
-  castMarks = castCoach.publicMarks();
-  const igniteMark = castMarks.find(m => m.championName === '德莱厄斯' && m.key === '引燃');
-  const healStill = castMarks.find(m => m.key === '治疗');
-  check('同一英雄的另一个召唤师技能单独计时（引燃 180 秒）', castMarks.length === 3 && igniteMark?.cooldownSec === 180 && igniteMark.remainingSec === 180 && igniteMark.icon === '/assets/build-icons/spells/14.png');
-  check('同帧已见过的治疗只走秒不重置', healStill.id === healMark.id && healStill.remainingSec === 239);
+  timers = castCoach.flashPublicState(castNow).timers;
+  const igniteTimer = timers.find(t => t.championName === '德莱厄斯' && t.spellKey === '引燃');
+  const healStill = timers.find(t => t.spellKey === '治疗');
+  check('同一英雄的另一个召唤师技能单独计时（引燃 180 秒）', timers.length === 3 && igniteTimer?.cooldownSec === 180 && igniteTimer.remainingSec === 180 && igniteTimer.spellIcon === '/assets/build-icons/spells/14.png');
+  check('同帧已见过的治疗只走秒不重置', healStill.id === healTimer.id && healStill.remainingSec === 239);
   castFeed = castCoach.feed.filter(x => x.autoTimed);
   check('三条自动计时各有自己的提醒与回执', castFeed.length === 3 && castCoach.publicScreen().casts.length === 3 && castFeed.map(x => x.title).join(' / ') === '对局计时：德莱厄斯 使用了闪现 / 对局计时：凯特琳 使用了治疗 / 对局计时：德莱厄斯 使用了引燃');
 
   // 5) 不在敌方阵容里的英雄 / 敌方没带的召唤师技能 / 我方英雄：都不计时、不写回执。
   castNow += 1000;
-  const beforeMarks = JSON.stringify(castCoach.publicMarks().map(m => [m.id, m.startedAt, m.remainingSec]));
+  castCoach.observe(castSnap(606));
+  const beforeTimers = JSON.stringify(castCoach.flashPublicState(castNow).timers.map(t => [t.id, t.remainingSec]));
   castCoach.observeScreen({ lines: ['派克使用了闪现', '凯特琳使用了虚弱', '金克丝使用了闪现'], ocrMs: 500 });
-  check('不认识或未携带的技能、我方英雄不启动计时', JSON.stringify(castCoach.publicMarks().map(m => [m.id, m.startedAt, m.remainingSec])) === beforeMarks && castCoach.feed.filter(x => x.autoTimed).length === 3 && castCoach.publicScreen().casts.length === 3);
+  check('不认识或未携带的技能、我方英雄不启动计时', JSON.stringify(castCoach.flashPublicState(castNow).timers.map(t => [t.id, t.remainingSec])) === beforeTimers && castCoach.feed.filter(x => x.autoTimed).length === 3 && castCoach.publicScreen().casts.length === 3);
 
-  // 6) 可手动撤销；超过同一行 8 秒 TTL 后同一播报再次出现（新的施放）重新开始计时。
-  const undo = castCoach.undoMark(flashMark.id);
-  check('自动生成的计时可在对局计时里撤销', undo.ok && castCoach.publicMarks().length === 2 && !castCoach.publicState(castNow).assistant.timerBoard.summoners.some(r => r.name === '闪现' && r.championName === '德莱厄斯'));
+  // 6) 可手动取消；取消后同一条播报再次出现（新的施放）重新开始计时。
+  const undo = castCoach.clearFlash(flashTimer.id);
+  check('自动生成的闪现计时可取消', undo.ok && castCoach.flashPublicState(castNow).timers.length === 2 && !castCoach.flashPublicState(castNow).timers.some(t => t.championName === '德莱厄斯' && t.spellKey === '闪现'));
   castNow += 9000;
+  castCoach.observe(castSnap(615));
   castCoach.observeScreen({ lines: ['德莱厄斯用了闪现'], ocrMs: 470 });
-  castMarks = castCoach.publicMarks();
-  const flashAgain = castMarks.find(m => m.championName === '德莱厄斯' && m.key === '闪现');
-  check('撤销后再次出现新播报会重新计时', castMarks.length === 3 && flashAgain && flashAgain.id !== flashMark.id && flashAgain.remainingSec === 300 && flashAgain.ready === false);
+  timers = castCoach.flashPublicState(castNow).timers;
+  const flashAgain = timers.find(t => t.championName === '德莱厄斯' && t.spellKey === '闪现');
+  check('取消后再次出现新播报会重新计时', timers.length === 3 && flashAgain && flashAgain.id !== flashTimer.id && flashAgain.remainingSec === 300 && flashAgain.ready === false);
 
-  // 7) 同一技能仍在冷却且距首次自动计时不足 60 秒：即使 TTL 过期重读同一行，也不重置。
-  castNow += 10000;
-  const healBefore = castCoach.publicMarks().find(m => m.key === '治疗');
+  // 7) 同一技能仍在冷却：即使 OCR 去重窗口（8 秒）已过、距首次超过 60 秒，再次读到同一播报也不重置——冷却期间只记一次。
+  castNow += 56000;
+  castCoach.observe(castSnap(671));
+  const healBefore = castCoach.flashPublicState(castNow).timers.find(t => t.spellKey === '治疗');
   castCoach.observeScreen({ lines: ['凯特琳使用了治疗'], ocrMs: 480 });
-  const healSame = castCoach.publicMarks().find(m => m.key === '治疗');
-  check('仍在冷却的同一技能 60 秒内不因重复播报重置', healSame.id === healBefore.id && healSame.startedAt === healBefore.startedAt && healSame.remainingSec === 219 && castCoach.publicScreen().casts.length === 4);
+  const healSame = castCoach.flashPublicState(castNow).timers.find(t => t.spellKey === '治疗');
+  check('冷却期间重复播报不重置（即使 60 秒后重读同一行）', healSame.id === healBefore.id && healSame.readyAtGameTime === healBefore.readyAtGameTime && healSame.remainingSec === 173 && castCoach.publicScreen().casts.length === 4);
 
-  // 8) 超过 60 秒后再次读到（同一技能新一轮施放）→ 重置为满冷却；OCR 字间空格的播报也走同一条路径。
-  castNow += 46000;
+  // 8) 冷却走完（计时转好）后再出现新的“使用了”播报：重新按满冷却计时；OCR 字间空格的播报也走同一条路径。
+  castNow += 175000;
+  castCoach.observe(castSnap(846));
   castCoach.observeScreen({ lines: ['凯特琳使用了治疗', '德 莱 厄 斯 使 用 了 引 燃'], ocrMs: 480 });
-  castMarks = castCoach.publicMarks();
-  const healReset = castMarks.find(m => m.key === '治疗');
-  const igniteReset = castMarks.find(m => m.key === '引燃');
-  check('超过 60 秒后再次施放：治疗重置为 240 秒', healReset.id === healSame.id && healReset.startedAt !== healSame.startedAt && healReset.remainingSec === 240 && healReset.ready === false);
-  check('OCR 字间空格的“引燃”播报同样重置为 180 秒', igniteReset.id === igniteMark.id && igniteReset.startedAt !== igniteMark.startedAt && igniteReset.remainingSec === 180 && castCoach.publicScreen().casts.length === 6);
+  timers = castCoach.flashPublicState(castNow).timers;
+  const healReset = timers.find(t => t.spellKey === '治疗');
+  const igniteReset = timers.find(t => t.spellKey === '引燃');
+  check('冷却结束后再次读到播报：治疗重新计时 240 秒', healReset.id === healSame.id && healReset.readyAtGameTime === 1086 && healReset.remainingSec === 240 && healReset.ready === false);
+  check('OCR 字间空格的“引燃”播报同样重新计时 180 秒', igniteReset.readyAtGameTime === 1026 && igniteReset.remainingSec === 180 && castCoach.publicScreen().casts.length === 6);
 
-  // 9) 冷却走完后在双招栏显示“已转好”。
-  castNow += 181000;
-  const igniteReady = castCoach.publicMarks().find(m => m.key === '引燃');
-  check('冷却走完后计时变为已转好', igniteReady.ready === true && igniteReady.remainingSec === 0);
-  castBoard = castCoach.publicState(castNow).assistant.timerBoard;
-  const readyRow = castBoard.summoners.find(r => r.championName === '德莱厄斯' && r.name === '引燃');
-  check('已转好的技能在双招栏显示“已转好”并保留头像与技能图标', readyRow?.ready === true && readyRow.clockText === '已转好' && readyRow.portrait === '/assets/champion-icons/122.png' && readyRow.icon === '/assets/build-icons/spells/14.png');
+  // 9) 冷却走完后在闪现计时里“UP / 预计可用”停留 5 秒再自动收起。
+  castNow += 240000;
+  castCoach.observe(castSnap(1086));
+  const healReady = castCoach.flashPublicState(castNow).timers.find(t => t.spellKey === '治疗');
+  check('冷却走完后计时变为已转好', healReady?.ready === true && healReady.remainingSec === 0 && healReady.state === 'ready');
+  castNow += 4999;
+  castCoach.observe(castSnap(1090.999));
+  check('转好后 4.999 秒内仍保留在闪现计时里', castCoach.flashPublicState(castNow).timers.some(t => t.spellKey === '治疗'));
+  castNow += 1;
+  castCoach.observe(castSnap(1091));
+  check('转好 5 秒后自动收起', !castCoach.flashPublicState(castNow).timers.some(t => t.spellKey === '治疗'));
 
-  // 10) 停止屏幕识读：清空回执与播报去重状态，但已经启动的计时仍留在对局计时中直到玩家撤销或时间走完。
+  // 10) 停止屏幕识读：清空回执与播报去重状态，但已经启动的计时仍留在闪现计时里直到玩家取消或时间走完。
+  castCoach.observeScreen({ lines: ['德莱厄斯使用了闪现'], ocrMs: 450 });
+  check('停止前新播报重新启动闪现计时', castCoach.flashPublicState(castNow).timers.some(t => t.championName === '德莱厄斯' && t.spellKey === '闪现'));
   const stopped = castCoach.stopScreen();
-  check('停止屏幕识读清空播报回执与原文', stopped.active === false && stopped.casts.length === 0 && stopped.lines.length === 0 && castCoach.publicMarks().length === 3);
+  check('停止屏幕识读清空播报回执与原文', stopped.active === false && stopped.casts.length === 0 && stopped.lines.length === 0 && castCoach.flashPublicState(castNow).timers.length > 0);
+
+  // 11) 手动/关键词报点的旧 marks 同样转好后停留 5 秒再消失。
+  const holdCoach = new CoachSession('live', castCtx);
+  holdCoach.observe(castSnap(600));
+  const marked = holdCoach.markSkill({ championId: '122', kind: 'summoner', key: '闪现', silent: true });
+  check('手动报点仍写入英雄技能 marks', marked.ok && holdCoach.publicMarks().length === 1);
+  castNow += 300 * 1000 + 4900;
+  const holdReady = holdCoach.publicMarks();
+  check('手动报点的计时转好后 4.9 秒内仍保留并显示已转好', holdReady.length === 1 && holdReady[0].ready === true);
+  castNow += 100;
+  check('手动报点的计时转好 5 秒后自动消失', holdCoach.publicMarks().length === 0);
 } finally {
   Date.now = realDateNow;
 }

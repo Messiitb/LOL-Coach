@@ -663,15 +663,6 @@ html body.lola-solo .site-toolrail {
 }
 
 
-/* lanes-standalone compact window (laneswin=1) */
-html body.lanes-standalone main#main.site-content {
-  max-width: none !important;
-  padding: 8px 9px 10px !important;
-}
-html body.lanes-standalone .site-content .view:not([hidden]) {
-  animation: none !important;
-}
-
 /* bp-standalone compact window (bpwin=1)：禁用与选人内容占满整窗 */
 html.bp-standalone, body.bp-standalone { height: 100%; }
 body.bp-standalone { display: flex; flex-direction: column; }

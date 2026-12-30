@@ -10,7 +10,7 @@
  *   expiresAt 仅作为缺少游戏时钟时的旧版回退。
  */
 export const EMPTY_FLASH_STATE = Object.freeze({
-  sessionId: null, version: 0, clockBasis: 'game', gameTime: null, baseCooldownSec: 300, adjustStepSec: 10, urgentSec: 15, readyDisplayMs: 3000, minRemainingMs: 1000, timers: [],
+  sessionId: null, version: 0, clockBasis: 'game', gameTime: null, baseCooldownSec: 300, adjustStepSec: 10, urgentSec: 15, readyDisplayMs: 5000, minRemainingMs: 1000, timers: [],
 });
 
 function finiteNumber(value, fallback) {
@@ -24,7 +24,7 @@ export function normalizeFlashState(raw) {
   const sessionId = typeof raw.sessionId === 'string' && raw.sessionId ? raw.sessionId : null;
   const gameTimeNum = Number(raw.gameTime);
   const gameTime = Number.isFinite(gameTimeNum) ? gameTimeNum : null;
-  const readyDisplayMs = finiteNumber(raw.readyDisplayMs, 3000);
+  const readyDisplayMs = finiteNumber(raw.readyDisplayMs, 5000);
   const timers = Array.isArray(raw.timers) ? raw.timers.filter(t => t && typeof t === 'object' && typeof t.id === 'string' && t.id).map(t => ({
     ...t,
     expiresAt: finiteNumber(t.expiresAt, 0),
@@ -72,12 +72,12 @@ export function flashClockText(remainingMs) {
  * - 否则回退到旧版 expiresAt / nowMs 墙钟计算（只用于旧数据/缺少游戏时钟的测试）。
  * - 向上取整显示剩余秒数；remainingMs <= 0 → ready；
  * - 0 < remainingMs <= urgentSec*1000 → urgent（第 15 秒边界含 15 秒）；
- * - gameTime >= hideAtGameTime → hidden（到期后保留约 3 秒再收起）。
+ * - gameTime >= hideAtGameTime → hidden（到期后保留约 5 秒再收起）。
  */
 export function flashTimerView(timer, nowMs, constants = {}) {
   const now = finiteNumber(nowMs, Date.now());
   const urgentSec = finiteNumber(constants.urgentSec, 15);
-  const readyDisplayMs = finiteNumber(constants.readyDisplayMs, 3000);
+  const readyDisplayMs = finiteNumber(constants.readyDisplayMs, 5000);
   const gameTime = finiteNumber(constants.gameTime, Number.NaN);
   const readyAtGameTime = finiteNumber(timer?.readyAtGameTime, Number.NaN);
   const useGameClock = Number.isFinite(gameTime) && Number.isFinite(readyAtGameTime);

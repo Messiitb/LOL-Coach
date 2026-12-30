@@ -48,7 +48,7 @@ function timer(over = {}) {
     id: 'ft-t-1', enemyId: '202', enemyUnitKey: '202', championId: 202, championName: '烬',
     spellKey: '闪现', spellName: '闪现', spellIcon: '', source: 'scoreboard', sourceLabel: '计分板上报',
     cooldownSec: 300, baseCooldownSec: 300, readyAtGameTime: 400, changedAtGameTime: 100,
-    hideAtGameTime: 403, reportedAt: 1000, reportedGameTime: 100, revision: 1, canAdjust: true, canExtend: false,
+    hideAtGameTime: 405, reportedAt: 1000, reportedGameTime: 100, revision: 1, canAdjust: true, canExtend: false,
     ...over,
   };
 }
@@ -72,7 +72,7 @@ function stateFor({ gameTime = 100, timers = [], sessionId = 'demo-s1', status =
     },
     flash: {
       sessionId, version: 1, clockBasis: 'game', gameTime: flashGameTime === undefined ? gameTime : flashGameTime,
-      baseCooldownSec: 300, adjustStepSec: 10, urgentSec: 15, readyDisplayMs: 3000, minRemainingMs: 1000, timers,
+      baseCooldownSec: 300, adjustStepSec: 10, urgentSec: 15, readyDisplayMs: 5000, minRemainingMs: 1000, timers,
     },
   };
 }
@@ -175,8 +175,8 @@ await test('倒计时只走游戏时钟：不同本地时间 nowMs 结果完全�
   eq(cellOf(pausedLater, '202', '闪现').view.remainingMs, 10000, '暂停时剩余毫秒不减少');
 });
 
-await test('紧急边界：剩余 16 秒 cooling、15 秒 urgent；到点 ready 显示 UP，3 秒后收起且不可再点', async () => {
-  const timers = [timer({ readyAtGameTime: 400, hideAtGameTime: 403 })];
+await test('紧急边界：剩余 16 秒 cooling、15 秒 urgent；到点 ready 显示 UP，5 秒后收起且不可再点', async () => {
+  const timers = [timer({ readyAtGameTime: 400, hideAtGameTime: 405 })];
   const cooling = cellOf(buildScoreboardModel(stateFor({ gameTime: 384, timers })), '202', '闪现');
   eq(cooling.state, 'cooling', '16 秒仍非紧急');
   eq(cooling.clockText, '00:16', '16 秒文本');
@@ -190,7 +190,7 @@ await test('紧急边界：剩余 16 秒 cooling、15 秒 urgent；到点 ready 
   eq(ready.state, 'ready', '到点 ready');
   eq(ready.clockText, 'UP', '到点显示 UP');
   assert(ready.cellEnabled, 'ready 时仍可右键/长按清除');
-  const expired = buildScoreboardModel(stateFor({ gameTime: 403, timers }));
+  const expired = buildScoreboardModel(stateFor({ gameTime: 405, timers }));
   const hiddenCell = cellOf(expired, '202', '闪现');
   eq(hiddenCell.state, 'idle', '收起后回 idle');
   eq(hiddenCell.clockText, '', '收起后无文本');
@@ -201,8 +201,8 @@ await test('紧急边界：剩余 16 秒 cooling、15 秒 urgent；到点 ready 
 
 await test('两个召唤师技能各自独立计时（同一敌人）', async () => {
   const timers = [
-    timer({ id: 'ft-flash', spellKey: '闪现', spellName: '闪现', readyAtGameTime: 400, hideAtGameTime: 403 }),
-    timer({ id: 'ft-heal', spellKey: '治疗', spellName: '治疗', spellIcon: '', readyAtGameTime: 630, hideAtGameTime: 633 }),
+    timer({ id: 'ft-flash', spellKey: '闪现', spellName: '闪现', readyAtGameTime: 400, hideAtGameTime: 405 }),
+    timer({ id: 'ft-heal', spellKey: '治疗', spellName: '治疗', spellIcon: '', readyAtGameTime: 630, hideAtGameTime: 635 }),
   ];
   const model = buildScoreboardModel(stateFor({ gameTime: 390, timers }));
   const flashCell = cellOf(model, '202', '闪现');

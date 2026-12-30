@@ -23,14 +23,13 @@ namespace LoLCoach.Desktop
     internal static class Program
     {
         internal const string AppTitle = "LOL Coach";
-        internal const string ExpectedVersion = "3.1";
+        internal const string ExpectedVersion = "3.2";
         internal const string UpdateManifestUrl = "https://github.com/Messiitb/LOL-Coach/releases/latest/download/update.json";
         internal const string BaseUrl = "http://127.0.0.1:8768/";
         internal const string HudUrl = "http://127.0.0.1:8768/hud.html";
         internal const string OverlayUrl = "http://127.0.0.1:8768/overlay.html";
         internal const string ShopUrl = "http://127.0.0.1:8768/shop.html";
         internal const string BpUrl = "http://127.0.0.1:8768/?bpwin=1";
-        internal const string BpLanesUrl = "http://127.0.0.1:8768/?laneswin=1";
 
         [STAThread]
         private static void Main(string[] args)
@@ -1037,7 +1036,6 @@ exit 0
         private Process _server;
         private MiniHudForm _hud;
         private BpCoachForm _bp;
-        private BpLanesForm _bpLanes;
         private GameOverlayForm _overlay;
         private ShopOverlayForm _shop;
         private System.Windows.Forms.Timer _hotkeyTimer;
@@ -1962,7 +1960,6 @@ exit 0
                     _bp.BringToFront();
                 }
                 catch { }
-                OpenBpLanes();
                 return;
             }
             try
@@ -1971,7 +1968,6 @@ exit 0
                 b.FormClosed += OnBpClosed;
                 _bp = b;
                 b.Show();
-                OpenBpLanes();
                 Log("bp window shown");
             }
             catch (Exception ex)
@@ -1981,51 +1977,8 @@ exit 0
             }
         }
 
-        /// <summary>对位分路独立小窗：与 BP 侧浮窗同时打开，贴在屏幕工作区右下角。</summary>
-        private void OpenBpLanes()
-        {
-            if (_env == null || _closing) return;
-            if (_bpLanes != null && !_bpLanes.IsDisposed)
-            {
-                try
-                {
-                    if (_bpLanes.WindowState == FormWindowState.Minimized) _bpLanes.WindowState = FormWindowState.Normal;
-                    _bpLanes.Show();
-                    _bpLanes.BringToFront();
-                }
-                catch { }
-                return;
-            }
-            try
-            {
-                BpLanesForm lanes = new BpLanesForm(_env, Program.BpLanesUrl);
-                lanes.FormClosed += OnBpLanesClosed;
-                _bpLanes = lanes;
-                lanes.Show();
-                Log("bp lanes window shown");
-            }
-            catch (Exception ex)
-            {
-                _bpLanes = null;
-                Log("open bp lanes window failed: " + ex);
-            }
-        }
-
-        private void CloseBpLanes()
-        {
-            BpLanesForm lanes = _bpLanes;
-            _bpLanes = null;
-            if (lanes != null)
-            {
-                lanes.FormClosed -= OnBpLanesClosed;
-                try { lanes.Close(); } catch { }
-                try { lanes.Dispose(); } catch { }
-            }
-        }
-
         private void CloseBp()
         {
-            CloseBpLanes();
             BpCoachForm b = _bp;
             _bp = null;
             if (b != null)
@@ -2042,17 +1995,7 @@ exit 0
             if (ReferenceEquals(_bp, sender))
             {
                 _bp = null;
-                CloseBpLanes();
                 Log("bp window closed by user");
-            }
-        }
-
-        private void OnBpLanesClosed(object sender, FormClosedEventArgs e)
-        {
-            if (ReferenceEquals(_bpLanes, sender))
-            {
-                _bpLanes = null;
-                Log("bp lanes window closed by user");
             }
         }
 
@@ -3658,144 +3601,4 @@ exit 0
         }
     }
 
-    /// <summary>
-    /// 对位分路独立小窗（?laneswin=1）：不贴在客户端左侧，而是固定在屏幕工作区右下角，留 12px 边距；
-    /// 随 BP 侧浮窗一起打开/关闭，内容只显示双方五条分路的对位。
-    /// </summary>
-    internal sealed class BpLanesForm : Form
-    {
-        private readonly CoreWebView2Environment _env;
-        private readonly string _url;
-        private WebView2 _webView;
-        private bool _initialized;
-        private System.Windows.Forms.Timer _anchorTimer;
-
-        internal BpLanesForm(CoreWebView2Environment env, string url)
-        {
-            _env = env;
-            _url = url;
-            Text = "LOL Coach · 对位分路";
-            StartPosition = FormStartPosition.Manual;
-            Width = 320;
-            Height = 250;
-            TopMost = true;
-            ShowInTaskbar = false;
-            MinimizeBox = false;
-            MaximizeBox = false;
-            HelpButton = false;
-            FormBorderStyle = FormBorderStyle.None;
-            BackColor = Color.FromArgb(4, 22, 43);
-            Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-
-            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-            Location = new Point(Math.Max(wa.Left, wa.Right - Width - 12), Math.Max(wa.Top, wa.Bottom - Height - 12));
-
-            _webView = new WebView2();
-            _webView.Dock = DockStyle.Fill;
-            _webView.DefaultBackgroundColor = Color.Transparent;
-            Controls.Add(_webView);
-            _anchorTimer = new System.Windows.Forms.Timer();
-            _anchorTimer.Interval = 400;
-            _anchorTimer.Tick += delegate { FollowLeagueScreen(); };
-            Shown += OnShownHandler;
-        }
-
-        /// <summary>贴到指定屏幕工作区的右下角，留 12px 边距（自动避开任务栏）。</summary>
-        private void SnapToBottomRight(Screen screen)
-        {
-            if (IsDisposed || !IsHandleCreated || WindowState != FormWindowState.Normal) return;
-            Rectangle wa = screen.WorkingArea;
-            int x = Math.Max(wa.Left, wa.Right - Width - 12);
-            int y = Math.Max(wa.Top, wa.Bottom - Height - 12);
-            Rectangle target = new Rectangle(x, y, Width, Height);
-            if (Bounds != target) Bounds = target;
-        }
-
-        /// <summary>跟随 LeagueClientUx 所在的屏幕（拖动到副屏或任务栏变化时仍贴右下角）；找不到客户端时保持当前屏幕。</summary>
-        private void FollowLeagueScreen()
-        {
-            if (IsDisposed || !IsHandleCreated || WindowState != FormWindowState.Normal) return;
-            Rectangle client;
-            Screen screen = NativeMethods.TryFindLeagueClient(out client) != IntPtr.Zero
-                ? Screen.FromRectangle(client)
-                : Screen.FromControl(this);
-            SnapToBottomRight(screen);
-        }
-
-        private async void OnShownHandler(object sender, EventArgs e)
-        {
-            if (_initialized || IsDisposed) return;
-            _initialized = true;
-            try
-            {
-                FollowLeagueScreen();
-                if (_anchorTimer != null) _anchorTimer.Start();
-                NativeMethods.ApplyGlassBackdrop(this, 0xE6EDF6FA);
-                await _webView.EnsureCoreWebView2Async(_env);
-                if (IsDisposed) return;
-                CoreWebView2Settings settings = _webView.CoreWebView2.Settings;
-                settings.AreDefaultContextMenusEnabled = false;
-                settings.AreDevToolsEnabled = false;
-                settings.IsStatusBarEnabled = false;
-                settings.IsZoomControlEnabled = true;
-                try
-                {
-                    await _webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
-                        "(function(){function g(){try{document.documentElement.classList.add('glass-window');}catch(e){}}if(document.documentElement)g();else document.addEventListener('DOMContentLoaded',g,{once:true});})();");
-                }
-                catch { }
-                _webView.CoreWebView2.NavigationCompleted += delegate(object s, CoreWebView2NavigationCompletedEventArgs ev)
-                {
-                    if (!ev.IsSuccess) return;
-                    try { _webView.CoreWebView2.ExecuteScriptAsync("try{document.documentElement.classList.add('glass-window');}catch(e){}"); } catch { }
-                };
-                _webView.CoreWebView2.NavigationStarting += delegate(object s, CoreWebView2NavigationStartingEventArgs ev)
-                {
-                    if (!MainForm.IsLocalUri(ev.Uri)) ev.Cancel = true;
-                };
-                _webView.CoreWebView2.WebMessageReceived += delegate(object s, CoreWebView2WebMessageReceivedEventArgs ev)
-                {
-                    string message = null;
-                    try { message = ev.TryGetWebMessageAsString(); } catch { }
-                    if (message == "bp-lanes-close")
-                    {
-                        try { Close(); } catch { }
-                    }
-                };
-                _webView.Source = new Uri(_url);
-            }
-            catch (Exception ex)
-            {
-                if (!IsDisposed && !Disposing)
-                {
-                    MessageBox.Show(
-                        this,
-                        "对位分路窗口打开失败：\n\n" + ex.Message,
-                        "LOL Coach", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    try { Close(); } catch { }
-                }
-            }
-        }
-
-        protected override void OnFormClosing(FormClosingEventArgs e)
-        {
-            try
-            {
-                if (_anchorTimer != null)
-                {
-                    _anchorTimer.Stop();
-                    _anchorTimer.Dispose();
-                    _anchorTimer = null;
-                }
-                if (_webView != null)
-                {
-                    _webView.Dispose();
-                    _webView = null;
-                }
-            }
-            catch { }
-            base.OnFormClosing(e);
-        }
-    }
 }

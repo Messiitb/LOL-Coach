@@ -146,16 +146,35 @@ body.bp-standalone #bpOutput > .bpf-body::-webkit-scrollbar { width: 0; height: 
 .bpf-team { min-width: 0; }
 .bpf-team + .bpf-team { padding-left: 8px; border-left: 1px solid var(--bpf-line-softer); }
 .bpf-team-label { display: block; margin-bottom: 1px; color: var(--bpf-muted); font-size: 8px; font-weight: 700; line-height: 1.35; letter-spacing: .04em; }
-.bpf-player { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 3px; min-height: 16px; font-size: 8.8px; line-height: 1.35; }
-.bpf-player > img { width: 14px; height: 14px; border: 1px solid var(--bpf-line-soft); border-radius: 50%; object-fit: cover; }
-.bpf-player > b { min-width: 0; color: var(--bpf-ink); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bpf-player.is-self > b { color: var(--bpf-gold); font-weight: 700; }
-.bpf-player > span { color: var(--bpf-ink-2); font-size: 8.6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bpf-player { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 4px; min-height: 20px; font-size: 9.4px; line-height: 1.35; }
+.bpf-player > img { width: 18px; height: 18px; border: 1px solid var(--bpf-line-soft); border-radius: 50%; object-fit: cover; }
+.bpf-player > span { min-width: 0; color: var(--bpf-ink); font-family: var(--bpf-num); font-size: 9.6px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bpf-player > em { display: inline-flex; align-items: center; justify-content: center; height: 15px; padding: 0 5px; border: 1px solid var(--bpf-line-soft); border-radius: 999px; font-size: 8.2px; font-weight: 700; font-style: normal; line-height: 1; white-space: nowrap; }
+.bpf-player > em.is-win { color: var(--bpf-teal); border-color: color-mix(in srgb, var(--bpf-teal) 38%, transparent); background: color-mix(in srgb, var(--bpf-teal) 12%, transparent); }
+.bpf-player > em.is-loss { color: var(--bpf-red); border-color: color-mix(in srgb, var(--bpf-red) 38%, transparent); background: color-mix(in srgb, var(--bpf-red) 12%, transparent); }
 .bpf-ownline { display: flex; align-items: center; gap: 5px; padding: 4px 6px; border: 1px solid var(--bpf-line-softer); border-radius: 10px; background: var(--bpf-surface-2); color: var(--bpf-muted); font-size: 9px; }
 .bpf-ownline > img { flex: none; width: 22px; height: 22px; border: 1px solid var(--bpf-line-soft); border-radius: 50%; object-fit: cover; }
 .bpf-ownline b { color: var(--bpf-ink); font-size: 9.6px; }
 .bpf-ownline em { color: var(--bpf-muted); font-size: 8.2px; font-style: normal; white-space: nowrap; }
 .bpf-ownline span { margin-left: auto; color: var(--bpf-ink-2); font-family: var(--bpf-num); font-size: 10.5px; font-weight: 700; }
+/* 当前对局除自己外九人：每人一张卡（对局英雄头像+身份，下方近期 KDA 行） */
+.bpf-pcards { display: flex; flex-direction: column; gap: 4px; }
+.bpf-pcard { display: flex; align-items: flex-start; gap: 6px; padding: 6px 7px; border: 1px solid var(--bpf-line-softer); border-radius: 10px; background: var(--bpf-surface-2); }
+.bpf-pcard > img, .bpf-pcard > .bpf-pcard-blank { flex: none; width: 26px; height: 26px; border: 1px solid var(--bpf-line-soft); border-radius: 50%; object-fit: cover; background: var(--bpf-panel-2); }
+.bpf-pcard-main { flex: 1 1 auto; min-width: 0; }
+.bpf-pcard-head { display: flex; align-items: baseline; gap: 5px; min-width: 0; line-height: 1.3; }
+.bpf-pcard-head strong { flex: 0 1 auto; overflow: hidden; color: var(--bpf-ink); font-size: 10px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.bpf-pcard-head small { flex: 1 1 auto; overflow: hidden; color: var(--bpf-muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.bpf-pcard-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; margin: 3px 0 2px; color: var(--bpf-muted); font-size: 8.2px; line-height: 1.35; }
+.bpf-pcard-sum em { font-style: normal; font-weight: 700; }
+.bpf-pcard-sum em.is-win { color: var(--bpf-teal); }
+.bpf-pcard-sum em.is-loss { color: var(--bpf-red); }
+.bpf-pcard-sum b { color: var(--bpf-gold); font-family: var(--bpf-num); font-size: 9px; }
+.bpf-pcard-sum i { font-style: normal; font-family: var(--bpf-num); }
+.bpf-pcard-note { margin: 3px 0 0; color: var(--bpf-dim); font-size: 8.4px; line-height: 1.45; }
+.bpf-pgames { display: flex; flex-direction: column; gap: 1px; margin-top: 1px; }
+.bpf-pgames .bpf-player { min-height: 18px; }
+.bpf-pcard-blank.is-xs { display: inline-block; width: 18px; height: 18px; border: 1px solid var(--bpf-line-soft); border-radius: 50%; background: var(--bpf-panel-2); }
 .bpf-foot { margin: 2px 2px 0; color: var(--bpf-dim); font-size: 8px; line-height: 1.45; }
 
 /* ---- 面板内布局（BCP 浮窗化后所有页面内容都包在 .bpf-panel 里） ---- */

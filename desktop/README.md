@@ -1,8 +1,12 @@
 # LOL Coach · Windows 桌面版
 
-`LoLCoach.exe` 是「LOL Coach · 局内 ADC 教练」的独立桌面外壳（v3.1）。它不重新实现教练逻辑，只负责：
+`LoLCoach.exe` 是「LOL Coach · 局内 ADC 教练」的独立桌面外壳（v3.2）。它不重新实现教练逻辑，只负责：
+
+> v3.2 修订（2026-12-30）：版本号升至 **3.2**（`ExpectedVersion = "3.2"`）并重新编译 `LoLCoach.exe`；同步本工作树改动——删除 BP 阶段右下角对位分路独立小窗（保留 BP 侧浮窗）、BP 浮窗历史战绩展示当前对局除自己外九人、聊天区召唤师技能播报自动计时；3.1 的联网自动更新器（`UpdateManager`）保持不变。
 
 > v3.1 修订（2026-12-30）：**应用内更新器（联网检查 GitHub Releases + 下载校验 + 自动覆盖重启）**。按用户要求「把软件内的更新按钮升级，使它可以在我上传新版本到 github 时能同步更新」，在 `LoLCoachDesktop.cs` 中新增 `UpdateManager` 类：`CheckForUpdate` 在后台线程用 `WebClient` 读取固定地址 `https://github.com/Messiitb/LOL-Coach/releases/latest/download/update.json`（HTTPS，`AllowAutoRedirect = true` 以跟随 GitHub 的 302 跳转，15 秒超时，JSON 上限 1 MB、notes 最多 12 条；可用环境变量 `LIVE_COACH_UPDATE_URL` 覆盖清单地址做本地测试），解析并校验 version / title / notes / url / pageUrl / sha256 / size / publishedAt，按版本号数值段比较判断是否有更新；`IsTrustedDownloadUrl` / `IsTrustedPageUrl` 只接受 `https://github.com/Messiitb/LOL-Coach/releases/download/` 前缀的安装包地址与本仓库页面地址（本地覆盖清单调试或自检时放宽为与清单同源），其余清空。安装流程 `InstallUpdate`：重新拉取清单 → 下载安装包到 `live-coach-data\update\download-v<版本>.zip`（先写 `.part`，30 秒超时，`DownloadProgressChanged` 回推百分比与已下载/总字节）→ 校验实际大小与 `size` 一致 → 计算 SHA256 与清单比对（失败删除半成品并报错）→ 解压到 `live-coach-data\update\staging-v<版本>`（拒绝绝对路径、盘符、`..` 与越界路径条目，并定位同时含 `runtime\node.exe` 与 `live-coach\server.mjs` 的程序根）→ 写 `live-coach-data\update\apply-update.ps1` 并以隐藏窗口启动后退出自身。脚本等待旧 `LoLCoach.exe` 退出（最长 120 秒）→ 结束安装目录内残留子进程 → `robocopy /E` 覆盖程序文件（排除 `live-coach-data`、`reports`、`lol-vod`、`downloads`、`dist`、`logs`、`.git`、`.agent-teams`；源码目录布局时还同步 `LoLCoach.exe` 与 WebView2 DLL 到 `desktop\`）→ 清理临时 zip 与 staging → 重新启动新版 `LoLCoach.exe`；日志写入 `live-coach-data\update\update.log`。**保留** `live-coach-data\` 全部个人数据（reports / lol-vod / voices / voice-pack 等）。WebView2 消息桥处理 `update-check` / `update-install` 并回推 `update-progress` / `update-result` 给页面；`--update-selftest <out.json> [manifestUrl]` 在后台线程运行自检后以退出码 0 退出；`ExpectedVersion` 同步改为 `3.1`。纯桌面壳改动，不改变任何游戏数据读取能力；`live-coach\tests\update-check-regression.mjs` 已覆盖 10 个自检运行时场景。
+
+> v3.1 修订（2026-12-30）：**删除 BP 阶段右下角的「对位分路」独立小窗**。按用户要求删除 BP 阶段贴在屏幕右下角的对位信息窗口：删除 `BpLanesForm` 类（320×250、贴工作区右下角、跟随 `LeagueClientUx` 所在屏、`bp-lanes-close` 关闭消息）、`BpLanesUrl` 常量、`_bpLanes` 字段与 `OpenBpLanes` / `CloseBpLanes` / `OnBpLanesClosed`，`OpenBp` / `CloseBp` / `OnBpClosed` 不再联动该小窗；BP 侧浮窗（`?bpwin=1`，280×720）与主窗对位分路逻辑不变。`live-coach\public\app.mjs` 的 `?laneswin=1` 入口与 `renderBpLanes` 一并删除。已重新编译 `LoLCoach.exe`（版本 3.1）并重启程序生效。
 
 > v2.1.0 起：所有局内 HUD 都是**同一张透明全屏浮层**上的块，不再分别开窗口。下面 1–14 条中提到的置顶小窗/商店小窗/单行独立悬浮窗口为历史行为（旧类仍在源码供参考，但正常路径不再实例化）；BP 独立教练仍为独立窗口。
 

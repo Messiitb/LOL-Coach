@@ -85,16 +85,16 @@
 
   function aboutHtml() {
     var idle = DESKTOP_UPDATE
-      ? '当前版本 v3.1 · 联网检查 GitHub 最新版本，可一键下载并更新'
-      : '当前版本 v3.1 · 离线检查本机更新清单，不联网';
+      ? '当前版本 v3.2 · 联网检查 GitHub 最新版本，可一键下载并更新'
+      : '当前版本 v3.2 · 离线检查本机更新清单，不联网';
     return [
       '<div class="settings-pane-head"><h3>关于我们</h3><p>LOL Coach · 本机只读的 ADC 对局教练</p></div>',
-      '<div class="settings-about"><div class="settings-about-mark" data-ui-icon="info" aria-hidden="true"></div><div><b>LOL Coach <span>v3.1</span></b><small>只读公开数据 · 数据与语音都在这台电脑上处理</small></div></div>',
+      '<div class="settings-about"><div class="settings-about-mark" data-ui-icon="info" aria-hidden="true"></div><div><b>LOL Coach <span>v3.2</span></b><small>只读公开数据 · 数据与语音都在这台电脑上处理</small></div></div>',
       '<div class="settings-row settings-update-row" id="settingsUpdateRow"><span class="settings-row-text"><b>软件更新</b><small id="settingsUpdateStatus" role="status" aria-live="polite">' + idle + '</small></span><button type="button" class="btn ghost settings-update-btn" id="settingsCheckUpdateBtn" data-ui-icon="refresh">检查更新</button></div>',
       '<div class="settings-update-result" id="settingsUpdateResult" hidden></div>',
       '<div class="settings-update-progress" id="settingsUpdateProgress" hidden><div class="settings-update-bar" id="settingsUpdateBar" role="progressbar" aria-label="更新进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="settingsUpdateBarFill"></span></div><small id="settingsUpdateProgressText" aria-live="polite"></small></div>',
       '<p class="settings-about-text">从 BP、对线到复盘，只读取官方接口公开给玩家的本机数据与本机资料；不读内存、不读战争迷雾、不读取真实敌方冷却，不发送游戏指令、不碰键鼠。冷却计时、回线时间与经济参考值都是估算。</p>',
-      '<ul class="settings-facts"><li>离线语音包「御姐教练」120 句，可在「语音设置」启用、停用或逐句管理</li><li>版本号 v3.1</li><li>设置、复盘与语音文件只保存在这台电脑</li></ul>'
+      '<ul class="settings-facts"><li>离线语音包「御姐教练」120 句，可在「语音设置」启用、停用或逐句管理</li><li>版本号 v3.2</li><li>设置、复盘与语音文件只保存在这台电脑</li></ul>'
     ].join('\n');
   }
 
@@ -266,7 +266,7 @@
       .then(function (r) {
         var d = r.data || {};
         if (r.status !== 200 || !d.ok) throw new Error(d.message || '检查更新失败');
-        var cur = d.currentVersion || '3.1';
+        var cur = d.currentVersion || '3.2';
         if (d.hasUpdate) {
           state.updateAvailable = true;
           state.updateInfo = d;
@@ -327,7 +327,7 @@
       el.status.textContent = d.message || ('检查更新失败：' + (d.error || '无法连接更新服务器，请检查网络后重试'));
       return;
     }
-    var cur = d.currentVersion || '3.1';
+    var cur = d.currentVersion || '3.2';
     if (d.hasUpdate) {
       state.updateAvailable = true;
       state.updateInfo = d;

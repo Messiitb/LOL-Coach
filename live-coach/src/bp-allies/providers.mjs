@@ -108,7 +108,7 @@ export function aggregateGames(games, opts = {}) {
     },
   };
   if (!chosen.length) {
-    return { recent: null, rank: null, champions: [], scope, source: 'unknown', visibility: 'visible' };
+    return { recent: null, rank: null, champions: [], recentGames: [], scope, source: 'unknown', visibility: 'visible' };
   }
   const n = chosen.length;
   const wins = chosen.filter(g => g.win).length;
@@ -144,6 +144,14 @@ export function aggregateGames(games, opts = {}) {
     },
     rank: null,
     champions,
+    recentGames: chosen.map(g => ({
+      win: g.win,
+      kills: g.kills,
+      deaths: g.deaths,
+      assists: g.assists,
+      championId: g.championId,
+      championName: g.championName,
+    })),
     scope,
     source: 'unknown',
     visibility: 'visible',
@@ -345,7 +353,7 @@ export class LcuHistoryProvider {
   constructor(opts = {}) {
     this.id = 'lcu';
     this.label = 'LCU 本机只读';
-    this.riskNotice = '队友战绩来自本机客户端只读接口（非官方公开 API），稳定性随客户端版本变化；仅读取客户端当前可见的己方玩家。';
+    this.riskNotice = '玩家近期战绩来自本机客户端只读接口（非官方公开 API），稳定性随客户端版本变化；仅读取客户端当前可见的双方玩家，不含自己。';
     this.getJson = typeof opts.getJson === 'function' ? opts.getJson : null;
     this.championName = typeof opts.championName === 'function' ? opts.championName : () => '';
     this.count = Math.max(1, Math.min(20, Number(opts.count) || DEFAULT_WINDOW));

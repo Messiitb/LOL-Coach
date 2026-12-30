@@ -55,6 +55,29 @@ export function queueLabel(queueId, gameMode = '') {
   return '对局';
 }
 
+function teamIdOf(participant) {
+  const id = Number(participant?.teamId);
+  if (id === 100 || id === 200) return id;
+  // 历史对局字段缺失时退回 LCU 的 participantId 约定：1-5 为 100 方，6-10 为 200 方。
+  return Number(participant?.participantId) <= 5 ? 100 : 200;
+}
+
+/** 单名玩家的展示摘要：只含英雄与 KDA，不含 puuid / 昵称 / 召唤师 ID 等身份字段。 */
+function parsePlayerLine(participant, ctx, selfId) {
+  if (!participant || typeof participant !== 'object') return null;
+  const stats = participant.stats || {};
+  const ref = championRef(ctx, Number(participant.championId) || 0);
+  return {
+    championId: ref.championId,
+    championName: ref.championName,
+    championIcon: ref.championIcon,
+    kills: int(stats.kills),
+    deaths: int(stats.deaths),
+    assists: int(stats.assists),
+    isSelf: String(participant.participantId) === String(selfId),
+  };
+}
+
 function parseMatchGame(game, puuid, ctx) {
   if (!game || typeof game !== 'object') return null;
   let participantId = null;
@@ -64,11 +87,20 @@ function parseMatchGame(game, puuid, ctx) {
   }
   if (participantId == null) return null;
   const participants = Array.isArray(game.participants) ? game.participants : [];
-  const part = participants.find(p => p?.participantId === participantId);
+  const part = participants.find(p => String(p?.participantId) === String(participantId));
   if (!part) return null;
   const stats = part.stats || {};
   const ref = championRef(ctx, Number(part.championId) || 0);
   const durationSec = int(game.gameDuration);
+  const selfTeam = teamIdOf(part);
+  const allyPlayers = [];
+  const enemyPlayers = [];
+  for (const p of participants) {
+    const line = parsePlayerLine(p, ctx, part.participantId);
+    if (!line) continue;
+    if (teamIdOf(p) === selfTeam) allyPlayers.push(line);
+    else enemyPlayers.push(line);
+  }
   return {
     championId: ref.championId,
     championName: ref.championName,
@@ -82,6 +114,8 @@ function parseMatchGame(game, puuid, ctx) {
     durationText: `${Math.floor(durationSec / 60)}:${String(durationSec % 60).padStart(2, '0')}`,
     queueId: int(game.queueId),
     modeLabel: queueLabel(game.queueId, game.gameMode),
+    allyPlayers,
+    enemyPlayers,
   };
 }
 

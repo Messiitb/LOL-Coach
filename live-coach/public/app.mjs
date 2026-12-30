@@ -63,15 +63,7 @@ if (bpStandalone) {
   const bpBar = $('bpStandaloneBar');
   if (bpBar) bpBar.hidden = false;
 }
-const lanesStandalone = (() => { try { return new URLSearchParams(location.search).get('laneswin') === '1'; } catch { return false; } })();
-const compactStandalone = bpStandalone || lanesStandalone;
-if (lanesStandalone) {
-  currentView = 'bp';
-  document.body.classList.add('lanes-standalone');
-  document.documentElement.classList.add('lanes-standalone');
-  const lanesBar = $('bpLanesBar');
-  if (lanesBar) lanesBar.hidden = false;
-}
+const compactStandalone = bpStandalone;
 let overlayEnabled = true;
 const LiveSettings = window.LiveCoachSettings || null;
 
@@ -134,10 +126,6 @@ function openBpWindow() {
   try {
     const popup = window.open('/?bpwin=1', 'live-coach-bp', 'popup=yes,width=280,height=720');
     if (!popup) { toast('浏览器拦下了 BP 独立窗口；请允许弹窗后再点，或在桌面版使用。'); return; }
-    /* 对位分路独立窗：浏览器降级时贴在屏幕右下角；桌面版由 C# 放到工作区右下角。 */
-    let lanesLeft = 24, lanesTop = 24;
-    try { lanesLeft = Math.max(0, Number(screen.availWidth) - 332); lanesTop = Math.max(0, Number(screen.availHeight) - 262); } catch { /* noop */ }
-    window.open('/?laneswin=1', 'live-coach-bp-lanes', `popup=yes,width=320,height=250,left=${lanesLeft},top=${lanesTop}`);
   } catch { toast('BP 独立窗口没有打开，请再试一次。'); }
 }
 function closeBpStandalone() {
@@ -147,14 +135,6 @@ function closeBpStandalone() {
   try { window.close(); } catch { /* 继续回主窗口 */ }
   setTimeout(() => { try { window.location.href = '/'; } catch { /* noop */ } }, 120);
 }
-function closeLanesStandalone() {
-  if (desktopBridge && typeof desktopBridge.postMessage === 'function') {
-    try { desktopBridge.postMessage('bp-lanes-close'); return; } catch { /* 继续尝试浏览器关闭 */ }
-  }
-  try { window.close(); } catch { /* 继续回主窗口 */ }
-  setTimeout(() => { try { window.location.href = '/'; } catch { /* noop */ } }, 120);
-}
-
 /* ---------- 视图切换 ---------- */
 function shellViewUrl(path) {
   try {
@@ -200,11 +180,10 @@ $('idlePrepBtn')?.addEventListener('click', () => setView('prep'));
 $('howPrep')?.addEventListener('click', () => setView('prep'));
 $('howBp')?.addEventListener('click', () => setView('bp'));
 document.addEventListener('click', event => {
-  const target = event.target && event.target.closest ? event.target.closest('#bpWindowBtn, #bpWinCloseBtn, #bpLanesCloseBtn') : null;
+  const target = event.target && event.target.closest ? event.target.closest('#bpWindowBtn, #bpWinCloseBtn') : null;
   if (!target) return;
   event.preventDefault();
   if (target.id === 'bpWindowBtn') openBpWindow();
-  else if (target.id === 'bpLanesCloseBtn') closeLanesStandalone();
   else closeBpStandalone();
 });
 
@@ -886,7 +865,6 @@ async function poll() {
     }
     else if (!bpNow && bpPrev) {
       if (bpStandalone) { closeBpStandalone(); }
-      else if (lanesStandalone) { closeLanesStandalone(); }
       else if (desktopBridge && typeof desktopBridge.postMessage === 'function') {
         try { desktopBridge.postMessage('bp-window-close'); } catch { /* 关不掉独立窗也不影响主流程 */ }
       }
@@ -905,7 +883,7 @@ function renderHeader(state) {
   const labels = { waiting: '等待对局', connected: '对局进行中', unsupported: '仅支持峡谷 ADC', ended: '已生成复盘', demo: '演示中', 'demo-ended': '演示复盘', idle: '尚未开始' };
   const liveTab = $('tabLive');
   if (liveTab) liveTab.innerHTML = `<span class="tab-num">01</span>主页${state.mode === 'demo' && ['demo', 'demo-ended'].includes(state.status) ? ' <span class="mini-tag gold">演示</span>' : ''}`;
-  document.title = lanesStandalone ? '对位分路 · LOL Coach' : bpStandalone ? 'BP 实时教练 · LOL Coach' : `${state.mode === 'auto' && state.bp?.active ? '英雄选择中' : labels[state.status] || 'LOL Coach'} · LOL Coach`;
+  document.title = bpStandalone ? 'BP 实时教练 · LOL Coach' : `${state.mode === 'auto' && state.bp?.active ? '英雄选择中' : labels[state.status] || 'LOL Coach'} · LOL Coach`;
 }
 
 /* ---------- BP 实时教练 ---------- */
@@ -934,7 +912,6 @@ function syncBp() {
 }
 function renderBp() {
   const state = serverState; const out = $('bpOutput'); if (!out) return;
-  if (lanesStandalone) { renderBpLanes(state, out); return; }
   if (bpStandalone) { renderBpCompact(state, out); return; }
   const bpWindowBtn = compactStandalone ? '' : '<button class="btn ghost bp-window-btn" type="button" id="bpWindowBtn" data-ui-icon="popout" title="在贴游戏客户端左缘的 BP 窄浮窗里显示">打开 BP 侧浮窗</button>';
   const head = `<div class="page-head bp-page-head"><div><p class="eyebrow"><span></span> FROM DRAFT TO GAME</p><h2>BP 实时教练 <em>从选人开始，就想清楚这局怎么打。</em></h2><p>只读识别客户端已公开的双方选人与预选；未亮出的对手不会被当作已知信息。</p></div><div class="bp-head-actions"><span class="tiny-badge">本机客户端只读 · 不替你操作</span>${bpWindowBtn}</div></div>`;
@@ -1019,22 +996,6 @@ function renderBp() {
   $('bpGoLiveTab')?.addEventListener('click', () => setView('live'));
 }
 
-/* ---------- BP 对位分路：独立窗只渲染分路对位，贴在屏幕右下角 ---------- */
-function bpcPerson(slot, side, inferred) {
-  if (!slot?.champion) return `<div class="bpc-person is-empty is-${side}"><span>${side === 'ally' ? '待选' : '未亮'}</span></div>`;
-  return `<div class="bpc-person is-${side}"><img src="${esc(iconSrc(slot.champion.portrait))}" alt=""><span><b>${esc(slot.champion.name)}</b>${slot.isLocal ? '<i>你</i>' : ''}${inferred ? '<em>推定</em>' : ''}</span></div>`;
-}
-function renderBpLanes(state, out) {
-  const bp = state?.bp;
-  const waitHtml = (title, text) => `<section class="bpc-wait"><div class="bpc-wait-mark">◎</div><h2>${esc(title)}</h2><p>${esc(text)}</p></section>`;
-  if (state?.mode === 'demo') { out.innerHTML = waitHtml('演示模式不读取客户端选人', '退出演示后，下一场 BP 的对位分路会出现在这个窗口里。'); return; }
-  if (!bp?.available) { out.innerHTML = waitHtml('等待英雄联盟客户端', bp?.message || '进入英雄选择后，这个窗口会显示双方五条分路的对位。'); return; }
-  if (!bp.active) { out.innerHTML = waitHtml(bp.phaseLabel || '等待英雄选择', bp.message || '进入下一场英雄选择后，这个窗口会自动回来。'); return; }
-  const rows = Array.isArray(bp.laneRows) ? bp.laneRows : [];
-  if (!rows.length) { out.innerHTML = waitHtml('对位分路还在路上', '双方分路还没有亮出足够信息；亮了英雄之后这里会立刻更新。'); return; }
-  out.innerHTML = `<section class="bpc-block bpc-lanes"><div class="bpc-block-head"><h3>对位分路</h3><small title="${esc(bp.laneInferenceNote || '')}">敌方为推定 · 我方按客户端</small></div><div class="bpc-lane-colhead"><span></span><span>我方</span><span></span><span>敌方</span></div><div class="bpc-lane-list">${rows.map(row => `<div class="bpc-lane-row"><span class="bpc-lane-name">${esc(row.label)}</span>${bpcPerson(row.ally, 'ally', row.allyInferred)}<span class="bpc-vs">VS</span>${bpcPerson(row.enemy, 'enemy', row.enemyInferred)}</div>`).join('')}</div></section>`;
-}
-
 /* ---------- BP 实时教练独立窗（?bpwin=1）：顶部三页选项（推荐BP / 对位分路 / 历史战绩），形态与局内浮窗一致 ---------- */
 function bpfWaitHtml(title, text) {
   return `<section class="bpc-wait"><div class="bpc-wait-mark">◎</div><h2>${esc(title)}</h2><p>${esc(text)}</p></section>`;
@@ -1055,34 +1016,55 @@ function bpfLanesHtml(state) {
   return `<header class="bpf-head"><div><span class="bpf-kicker">对位分路</span><strong>双方分路</strong></div><div class="bpf-head-side"><span class="bpf-chip">我方 ${known(bp.myTeam)} · 敌方 ${known(bp.theirTeam)}</span><span class="bpf-meta">实时跟随选人</span></div></header><div class="bpf-lane-colhead"><span>分路</span><span>我方</span><span></span><span>敌方</span></div><div class="bpf-lane-list">${list}</div><p class="bpf-foot">${esc(bp.laneInferenceNote || '敌方为推定 · 我方按客户端；分路按已锁定英雄的常用位置推断，仅供参考。')}</p>`;
 }
 function bpfHistoryHtml(state) {
-  const client = state?.client || {};
-  const bucket = client.history?.solo || { games: [], wins: 0, losses: 0, winRate: 0 };
-  const games = Array.isArray(bucket.games) ? bucket.games.slice(0, 5) : [];
-  const head = `<header class="bpf-head"><div><span class="bpf-kicker">历史战绩</span><strong>最近 ${games.length || 5} 场战绩</strong></div><div class="bpf-head-side"><span class="bpf-chip">本机只读</span><span class="bpf-meta">单双排</span></div></header>`;
-  if (!games.length) {
-    return `${head}${bpfWaitHtml(client.connected ? '还没有单双排战绩' : '等待客户端账号', client.connected ? '完成最近一场单双排对局后，这里会显示最近 5 场的战绩摘要。' : '本机英雄联盟客户端登录并公开账号后，这里会显示最近 5 场战绩；只读、不上传。')}`;
-  }
-  const own = state?.bp?.coach?.own || null;
-  let ownLine = '';
-  if (own) {
-    const ownWindow = games.filter(g => String(g.championId) === String(own.id) || g.championName === own.name).slice(0, 3);
-    if (ownWindow.length) {
-      const wins = ownWindow.filter(g => g.win).length;
-      const losses = ownWindow.length - wins;
-      const pct = Math.round((wins / ownWindow.length) * 100);
-      ownLine = `<div class="bpf-now"><img src="${esc(iconSrc(own.portrait))}" alt=""><div><small>当前英雄 · ${esc(own.name)}</small><strong>近 ${ownWindow.length} 场 ${wins} 胜 ${losses} 负 · 胜率 <em>${pct}%</em></strong></div></div>`;
+  const bp = state?.bp;
+  const head = (chip, meta, title = '当前对局 · 除你之外九人') => `<header class="bpf-head"><div><span class="bpf-kicker">历史战绩</span><strong>${title}</strong></div><div class="bpf-head-side"><span class="bpf-chip">${esc(chip)}</span><span class="bpf-meta">${esc(meta)}</span></div></header>`;
+  if (state?.mode === 'demo') return `${head('本机只读', '演示模式')}${bpfWaitHtml('演示模式不读取玩家战绩', '退出演示后，当前对局除你之外其余九人的历史战绩会显示在这里。')}`;
+  if (!bp?.available) return `${head('本机只读', '等待客户端')}${bpfWaitHtml('等待英雄联盟客户端', bp?.message || '进入英雄选择后，这里会显示当前对局除你之外其余九人的历史战绩。')}`;
+  if (!bp.active) return `${head('本机只读', bp?.phaseLabel || '等待选人')}${bpfWaitHtml(bp?.phaseLabel || '等待英雄选择', bp?.message || '进入下一场英雄选择后，这里会显示当前对局除你之外其余九人的历史战绩。')}`;
+  const data = bp?.alliesRecent || null;
+  if (!data) return `${head('本机只读', '准备中')}${bpfWaitHtml('正在读取对局名单', '选人刚开始，稍等片刻就会显示除你之外九名玩家的历史战绩。')}`;
+  const provider = data.provider || {};
+  const chip = provider.label || '本机只读';
+  const allyList = (Array.isArray(data.allies) ? data.allies : []).filter(p => p && !p.isSelf);
+  const enemyList = (Array.isArray(data.enemies) ? data.enemies : []).filter(Boolean);
+  const players = allyList.concat(enemyList);
+  if (!players.length) return `${head(chip, '等待名单')}${bpfWaitHtml('等待对局名单', '双方玩家信息还没有公开，亮了英雄之后这里会自动刷新。')}`;
+  const statusText = p => {
+    if (p.visibility === 'hidden' || p.status === 'hidden') return '玩家信息已隐藏';
+    if (p.errorCode === 'ANONYMOUS_IDENTITY' || p.visibility === 'anonymous') return '未公开身份，无法查询';
+    if (p.status === 'loading') return '正在查询这名玩家近期的历史战绩…';
+    if (p.status === 'empty' || p.errorCode === 'NO_DATA') return '近期没有单双排记录';
+    if (p.errorCode === 'PROVIDER_NOT_CONFIGURED') return '未配置战绩数据源';
+    if (p.errorCode === 'UPSTREAM_FORBIDDEN') return '客户端未授权读取该玩家战绩';
+    if (p.errorCode === 'UPSTREAM_NOT_FOUND') return '未找到该玩家的战绩';
+    if (p.status === 'error') return '读取失败，稍后会自动重试';
+    if (p.status === 'unavailable') return '暂不可读取';
+    return '';
+  };
+  const gamesHtml = p => {
+    const rows = (Array.isArray(p.recentGames) ? p.recentGames : []).slice(0, 5).map(g => {
+      const icon = g.championId ? `<img src="${esc(iconSrc(`/assets/icons/${Number(g.championId)}.png`))}" alt="">` : '<span class="bpf-pcard-blank is-xs"></span>';
+      return `<div class="bpf-player">${icon}<span>${Number(g.kills) || 0}/${Number(g.deaths) || 0}/${Number(g.assists) || 0}</span><em class="${g.win ? 'is-win' : 'is-loss'}">${g.win ? '胜' : '负'}</em></div>`;
+    }).join('');
+    return rows ? `<div class="bpf-pgames">${rows}</div>` : '';
+  };
+  const cardHtml = p => {
+    const isEnemy = p.side === 'enemy';
+    const name = p.displayName || (p.visibility === 'hidden' ? '隐藏玩家' : '匿名玩家');
+    const role = p.roleLabel && p.roleLabel !== '位置未知' ? p.roleLabel : '';
+    const avatar = p.championIcon ? `<img src="${esc(iconSrc(p.championIcon))}" alt="">` : '<span class="bpf-pcard-blank"></span>';
+    const hasRecent = p.recent && Number(p.recent.games) > 0;
+    let body = '';
+    if (hasRecent) {
+      const r = p.recent;
+      body = `<div class="bpf-pcard-sum"><span>近 ${Number(r.games) || 0} 局</span><em class="is-win">${Number(r.wins) || 0} 胜</em><em class="is-loss">${Number(r.losses) || 0} 负</em><b>${Math.round((Number(r.winRate) || 0) * 100)}%</b><i>KDA ${Number(r.kda || 0).toFixed(2)}</i></div>${gamesHtml(p)}`;
+    } else {
+      body = `<p class="bpf-pcard-note">${esc(statusText(p) || '近期没有可展示的记录')}</p>`;
     }
-  }
-  const gameHtml = games.map((g, index) => {
-    const row = `<div class="bpf-ownline"><img src="${esc(iconSrc(g.championIcon))}" alt=""><b>${esc(g.championName || '')}</b>${Number(g.cs) ? `<em>补刀 ${Number(g.cs)}</em>` : ''}<span>${Number(g.kills) || 0}/${Number(g.deaths) || 0}/${Number(g.assists) || 0}</span></div>`;
-    return `<div class="bpf-game"><div class="bpf-game-head"><b>第 ${index + 1} 场</b><em class="bpf-result ${g.win ? 'is-win' : 'is-loss'}">${g.win ? '胜' : '负'}</em><small>${esc(g.modeLabel || '')}${g.durationText ? ` · ${esc(g.durationText)}` : ''}</small></div>${row}</div>`;
-  }).join('');
-  const rate = Math.round(Number(bucket.winRate) || 0);
-  return `${head}
-    <section class="bpf-block"><div class="bpf-block-head"><h3>最近战绩</h3><small>单双排 · 最近 ${games.length} 场</small></div>
-      <div class="bpf-stats"><div class="bpf-stat is-win"><strong>${Number(bucket.wins) || 0}</strong><span>胜</span></div><div class="bpf-stat is-loss"><strong>${Number(bucket.losses) || 0}</strong><span>负</span></div><div class="bpf-stat is-rate"><strong>${rate}%</strong><span>胜率</span></div></div>${ownLine}</section>
-    <section class="bpf-block"><div class="bpf-block-head"><h3>对局记录</h3><small>按时间倒序 · 最新在上</small></div><div class="bpf-games">${gameHtml}</div></section>
-    <p class="bpf-foot">仅读取本机客户端已公开的最近 20 场战绩，不上传；只展示单双排最近 5 场摘要（英雄、胜负、KDA、补刀）。</p>`;
+    return `<article class="bpf-pcard${isEnemy ? ' is-enemy' : ''}">${avatar}<div class="bpf-pcard-main"><div class="bpf-pcard-head"><strong>${esc(name)}</strong><small>${esc([isEnemy ? '敌方' : '队友', role, p.championName || ''].filter(Boolean).join(' · '))}</small></div>${body}</div></article>`;
+  };
+  const group = (title, list) => list.length ? `<section class="bpf-block"><div class="bpf-block-head"><h3>${title}</h3><small>${list.length} 人</small></div><div class="bpf-pcards">${list.map(cardHtml).join('')}</div></section>` : '';
+  return `${head(chip, '近 10 局 · 单双排优先')}${group('队友', allyList)}${group('敌方', enemyList)}<p class="bpf-foot">只读取本机客户端当前可见的双方玩家近期战绩（不含自己），只展示近期英雄头像、KDA 与胜负；不保存身份信息、不上传。${provider.degraded ? ' 数据源暂时降级，部分玩家可能显示缓存或稍后重试。' : ''}</p>`;
 }
 function bpfRecHtml(state) {
   const bp = state?.bp;
@@ -1173,7 +1155,14 @@ function renderBpFloat(state, out, opts = {}) {
 }
 function bpSignatureOf(state) {
   const bp = state?.bp;
-  return JSON.stringify([state?.mode, state?.status, bp?.available, bp?.active, bp?.phaseLabel, bp?.message, bp?.myTeam, bp?.theirTeam, bp?.allyBans, bp?.enemyBans, bp?.currentActor?.type, bp?.currentActor?.isLocal, bp?.currentActor?.isAlly, bp?.laneRows, bp?.laneInferenceNote, bp?.coach?.myLane, bp?.coach?.assistSynergy, bp?.coach?.own, bp?.coach?.nextStep, bp?.coach?.headline, bp?.coach?.notes, bp?.coach?.rec?.summonerSpells, bp?.coach?.candidates, bp?.coach?.bans, bp?.coach?.banBasis, bp?.coach?.guide, bpFloatPage, state?.client?.connected, state?.client?.history]);
+  const ar = bp?.alliesRecent;
+  const arSig = ar ? [ar.sessionId, ar.provider?.id, ar.provider?.degraded,
+    (Array.isArray(ar.allies) ? ar.allies : []).concat(Array.isArray(ar.enemies) ? ar.enemies : []).map(p => [
+      p.slot, p.status, p.displayName, p.championId, p.championIcon, p.fetchedAt, p.errorCode,
+      p.recent ? [p.recent.games, p.recent.wins, p.recent.winRate, p.recent.kda] : null,
+      p.recentGames ? p.recentGames.map(g => [g.championId, g.kills, g.deaths, g.assists, g.win]) : null,
+    ])] : null;
+  return JSON.stringify([state?.mode, state?.status, bp?.available, bp?.active, bp?.phaseLabel, bp?.message, bp?.myTeam, bp?.theirTeam, bp?.allyBans, bp?.enemyBans, bp?.currentActor?.type, bp?.currentActor?.isLocal, bp?.currentActor?.isAlly, bp?.laneRows, bp?.laneInferenceNote, bp?.coach?.myLane, bp?.coach?.assistSynergy, bp?.coach?.own, bp?.coach?.nextStep, bp?.coach?.headline, bp?.coach?.notes, bp?.coach?.rec?.summonerSpells, bp?.coach?.candidates, bp?.coach?.bans, bp?.coach?.banBasis, bp?.coach?.guide, bpFloatPage, state?.client?.connected, state?.client?.history, arSig]);
 }
 function bpFloatActivate(page, keepFocus) {
   if (!bpStandalone || !BP_FLOAT_PAGES.some(p => p.id === page)) return;
@@ -1648,6 +1637,7 @@ function renderFlashList(force = false) {
   if (!force && sig === flashListSig) return;
   flashListSig = sig;
   const now = Date.now();
+  const readyHoldSec = Math.max(1, Math.round((Number(flash.readyDisplayMs) || 5000) / 1000));
   const rows = [];
   for (const t of timers) {
     const view = flashTimerView(t, now, flash);
@@ -1664,7 +1654,7 @@ function renderFlashList(force = false) {
     const spellBadge = spellIcon
       ? `<img class="flash-spell-icon" src="${esc(spellIcon)}" alt="${esc(spellName)}" draggable="false">`
       : `<span class="flash-spell-icon flash-spell-fallback" aria-hidden="true">${esc(spellName.slice(0, 1))}</span>`;
-    const sourceLabel = t.sourceLabel || (t.source === 'scoreboard' ? '计分板上报' : (t.source === 'voice' ? '语音上报' : '玩家上报'));
+    const sourceLabel = t.sourceLabel || (t.source === 'scoreboard' ? '计分板上报' : (t.source === 'voice' ? '语音上报' : (t.source === 'chat' ? '聊天播报' : '玩家上报')));
     const adj = Number(t.manualAdjustmentSec) || 0;
     const adjHtml = adj ? `<span class="flash-adj">已手动${adj > 0 ? '延后' : '提前'} ${Math.abs(adj)} 秒</span>` : '';
     const showPlus = Number(t.adjustCount) > 0 && !view.ready;
@@ -1676,7 +1666,7 @@ function renderFlashList(force = false) {
         <span class="flash-who"><strong>${esc(name)} · ${esc(spellName)}</strong><small>${esc(lane)} · ${esc(sourceLabel)} · 估算</small></span>
         <span class="flash-clock-box">
           <span class="flash-clock-main" data-flash-clock>${view.ready ? 'UP · 预计可用' : esc(view.clock)}</span>
-          <small class="flash-clock-cap" data-flash-clock-cap>${view.ready ? '约 3 秒后自动收起 · 估算' : '后预计可用 · 估算'}</small>
+          <small class="flash-clock-cap" data-flash-clock-cap>${view.ready ? `约 ${readyHoldSec} 秒后自动收起 · 估算` : '后预计可用 · 估算'}</small>
         </span>
         ${view.ready ? '' : '<span class="flash-hit-hint">点击提前 10 秒</span>'}
       </button>
@@ -1702,6 +1692,7 @@ function updateFlashClocks() {
   if (!flashClient) return;
   const flash = flashClient.getState();
   const now = Date.now();
+  const readyHoldSec = Math.max(1, Math.round((Number(flash.readyDisplayMs) || 5000) / 1000));
   document.querySelectorAll('#flashList [data-flash-row]').forEach(row => {
     const timer = flash.timers.find(t => t.id === row.dataset.flashRow);
     if (!timer) { row.hidden = true; return; }
@@ -1714,7 +1705,7 @@ function updateFlashClocks() {
     const main = row.querySelector('[data-flash-clock]');
     const cap = row.querySelector('[data-flash-clock-cap]');
     if (main) main.textContent = view.ready ? 'UP · 预计可用' : view.clock;
-    if (cap) cap.textContent = view.ready ? '约 3 秒后自动收起 · 估算' : '后预计可用 · 估算';
+    if (cap) cap.textContent = view.ready ? `约 ${readyHoldSec} 秒后自动收起 · 估算` : '后预计可用 · 估算';
     const box = row.querySelector('.flash-clock-box');
     if (box) {
       let badge = box.querySelector('.flash-urgent-badge');

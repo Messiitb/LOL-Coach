@@ -84,9 +84,9 @@ try {
 check('新 exe 内含 window-chrome 协议字符串（window-drag / window-resize: / window-maximize-toggle）', exeHasProto);
 check('server.mjs 无临时部署路由、desktop 目录无 staged 残留', !server.includes('/api/__win_shell') && !fs.existsSync(path.join(ROOT, 'desktop', 'LoLCoach.new.exe')));
 check('四份文档同步无边框 + 自绘标题栏修订', liveReadme.includes('自绘标题栏') && liveReadme.includes('window-chrome.js') && rootReadme.includes('无边框') && rootReadme.includes('window-chrome.js') && desktopReadme.includes('FormBorderStyle.None') && desktopReadme.includes('window-maximize-toggle') && desktopReadme.includes('0xE6E2EDF2') && handoff.includes('window-chrome.js') && handoff.includes('无边框'));
-check('四份文档保留 3.1 且无替换字符 U+FFFD', [liveReadme, rootReadme, desktopReadme, handoff].every((t) => t.includes('3.1') && !t.includes('\uFFFD')));
+check('四份文档保留 3.2 且无替换字符 U+FFFD', [liveReadme, rootReadme, desktopReadme, handoff].every((t) => t.includes('3.2') && !t.includes('\uFFFD')));
 check('window-glass 回归断言同步更新为新 tint', read(path.join(here, 'window-glass-regression.mjs')).includes('ApplyGlassBackdrop(this, 0xE6EDF6FA)'));
-check('版本号未升：server APP_VERSION = 3.1', server.includes("const APP_VERSION = '3.1'"));
+check('版本号未升：server APP_VERSION = 3.1', server.includes("const APP_VERSION = '3.2'"));
 
 if (fail) { console.log('FAIL WINDOW_CHROME_REGRESSION ' + pass + '/' + (pass + fail)); process.exit(1); }
 console.log('WINDOW_CHROME_REGRESSION ' + pass + '/' + (pass + fail) + ' PASS');

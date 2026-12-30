@@ -18,7 +18,7 @@
   var preview = params.get('chromePreview') === '1';
   if (!bridge && !preview) return;
   // BP 侧浮窗（独立小窗）不接管：保持原有页面内“关闭窗口”按钮与 C# 吸附逻辑。
-  if (params.get('bpwin') === '1' || params.get('laneswin') === '1' || body.classList.contains('bp-standalone') || body.classList.contains('lanes-standalone')) return;
+  if (params.get('bpwin') === '1' || body.classList.contains('bp-standalone')) return;
 
   var header = document.querySelector('.cc-top') || document.querySelector('.topbar');
   if (!header) return;

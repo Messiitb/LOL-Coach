@@ -33,7 +33,7 @@ check('LOL 助手页加载搜索样式与脚本（各一次）', assistant.inclu
 check('VOD 复盘台加载搜索样式与脚本（各一次）', vod.includes('<link rel="stylesheet" href="/feature-search.css">') && vod.includes('<script src="/feature-search.js" defer></script>') && (vod.match(/feature-search\.(css|js)/g) || []).length === 2);
 check('搜索样式在 site-shell.css 之后、脚本在 site-shell.js 与 ui-icons/settings-ui 之后', [index, assistant, vod].every(html => html.indexOf('/feature-search.css') > html.indexOf('/site-shell.css') && html.indexOf('/feature-search.js') > html.indexOf('/site-shell.js') && html.indexOf('/feature-search.js') > html.indexOf('/assets/ui-icons.js')));
 check('局内隔层 overlay / hud / shop 不加载功能搜索', [overlay, hud, shop].every(html => !html.includes('feature-search')));
-check('BP / 对位分路独立浮窗（?bpwin=1 / ?laneswin=1）不注入搜索框', js.includes("params.get('bpwin') === '1'") && js.includes("params.get('laneswin') === '1'") && /if \(params\.get\('bpwin'\) === '1' \|\| params\.get\('laneswin'\) === '1'\) return;/.test(js));
+check('BP 独立浮窗（?bpwin=1）不注入搜索框，已删除的 ?laneswin=1 不再特判', js.includes("params.get('bpwin') === '1'") && /if \(params\.get\('bpwin'\) === '1'\) return; \/\/ BP 独立浮窗不注入搜索框/.test(js) && !js.includes('laneswin'));
 
 /* ---------- 顶栏挂载（设置按钮旁） ---------- */
 check('搜索框注入到顶栏动作区并插在设置按钮之前', js.includes("header.site-topbar .site-top-actions") && js.includes('actions.insertBefore(root, settingsBtn)') && js.includes('#voiceLabBtn, #appSettingsBtn, #settingsOpenBtn, .settings-icon-btn'));
@@ -89,7 +89,7 @@ check('输入框聚焦态使用主题强调色与柔和光环', css.includes('--
 
 /* ---------- 既有约束保持不变 ---------- */
 check('首页仍保持精简（< 15500 字符）', index.length < 15500);
-check('版本号保持 3.1 不升版', server.includes("APP_VERSION = '3.1'") && index.includes('v3.1') && assistant.includes('v3.1') && vod.includes('v3.1'));
+check('版本号保持 3.1 不升版', server.includes("APP_VERSION = '3.2'") && index.includes('v3.2') && assistant.includes('v3.2') && vod.includes('v3.2'));
 check('不改动原有页面逻辑（app.mjs 仍以 voiceLabBtn 打开设置、设置页仍复用 voiceLabBackdrop）', app.includes("$('voiceLabBtn')") && app.includes('openVoiceLab') && settingsUi.includes("getElementById('voiceLabBackdrop')"));
 check('site-shell.css 仍保留顶栏三栏栅格与页面切换过渡', siteShellCss.includes('grid-template-columns') && siteShellCss.includes('.site-top-actions'));
 

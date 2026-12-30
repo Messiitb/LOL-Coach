@@ -13,7 +13,7 @@
   'use strict';
 
   var params = new URLSearchParams(location.search);
-  if (params.get('bpwin') === '1' || params.get('laneswin') === '1') return; // BP 独立浮窗不注入搜索框
+  if (params.get('bpwin') === '1') return; // BP 独立浮窗不注入搜索框
 
   var PATH = location.pathname;
   var PAGE = /lol-assistant\.html$/.test(PATH) ? 'assistant' : (/lol-vod\.html$/.test(PATH) ? 'vod' : 'home');

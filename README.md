@@ -2,20 +2,28 @@
 
 **本机只读的 ADC 对局教练 · Windows 桌面软件**
 
-LOL Coach 是一款面向英雄联盟 ADC 玩家的本地对局辅助与复盘软件：选人阶段给 BP 建议，对线期读取屏幕信息给出提示，赛后用 VOD 复盘台生成报告。所有数据都在你自己的电脑上处理，不读内存、不碰键鼠、不发送游戏指令。
+LOL Coach 是一款面向英雄联盟 ADC 玩家的本地对局辅助与复盘软件：选人阶段给 BP 建议，对线期读取你这台电脑的公开对局信息与屏幕画面给出提示，赛后用 VOD 复盘台生成报告。所有数据都在你自己的电脑上处理——不读游戏内存、不读战争迷雾、不读真实敌方冷却、不发送游戏指令、不碰键鼠。
 
-当前版本：**v3.1** ｜ 平台：Windows 10 / 11 x64（需安装 WebView2 Runtime，Win11 自带） ｜ 安装包约 198 MB
+当前版本：**v3.2** ｜ 平台：Windows 10 / 11 x64（需安装 WebView2 Runtime，Win11 通常自带） ｜ 安装包约 200 MB
 
 ![LOL Coach 设置界面](live-coach/docs/preview-v3.0-settings-update-check.png)
 
+## v3.2 更新
+
+- **删除 BP 阶段右下角的「对位分路」独立小窗**：只保留 BP 侧浮窗内的「02 对位分路」页签，屏幕更干净。
+- **BP 浮窗「03 历史战绩」展示当前对局除自己外其余九人**：队友 4 人 + 敌方 5 人，每人近 10 局胜负/胜率/KDA 汇总与逐场摘要（默认展示最多 5 场）；隐藏、匿名或未连接时各有明确提示，仍只读本机客户端已公开数据。
+- **聊天播报自动计时召唤师技能**：屏幕识读识别到「XX 使用了闪现」等聊天播报时，自动在「对局计时 → 双招」栏开始对应敌方英雄的技能倒计时；同一播报重复识读不会重复计时，60 秒内同一英雄同一技能不重置，可手动撤销。不读内存、不注入。
+- 桌面壳重新编译、版本号同步升级到 3.2，应用内自动更新与全部既有功能保持不变。
+
 ## 功能特性
 
-- **实时对局教练**：BP 选人建议、对线期提示（补刀 / 换血 / 回城 / 召唤师技能计时等），支持 BP 侧浮窗与局内三套模板，可叠加在游戏窗口旁。
-- **LOL 助手**：版本数据、英雄与对位信息、快捷查询，一个页面搞定。
+- **实时对局教练**：BP 选人阶段按本局位置给出推荐禁用 3 人 + 推荐人选 3 人（BP 侧浮窗分「01 推荐BP / 02 对位分路 / 03 历史战绩」三页签）；对线期提示（补刀 / 换血 / 回城 / 召唤师技能计时等）。
+- **局内透明浮层**：一张可点击穿透的透明全屏浮层承载对局计时、重点提醒、装备与真眼提醒、商店推荐、Tab 经济估算与常驻简报；按住 Tab 时在原生计分板图标上左键计时、右键清除。
+- **LOL 助手**：版本数据、英雄与对位信息、快捷查询，以及局内浮窗设置面板。
 - **VOD 复盘台**：导入本地录屏，自动识别关键事件，生成可回看的复盘报告（时间轴 + 事件 + 建议）。
-- **离线语音教练**：默认「御姐教练」120 句离线语音包，可在设置里启用、停用或逐句管理。
-- **极简 Hextech 界面**：深色玻璃质感 + 正红点缀，设置（外观 / 常规 / 对局助手 / 语音 / 关于我们）集中管理。
-- **一键在线更新**：桌面版「设置 → 关于我们 → 检查更新」联网读取 GitHub Releases，发现新版本后点「立即更新」自动下载、校验 SHA256 并覆盖程序文件，保留个人数据。
+- **离线语音教练**：默认「御姐教练」离线语音包（120 句），可在设置里启用、停用或逐句管理；语音只在本机按文本哈希播放预合成 WAV，不联网、不实时合成。
+- **极简 Hextech 界面**：浅色暖白·黑·蓝 / 深色黑·透白·正红两套主题，设置（外观 / 常规 / 对局助手 / 语音 / 关于我们）集中管理。
+- **一键在线更新**：桌面版「设置 → 关于我们 → 检查更新」联网读取 GitHub Releases，发现新版本后点「立即更新」自动下载、校验大小与 SHA256 并覆盖程序文件，保留个人数据。
 - **安全边界**：只读官方接口与玩家屏幕信息，不读内存、不读战争迷雾、不读真实敌方冷却，不发送游戏指令、不碰键鼠；冷却/回线时间与经济参考值均为估算。
 
 ## 下载与安装
@@ -37,22 +45,22 @@ LOL Coach 是一款面向英雄联盟 ADC 玩家的本地对局辅助与复盘�
 - 每个 Release 附带的资产：
   - `LOL-Coach-vX.Y-win-x64.zip`：完整便携安装包
   - `SHA256SUMS.txt`：安装包校验值
-  - `update.json`：更新清单（版本号、标题、更新说明、下载地址、SHA256、文件大小、发布时间）
+  - `update.json`：更新清单（版本号、标题、更新说明、下载地址、Release 页面、SHA256、文件大小、发布时间）
 - 应用内入口：**设置 → 关于我们 → 检查更新**。
-  - v3.1 起桌面版（`LoLCoach.exe`）联网读取 `https://github.com/Messiitb/LOL-Coach/releases/latest/download/update.json`（HTTPS，跟随 302 跳转，15 秒超时），发现新版本后显示更新说明与 **「立即更新」** 按钮：桌面壳把安装包下载到 `live-coach-data/update/download-v<版本>.zip`，校验实际大小与 SHA256 后解压到 `live-coach-data/update/staging-v<版本>`（拒绝绝对路径、盘符与 `..` 路径穿越），再把应用脚本写到 `live-coach-data/update/apply-update.ps1` 并在窗口外重启自身、用 `robocopy /E` 覆盖程序文件后重新打开软件；日志写入 `live-coach-data/update/update.log`，个人数据目录 `live-coach-data/` 完整保留。
+  - 桌面版（`LoLCoach.exe`，v3.1 起）联网读取 `https://github.com/Messiitb/LOL-Coach/releases/latest/download/update.json`（HTTPS，跟随 302 跳转，15 秒超时），发现新版本后显示更新说明与 **「立即更新」** 按钮：桌面壳把安装包下载到 `live-coach-data/update/download-v<版本>.zip`（先写 `.part`，显示下载进度），校验实际大小与 SHA256 后解压到 `live-coach-data/update/staging-v<版本>`（拒绝绝对路径、盘符与 `..` 路径穿越），再把应用脚本写到 `live-coach-data/update/apply-update.ps1` 并在窗口外重启自身、用 `robocopy /E` 覆盖程序文件后重新打开软件；日志写入 `live-coach-data/update/update.log`，个人数据目录 `live-coach-data/` 完整保留。
   - 桌面壳只接受 `https://github.com/Messiitb/LOL-Coach/releases/download/` 前缀的安装包地址与本仓库的 `pageUrl`；可用环境变量 `LIVE_COACH_UPDATE_URL` 覆盖清单地址做本地测试（此时放宽为与清单同源）。`LoLCoach.exe --update-selftest <out.json> [manifestUrl]` 可无副作用自检。
-  - 浏览器直接打开 8768 时仍为离线清单检查（读取本机 `update.json` / `manifest.json`，不联网）。
+  - 直接用浏览器打开 `http://127.0.0.1:8768` 时仍为离线清单检查（读取本机 `update.json` / `manifest.json`，不联网）。
   - 更新包只替换程序文件；`live-coach-data/reports`、`lol-vod`、`downloads`、`dist`、`logs`、`.git`、`.agent-teams` 等目录不会被覆盖。
 - 发布新版本的步骤（维护者，使用 GitHub CLI）：
-  1. 修改版本号（`live-coach/server.mjs` 的 `APP_VERSION`、桌面壳的 `ExpectedVersion` 等），提交并推送到 `main`；
-  2. 执行一键发布脚本（自动重建发布包、生成 `dist/update.json` 与更新说明，并上传到 GitHub Releases）：
+  1. 修改版本号（`live-coach/server.mjs` 的 `APP_VERSION`、桌面壳的 `ExpectedVersion` 等）并提交推送到 `main`；
+  2. 写本次更新说明到 `release-notes.md`（Markdown，列表会转成 `update.json` 的 `notes`）；
+  3. 执行一键发布脚本（自动重建发布包、生成 `dist/update.json` 与更新说明，并上传到 GitHub Releases）：
 
      ```powershell
      powershell.exe -NoProfile -ExecutionPolicy Bypass -File release-github.ps1 -NotesFile .\release-notes.md
      ```
 
-     脚本会创建标签 `vX.Y` 的 Release，上传 zip、`update.json`、`SHA256SUMS.txt`，并标记为 Latest。
-  3. 旧版本用户在应用内点击「检查更新」即可看到新版本，点击「立即更新」完成自动更新并重启。
+     脚本会创建标签 `vX.Y` 的 Release，上传 zip、`update.json`、`SHA256SUMS.txt`，并标记为 Latest；旧版本用户在应用内点击「检查更新」即可看到新版本，点「立即更新」完成自动更新并重启。
   - `update.json` 字段：`version`、`title`、`notes`、`url`（安装包下载地址）、`pageUrl`（Release 页面地址）、`sha256`、`size`、`publishedAt`。
 
 ## 仓库结构
@@ -60,11 +68,11 @@ LOL Coach 是一款面向英雄联盟 ADC 玩家的本地对局辅助与复盘�
 ```
 .
 ├─ live-coach/           网页界面 + 本机 Node 服务
-│  ├─ public/            前端页面与静态资源（主页 / LOL 助手 / VOD 复盘台 / 设置）
+│  ├─ public/            前端页面与静态资源（主页 / LOL 助手 / VOD 复盘台 / 局内浮层）
 │  ├─ src/               服务端业务模块（BP 建议、对线教练、VOD 分析等）
 │  ├─ tests/             Node 回归测试（tests/*-regression.mjs）
 │  ├─ tools/  scripts/   资源与工具脚本
-│  ├─ vendor/            第三方源码（英雄数据、小地图识别等）
+│  ├─ vendor/            第三方源码与模型（英雄数据、小地图识别等）
 │  └─ docs/              界面预览截图
 ├─ desktop/              C# WinForms + WebView2 桌面壳（无 Electron）
 ├─ packaging/            启动器与打包辅助文件
@@ -79,17 +87,17 @@ LOL Coach 是一款面向英雄联盟 ADC 玩家的本地对局辅助与复盘�
 ## 本地开发
 
 - 启动本机服务（需要 Node.js 22+）：在 `live-coach/` 下执行 `node server.mjs`，默认端口 8768；加 `--no-open` 可不自动打开浏览器。
-- 运行回归测试：在 `live-coach/` 下逐个执行 `node tests\*-regression.mjs`（或使用 `runtime\node.exe`）。
+- 运行回归测试：在 `live-coach/` 下逐个执行 `node tests\*-regression.mjs`（或使用 `runtime\node.exe`）；测试需要临时目录时可设置 `TEMP`/`TMP` 到可写路径。
 - 生成发布包：在仓库根目录执行
   `powershell.exe -NoProfile -ExecutionPolicy Bypass -File build-release.ps1`
   产物输出到 `dist/`。
-- 桌面壳编译：`desktop/build.ps1`（依赖 .NET Framework 4.8 自带的 `csc.exe` 与 `desktop/vendor/` 中的 WebView2 SDK，SDK 需自行从 NuGet 获取）。
+- 桌面壳编译：`desktop/build.ps1`（依赖 .NET Framework 4.8 自带的 `csc.exe` 与 `desktop/vendor/` 中的 WebView2 SDK）。
 
 ## 数据与隐私
 
 - 软件完全在本机运行；对局报告、语音文件、缓存均保存在 `live-coach-data/`，不随仓库分发。
 - 本仓库不包含任何账号、密钥或令牌。
-- 桌面版只有在你点击「检查更新」或「立即更新」时才会访问 GitHub Releases（读取 update.json、下载安装包），不上传任何本机数据；浏览器版检查更新只读本机清单。
+- 桌面版只有在你点击「检查更新」或「立即更新」时才会访问 GitHub Releases（读取 `update.json`、下载安装包），不上传任何本机数据；浏览器版检查更新只读本机清单。
 
 ## 许可
 

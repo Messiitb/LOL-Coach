@@ -166,6 +166,45 @@ await test('parseModeHistory 只从最近 20 场筛选，每模式最多 5 场�
   assert(parseModeHistory({ games: { games: 'bad' } }, 'ME', ctx).aram.games.length === 0);
 });
 
+await test('parseModeHistory 每场附带双方十人摘要（仅英雄与 KDA，不含身份字段）', () => {
+  const players = [
+    { participantId: 1, teamId: 100, championId: 222, stats: { kills: 12, deaths: 3, assists: 8 } },
+    { participantId: 2, teamId: 100, championId: 51, stats: { kills: 4, deaths: 6, assists: 19 } },
+    { participantId: 3, teamId: 100, championId: 81, stats: { kills: 7, deaths: 4, assists: 12 } },
+    { participantId: 4, teamId: 100, championId: 145, stats: { kills: 8, deaths: 3, assists: 11 } },
+    { participantId: 5, teamId: 100, championId: 222, stats: { kills: 1, deaths: 2, assists: 26 } },
+    { participantId: 6, teamId: 200, championId: 51, stats: { kills: 3, deaths: 7, assists: 9 } },
+    { participantId: 7, teamId: 200, championId: 81, stats: { kills: 5, deaths: 8, assists: 6 } },
+    { participantId: 8, teamId: 200, championId: 145, stats: { kills: 6, deaths: 5, assists: 6 } },
+    { participantId: 9, teamId: 200, championId: 51, stats: { kills: 5, deaths: 7, assists: 4 } },
+    { participantId: 10, teamId: 200, championId: 81, stats: { kills: 0, deaths: 6, assists: 12 } },
+  ];
+  const raw = { games: { games: [{
+    gameDuration: 1938, queueId: 420, gameMode: 'CLASSIC',
+    participantIdentities: players.map(p => ({ participantId: p.participantId, player: { puuid: p.participantId === 1 ? 'ME' : `OTHER-${p.participantId}`, gameName: 'SECRET-NAME' } })),
+    participants: players.map(p => ({ ...p, stats: { ...p.stats, win: p.teamId === 100 } })),
+  }] } };
+  const out = parseModeHistory(raw, 'ME', ctx);
+  const game = out.solo.games[0];
+  assert(game.allyPlayers.length === 5 && game.enemyPlayers.length === 5);
+  assert(game.allyPlayers.filter(p => p.isSelf).length === 1 && game.allyPlayers[0].isSelf === true);
+  assert(game.enemyPlayers.every(p => p.isSelf === false));
+  assert(game.allyPlayers[0].championName === '金克丝' && game.allyPlayers[0].kills === 12 && game.allyPlayers[0].deaths === 3 && game.allyPlayers[0].assists === 8);
+  assert(game.enemyPlayers[0].championName === '凯特琳' && game.enemyPlayers[0].kills === 3);
+  const blob = JSON.stringify(out);
+  assert(!blob.includes('SECRET') && !blob.includes('puuid') && !blob.includes('OTHER-') && !blob.includes('"players"'));
+
+  // 兼容缺少 teamId 的旧数据：按 participantId 1-5 / 6-10 分队。
+  const legacy = {
+    gameDuration: 1800, queueId: 420, gameMode: 'CLASSIC',
+    participantIdentities: [{ participantId: 6, player: { puuid: 'ME' } }],
+    participants: Array.from({ length: 10 }, (_, i) => ({ participantId: i + 1, championId: [222, 51, 81, 145][i % 4], stats: { kills: 1, deaths: 1, assists: 1 } })),
+  };
+  const legacyGame = parseModeHistory({ games: { games: [legacy] } }, 'ME', ctx).solo.games[0];
+  assert(legacyGame.allyPlayers.length === 5 && legacyGame.allyPlayers[0].isSelf === true);
+  assert(legacyGame.enemyPlayers.length === 5 && legacyGame.enemyPlayers[0].isSelf === false);
+});
+
 const DEFAULT_RANKED = {
   queueMap: {
     RANKED_SOLO_5x5: { tier: 'SILVER', division: 'IV', leaguePoints: 73, wins: 159, losses: 159, isProvisional: false },

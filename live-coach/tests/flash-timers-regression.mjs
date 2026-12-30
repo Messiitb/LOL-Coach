@@ -331,8 +331,8 @@ await test('切换对局：新会话实例隔离；旧会话请求被拒绝；�
   eq(store.publicState(T0 + 6000).timers.length, 0);
 });
 
-/* ============ 四、界面时间显示：向上取整、15 秒紧急边界、到期收起约 3 秒 ============ */
-await test('倒计时显示：向上取整；15/16 秒紧急边界；到零 UP；约 3 秒后 hidden', () => {
+/* ============ 四、界面时间显示：向上取整、15 秒紧急边界、到期收起约 5 秒 ============ */
+await test('倒计时显示：向上取整；15/16 秒紧急边界；到零 UP；约 5 秒后 hidden', () => {
   const T = T0 + 300_000;
   const timer = { expiresAt: T, lastChangedAt: T0, hideAt: T + FLASH_READY_DISPLAY_MS };
   const v15 = flashTimerView(timer, T - 15_000);
@@ -345,12 +345,12 @@ await test('倒计时显示：向上取整；15/16 秒紧急边界；到零 UP�
   eq(vzero.ready, true); eq(vzero.state, 'ready'); eq(vzero.clock, '00:00'); eq(vzero.urgent, false); eq(vzero.hidden, false);
   assert(flashClockText(0) === '00:00' && flashClockText(999) === '00:01' && flashClockText(60_000) === '01:00', '时钟格式');
   eq(FLASH_URGENT_SECONDS, 15);
-  eq(FLASH_READY_DISPLAY_MS, 3000);
-  eq(flashTimerView(timer, T + 2999).hidden, false, '到期 2.999 秒时仍显示预计可用');
-  eq(flashTimerView(timer, T + 3000).hidden, true, '到期 3 秒后自动收起');
-  eq(flashTimerView(timer, T + 3000).state, 'hidden');
+  eq(FLASH_READY_DISPLAY_MS, 5000);
+  eq(flashTimerView(timer, T + 4999).hidden, false, '到期 4.999 秒时仍显示预计可用');
+  eq(flashTimerView(timer, T + 5000).hidden, true, '到期 5 秒后自动收起');
+  eq(flashTimerView(timer, T + 5000).state, 'hidden');
 });
-await test('服务端权威快照：15 秒/16 秒边界、到期后保留约 3 秒再清理', () => {
+await test('服务端权威快照：15 秒/16 秒边界、到期后保留约 5 秒再清理', () => {
   const store = new FlashTimerStore({ sessionId: 's1' });
   const rep = store.report({ enemyId: ENEMY }, { snapshot: snapshot(300), now: T0 });
   const T = rep.record.expiresAt;
@@ -368,14 +368,14 @@ await test('服务端权威快照：15 秒/16 秒边界、到期后保留约 3 �
   // 已到期的记录不能再修正
   const late = store.adjust(rep.record.id, -10, { now: T, gameTime: 600 });
   assert(!late.ok && late.code === 'FLASH_ALREADY_READY', '到期后不能修正');
-  eq(store.publicState(T + 2999, 602.999).timers.length, 1, '到期后 3 秒内保留，显示 UP / 预计可用');
+  eq(store.publicState(T + 4999, 604.999).timers.length, 1, '到期后 5 秒内保留，显示 UP / 预计可用');
   // 游戏暂停（gameTime 不前进）时剩余时间与保留状态冻结，本地墙钟不影响倒计时
   const frozen = store.publicState(T + 50_000, 600).timers;
   eq(frozen.length, 1, '暂停 50 秒墙钟后仍保留（按游戏时钟）');
   eq(frozen[0].ready, true, '暂停时仍为已转好状态');
   const beforeReady = store.publicState(T, 599).timers;
   eq(beforeReady[0].remainingSec, 1, '游戏时间 599 时还剩 1 秒');
-  eq(store.publicState(T + 3000, 603).timers.length, 0, '约 3 秒后收起');
+  eq(store.publicState(T + 5000, 605).timers.length, 0, '约 5 秒后收起');
 });
 
 /* ============ 五、到期语音提醒只触发一次；重启恢复；不串局 ============ */
@@ -463,7 +463,7 @@ function rawTimer(overrides = {}) {
   return {
     id: 'ft-a-1', sessionId: 's1', enemyId: '202', championName: '烬', laneLabel: '下路', portrait: '',
     reportedAt: T0, lastChangedAt: T0, expiresAt: T0 + 300_000, cooldownSec: 300, baseCooldownSec: 300,
-    manualAdjustmentSec: 0, adjustCount: 0, revision: 1, hideAt: T0 + 303_000,
+    manualAdjustmentSec: 0, adjustCount: 0, revision: 1, hideAt: T0 + 305_000,
     canAdjust: true, canExtend: false, canAdjustEarlier: true, ready: false, urgent: false,
     remainingMs: 300_000, remainingSec: 300, remainingText: '05:00', state: 'cooling',
     basis: '手动上报 · 预计 300 秒 · 未计入符文/装备急速', precision: 'estimate', unknownHaste: true, source: 'manual',
