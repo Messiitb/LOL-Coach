@@ -1,0 +1,93 @@
+# LOL Coach
+
+**本机只读的 ADC 对局教练 · Windows 桌面软件**
+
+LOL Coach 是一款面向英雄联盟 ADC 玩家的本地对局辅助与复盘软件：选人阶段给 BP 建议，对线期读取屏幕信息给出提示，赛后用 VOD 复盘台生成报告。所有数据都在你自己的电脑上处理，不读内存、不碰键鼠、不发送游戏指令。
+
+当前版本：**v3.0** ｜ 平台：Windows 10 / 11 x64（需安装 WebView2 Runtime，Win11 自带） ｜ 安装包约 197 MB
+
+![LOL Coach 设置界面](live-coach/docs/preview-v3.0-settings-update-check.png)
+
+## 功能特性
+
+- **实时对局教练**：BP 选人建议、对线期提示（补刀 / 换血 / 回城 / 召唤师技能计时等），支持 BP 侧浮窗与局内三套模板，可叠加在游戏窗口旁。
+- **LOL 助手**：版本数据、英雄与对位信息、快捷查询，一个页面搞定。
+- **VOD 复盘台**：导入本地录屏，自动识别关键事件，生成可回看的复盘报告（时间轴 + 事件 + 建议）。
+- **离线语音教练**：默认「御姐教练」120 句离线语音包，可在设置里启用、停用或逐句管理。
+- **极简 Hextech 界面**：深色玻璃质感 + 正红点缀，设置（外观 / 常规 / 对局助手 / 语音 / 关于我们）集中管理。
+- **安全边界**：只读官方接口与玩家屏幕信息，不读内存、不读战争迷雾、不读真实敌方冷却，不发送游戏指令、不碰键鼠；冷却/回线时间与经济参考值均为估算。
+
+## 下载与安装
+
+前往 [Releases](https://github.com/Messiitb/LOL-Coach/releases/latest) 页面下载最新的 `LOL-Coach-vX.Y-win-x64.zip`：
+
+1. 将 zip **完整解压** 到一个目录（不要直接在压缩包里运行）；
+2. 双击 `Start-LOL-Coach.cmd` 或 `LoLCoach.exe` 启动；
+3. 首次运行会在同目录生成 `live-coach-data/` 用于保存设置、语音、报告与缓存；如需迁移或备份，整体拷贝这个目录即可。
+
+> 便携包已内置 Node 运行时、便携 Python、ffmpeg、ONNX 模型、离线语音包和桌面壳，无需另外安装 Node / Python。
+
+![界面预览](live-coach/docs/preview-v1.6-overlay.png)
+
+## 更新与发布（GitHub Releases）
+
+本项目以 **GitHub Releases** 作为唯一的同步更新通道：作者在 GitHub 发布新版本后，所有用户都可以通过同一条通道获取同步更新。
+
+- 每个 Release 附带的资产：
+  - `LOL-Coach-vX.Y-win-x64.zip`：完整便携安装包
+  - `SHA256SUMS.txt`：安装包校验值
+  - `update.json`：更新清单（版本号、标题、更新说明、下载地址、SHA256、文件大小、发布时间）
+- 应用内入口：**设置 → 关于我们 → 检查更新**。
+  - v3.0 的「检查更新」为离线清单检查（读取本机 `update.json` / `manifest.json`）。
+  - 基于 GitHub Releases 的联网检查、下载与安装为后续版本的更新器功能，接入后将直接从 `releases/latest/download/update.json` 读取清单并校验安装包 SHA256。
+- 发布新版本的步骤（维护者，使用 GitHub CLI）：
+  1. 修改版本号（`live-coach/server.mjs` 的 `APP_VERSION`、桌面壳的 `ExpectedVersion` 等），提交并推送到 `main`；
+  2. 执行一键发布脚本（自动重建发布包、生成 `dist/update.json` 与更新说明，并上传到 GitHub Releases）：
+
+     ```powershell
+     powershell.exe -NoProfile -ExecutionPolicy Bypass -File release-github.ps1 -NotesFile .\release-notes.md
+     ```
+
+     脚本会创建标签 `vX.Y` 的 Release，上传 zip、`update.json`、`SHA256SUMS.txt`，并标记为 Latest。
+  3. 旧版本用户在应用内点击「检查更新」即可看到新版本与更新说明。
+  - `update.json` 字段：`version`、`title`、`notes`、`url`（安装包下载地址）、`sha256`、`size`、`publishedAt`。
+
+## 仓库结构
+
+```
+.
+├─ live-coach/           网页界面 + 本机 Node 服务
+│  ├─ public/            前端页面与静态资源（主页 / LOL 助手 / VOD 复盘台 / 设置）
+│  ├─ src/               服务端业务模块（BP 建议、对线教练、VOD 分析等）
+│  ├─ tests/             Node 回归测试（tests/*-regression.mjs）
+│  ├─ tools/  scripts/   资源与工具脚本
+│  ├─ vendor/            第三方源码（英雄数据、小地图识别等）
+│  └─ docs/              界面预览截图
+├─ desktop/              C# WinForms + WebView2 桌面壳（无 Electron）
+├─ packaging/            启动器与打包辅助文件
+├─ build-release.ps1     一键生成便携发布包
+├─ release-github.ps1    一键发布到 GitHub Releases（zip + update.json + SHA256SUMS.txt）
+├─ Start-LOL-Coach.cmd   便携包 / 本地启动入口
+└─ README-使用说明.md    完整使用说明书（功能、玩法、常见问题）
+```
+
+> 便携运行时与第三方大文件（`runtime/`、`live-coach/vendor/python/`、`live-coach/vendor/ffmpeg/`、`desktop/vendor/`、模型文件）不入库，由 Releases 安装包提供；本机用户数据 `live-coach-data/` 已被 `.gitignore` 排除，不会上传。
+
+## 本地开发
+
+- 启动本机服务（需要 Node.js 22+）：在 `live-coach/` 下执行 `node server.mjs`，默认端口 8768；加 `--no-open` 可不自动打开浏览器。
+- 运行回归测试：在 `live-coach/` 下逐个执行 `node tests\*-regression.mjs`（或使用 `runtime\node.exe`）。
+- 生成发布包：在仓库根目录执行
+  `powershell.exe -NoProfile -ExecutionPolicy Bypass -File build-release.ps1`
+  产物输出到 `dist/`。
+- 桌面壳编译：`desktop/build.ps1`（依赖 .NET Framework 4.8 自带的 `csc.exe` 与 `desktop/vendor/` 中的 WebView2 SDK，SDK 需自行从 NuGet 获取）。
+
+## 数据与隐私
+
+- 软件完全在本机运行；对局报告、语音文件、缓存均保存在 `live-coach-data/`，不随仓库分发。
+- 本仓库不包含任何账号、密钥或令牌。
+- 若后续启用在线更新检查，只会请求更新清单与安装包下载地址，不上传任何本机数据。
+
+## 许可
+
+本项目目前未附带开源许可证（默认保留所有权利）。如希望以开源方式分发，请先添加合适的 `LICENSE` 文件。

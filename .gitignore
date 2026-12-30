@@ -1,0 +1,47 @@
+# ============================================================
+# LOL Coach .gitignore
+# 仓库只放源码、少量静态资源与文档；便携运行时和大体积二进制
+# 通过 GitHub Releases 的安装包（zip）分发。
+# ============================================================
+
+# ---- 发布产物 / 构建输出（由 Releases 分发） ----
+/dist/
+/runtime/
+/downloads/
+/logs/
+LoLCoach-new.exe
+*.zip
+*.log
+
+# ---- 本机私有数据（对局报告、语音包、WebView2 缓存、日志等） ----
+/live-coach-data/
+.env
+.env.*
+
+# ---- 便携运行时 / 大体积第三方二进制（安装包内提供） ----
+/live-coach/vendor/python/
+/live-coach/vendor/ffmpeg/
+/live-coach/vendor/minimap/*.onnx
+
+# ---- Windows 桌面壳构建产物与本地依赖 ----
+/desktop/*.exe
+/desktop/*.dll
+/desktop/*.pdb
+/desktop/*.pre-*
+/desktop/vendor/
+/desktop/build/
+/desktop/obj/
+
+# ---- 缓存 ----
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# ---- 本地开发残留 / 内部交接（不上传） ----
+/live-coach/300
+/交接提示词-新对话.md
+/deploy-new-coach.ps1
+/deploy-new-coach.cmd
+/安装新版教练.cmd
+/Start-Live-Coach.cmd
+/bin/stop-servers.ps1

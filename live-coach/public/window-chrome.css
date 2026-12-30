@@ -1,0 +1,280 @@
+/* window-chrome.css — 桌面版主窗自绘窗口控制（macOS 风格三色圆点：关闭 / 最小化 / 最大化·还原）与边缘拖拽区。
+   只在 window-chrome.js 检测到桌面壳（window.chrome.webview）或 ?chromePreview=1 预览时，
+   通过 body.win-chrome-on 启用；普通浏览器访问不会加载任何按钮或命中区。
+   三色圆点固定在窗口左上角，设置齿轮固定在窗口右上角；局内浮层 overlay/hud/shop 与 BP 侧浮窗不启用本样式。 */
+
+body.win-chrome-on .topbar {
+  position: relative;
+  padding-left: max(96px, calc((100vw - 1280px) / 2));
+  padding-right: 16px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+body.win-chrome-on .cc-top {
+  padding-left: 96px;
+  padding-right: 64px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ── 控制条：固定于左上角，不占标题栏流；右侧留给设置入口 ── */
+body.win-chrome-on .win-chrome {
+  position: fixed;
+  top: 34px;
+  left: 16px;
+  right: auto;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 14px;
+  z-index: 60;
+  pointer-events: auto;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ── macOS 红黄绿三色圆点：默认只显示圆点，悬停/聚焦时浮出符号 ── */
+body.win-chrome-on .win-chrome-btn {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #B9B9BE;
+  color: rgba(0, 0, 0, 0.58);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  flex: 0 0 auto;
+  box-shadow: none;
+  transition: background-color 0.16s ease, filter 0.16s ease, transform 0.12s ease;
+}
+
+/* 扩大点击热区，不改变 12px 圆点的视觉尺寸 */
+body.win-chrome-on .win-chrome-btn::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+}
+
+body.win-chrome-on .win-chrome-btn svg {
+  width: 8px;
+  height: 8px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  pointer-events: none;
+}
+
+body.win-chrome-on .win-chrome:hover .win-chrome-btn svg,
+body.win-chrome-on .win-chrome-btn:focus-visible svg {
+  opacity: 0.92;
+}
+
+body.win-chrome-on .win-chrome-btn.win-chrome-close {
+  background: #FF5F57;
+}
+
+body.win-chrome-on .win-chrome-btn.win-chrome-min {
+  background: #FEBC2E;
+}
+
+body.win-chrome-on .win-chrome-btn.win-chrome-max {
+  background: #28C840;
+}
+
+body.win-chrome-on .win-chrome-btn:hover {
+  filter: brightness(0.94);
+}
+
+body.win-chrome-on .win-chrome-btn:active {
+  transform: scale(0.88);
+}
+
+body.win-chrome-on .win-chrome-btn.win-chrome-close:hover {
+  background: #E2463F;
+  filter: none;
+}
+
+body.win-chrome-on .win-chrome-btn.win-chrome-min:hover {
+  background: #F0AE23;
+  filter: none;
+}
+
+body.win-chrome-on .win-chrome-btn.win-chrome-max:hover {
+  background: #1FB637;
+  filter: none;
+}
+
+body.win-chrome-on .win-chrome-btn:focus-visible {
+  outline: 2px solid var(--hx-gold, #FF4D55);
+  outline-offset: 2px;
+}
+
+body.win-chrome-on .win-chrome-btn .ic-restore {
+  display: none;
+}
+
+body.win-chrome-on.win-maximized .win-chrome-btn .ic-max {
+  display: none;
+}
+
+body.win-chrome-on.win-maximized .win-chrome-btn .ic-restore {
+  display: block;
+}
+
+/* ── 设置入口：统一为圆形齿轮按钮，固定贴右上角 ── */
+body.win-chrome-on .topbar .settings-icon-btn,
+body.win-chrome-on .cc-top .settings-entry {
+  position: fixed;
+  top: 34px;
+  right: 16px;
+  transform: translateY(-50%);
+  z-index: 61;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  border: 1px solid var(--hx-line);
+  border-radius: 50%;
+  background: var(--hx-panel);
+  color: var(--hx-gold);
+  font-size: 0;
+  line-height: 1;
+  box-shadow: var(--hx-shadow-soft);
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: none;
+}
+
+body.win-chrome-on .topbar .settings-icon-btn:hover,
+body.win-chrome-on .cc-top .settings-entry:hover {
+  border-color: var(--hx-gold-line);
+  background: var(--hx-gold-soft);
+  color: var(--hx-gold);
+}
+
+body.win-chrome-on .settings-icon-btn .ui-ic,
+body.win-chrome-on .settings-entry .ui-ic {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: 0;
+  color: var(--hx-gold);
+}
+
+/* ── 窗口边缘拖拽区：顶部/底部/左右各 3px，四角 8×8，避开页面滚动条主体 ── */
+body.win-chrome-on .win-resize-zones {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2147483000;
+}
+
+body.win-chrome-on .win-resize-zones i {
+  position: fixed;
+  display: block;
+  pointer-events: auto;
+}
+
+body.win-chrome-on .win-resize-zones i[data-win-resize="top"] {
+  top: 0;
+  left: 8px;
+  right: 8px;
+  height: 3px;
+  cursor: ns-resize;
+}
+
+body.win-chrome-on .win-resize-zones i[data-win-resize="bottom"] {
+  bottom: 0;
+  left: 8px;
+  right: 8px;
+  height: 3px;
+  cursor: ns-resize;
+}
+
+body.win-chrome-on .win-resize-zones i[data-win-resize="left"] {
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  cursor: ew-resize;
+}
+
+body.win-chrome-on .win-resize-zones i[data-win-resize="right"] {
+  top: 8px;
+  bottom: 8px;
+  right: 0;
+  width: 3px;
+  cursor: ew-resize;
+}
+
+body.win-chrome-on .win-resize-zones i[data-win-resize="top-left"] {
+  top: 0;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  cursor: nwse-resize;
+  z-index: 1;
+}
+
+body.win-chrome-on .win-resize-zones i[data-win-resize="top-right"] {
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 8px;
+  cursor: nesw-resize;
+  z-index: 1;
+}
+
+body.win-chrome-on .win-resize-zones i[data-win-resize="bottom-left"] {
+  bottom: 0;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  cursor: nesw-resize;
+  z-index: 1;
+}
+
+body.win-chrome-on .win-resize-zones i[data-win-resize="bottom-right"] {
+  bottom: 0;
+  right: 0;
+  width: 8px;
+  height: 8px;
+  cursor: nwse-resize;
+  z-index: 1;
+}
+
+body.win-chrome-on.win-maximized .win-resize-zones {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.win-chrome-on .win-chrome-btn,
+  body.win-chrome-on .topbar .settings-icon-btn,
+  body.win-chrome-on .cc-top .settings-entry {
+    transition: none;
+  }
+}

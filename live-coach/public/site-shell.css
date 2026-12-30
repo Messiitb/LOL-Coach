@@ -1,0 +1,787 @@
+/* ==========================================================================
+   Site shell · 统一顶栏 / 卡片化内容 / 页面切换动效
+   ========================================================================== */
+
+:root {
+  --site-head-h: 68px;
+  --site-x: clamp(18px, 2.4vw, 32px);
+  --site-top: 88px;
+  --site-card-r: 28px;
+}
+
+html {
+  scroll-padding-top: 88px;
+}
+
+/* --------------------------------------------------------------------------
+   1. 统一固定顶栏
+   -------------------------------------------------------------------------- */
+html body header.site-topbar {
+  position: fixed !important;
+  inset: 0 0 auto 0 !important;
+  z-index: 50 !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important;
+  align-items: center !important;
+  column-gap: 18px !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: var(--site-head-h) !important;
+  min-height: var(--site-head-h) !important;
+  margin: 0 !important;
+  padding: 0 var(--site-x) !important;
+  box-sizing: border-box !important;
+  border: 0 !important;
+  border-bottom: 0 !important;
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  color: var(--hx-ink) !important;
+  transform: none !important;
+  transition: background-color .24s ease, box-shadow .24s ease !important;
+}
+
+/* 页面滚动后才给顶栏铺底，静止时完全融入页面底色。 */
+html.site-scrolled body header.site-topbar {
+  background: var(--hx-bg) !important;
+  background: color-mix(in srgb, var(--hx-bg) 94%, transparent) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.06) !important;
+  backdrop-filter: blur(18px) saturate(1.06) !important;
+  box-shadow: 0 1px 0 var(--hx-line), 0 10px 30px -24px rgba(40, 30, 10, .3) !important;
+}
+
+/* 桌面壳（或 ?chromePreview=1）下给左上角三色窗口点留位，设置钮贴右上角 */
+body.win-chrome-on header.site-topbar {
+  padding-left: 96px !important;
+  padding-right: 16px !important;
+}
+
+/* 玻璃模式：静止时透明，滚动后融入当前玻璃底色 */
+html.glass-window body header.site-topbar {
+  background: transparent !important;
+}
+
+html.site-scrolled.glass-window body header.site-topbar {
+  background: var(--hx-glass, var(--hx-bg)) !important;
+  background: color-mix(in srgb, var(--hx-glass, var(--hx-bg)) 92%, transparent) !important;
+}
+
+html body header.site-topbar .site-brand {
+  justify-self: start !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  color: var(--hx-ink) !important;
+  text-decoration: none !important;
+  white-space: nowrap !important;
+  transition: opacity .16s ease !important;
+}
+
+html body header.site-topbar .site-brand:hover {
+  opacity: .82 !important;
+}
+
+html body header.site-topbar .site-brand-mark {
+  display: grid !important;
+  place-items: center !important;
+  flex: none !important;
+  width: 34px !important;
+  height: 34px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  border: 1px solid var(--hx-line) !important;
+  border-radius: 11px !important;
+  background: var(--hx-panel) !important;
+  box-shadow: var(--hx-shadow-soft) !important;
+}
+
+html body header.site-topbar .site-brand-mark svg {
+  display: block !important;
+  width: 28px !important;
+  height: 28px !important;
+}
+
+html body header.site-topbar .site-brand-name {
+  display: block !important;
+  font-family: var(--hx-font-display) !important;
+  font-size: 19px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  letter-spacing: .01em !important;
+  color: var(--hx-ink) !important;
+}
+
+/* 导航胶囊：三项等分，切换页面时宽度恒定 */
+html body header.site-topbar .site-tabs {
+  position: static !important;
+  inset: auto !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  z-index: auto !important;
+  justify-self: center !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  width: min(540px, calc(100vw - 500px)) !important;
+  min-width: 0 !important;
+  height: 48px !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 4px !important;
+  box-sizing: border-box !important;
+  border: 1px solid var(--hx-line) !important;
+  border-radius: 999px !important;
+  background: var(--hx-panel) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: var(--hx-shadow-soft) !important;
+  transform: none !important;
+  transition: background-color .24s ease, border-color .24s ease !important;
+}
+
+html.glass-window body header.site-topbar .site-tabs {
+  background: var(--hx-panel) !important;
+}
+
+html body header.site-topbar .site-tab {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  height: 40px !important;
+  margin: 0 !important;
+  padding: 0 6px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--hx-muted) !important;
+  font-family: var(--hx-font-text) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  letter-spacing: 0 !important;
+  white-space: nowrap !important;
+  text-decoration: none !important;
+  cursor: pointer !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  transition: color .16s ease, background-color .18s ease, box-shadow .18s ease !important;
+}
+
+html body header.site-topbar .site-tab .ui-ic {
+  flex: none !important;
+  width: 14px !important;
+  height: 14px !important;
+  margin: 0 !important;
+  opacity: .78 !important;
+}
+
+html body header.site-topbar .site-tab .tab-num {
+  margin: 0 !important;
+  font-family: var(--hx-font-text) !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  letter-spacing: .01em !important;
+  opacity: .72 !important;
+}
+
+html body header.site-topbar .site-tab:hover {
+  color: var(--hx-ink) !important;
+  background: var(--hx-gold-soft) !important;
+  background: color-mix(in srgb, var(--hx-gold-soft) 62%, transparent) !important;
+}
+
+html body header.site-topbar .site-tab.is-active {
+  color: #fff !important;
+  background: var(--hx-gold) !important;
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--hx-gold) 24%, transparent) !important;
+}
+
+html body header.site-topbar .site-tab.is-active .ui-ic,
+html body header.site-topbar .site-tab.is-active .tab-num {
+  opacity: .92 !important;
+}
+
+html body header.site-topbar .site-tab:focus-visible,
+html body header.site-topbar .settings-icon-btn:focus-visible {
+  outline: 2px solid var(--hx-gold) !important;
+  outline-offset: 3px !important;
+}
+
+/* 右侧设置圆钮（chrome 模式下由 window-chrome.css 固定到右上角） */
+html body header.site-topbar .site-top-actions {
+  justify-self: end !important;
+  position: static !important;
+  inset: auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  min-width: 0 !important;
+  height: auto !important;
+}
+
+html body header.site-topbar .settings-icon-btn {
+  display: inline-grid !important;
+  place-items: center !important;
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  min-height: 36px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  border: 1px solid var(--hx-line) !important;
+  border-radius: 50% !important;
+  background: var(--hx-panel) !important;
+  color: var(--hx-gold) !important;
+  box-shadow: var(--hx-shadow-soft) !important;
+  font-size: 0 !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  transition: none !important;
+}
+
+html body header.site-topbar .settings-icon-btn:hover {
+  border-color: var(--hx-gold-line) !important;
+  background: var(--hx-panel) !important;
+  background: color-mix(in srgb, var(--hx-gold-soft) 66%, var(--hx-panel)) !important;
+}
+
+html body header.site-topbar .settings-icon-btn .ui-ic,
+html body header.site-topbar .settings-icon-btn .settings-gear svg {
+  display: block !important;
+  width: 16px !important;
+  height: 16px !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. 页面容器：固定顶栏下方统一的内容起点
+   -------------------------------------------------------------------------- */
+html body main#main.site-content {
+  width: 100% !important;
+  max-width: 1280px !important;
+  margin: 0 auto !important;
+  padding: calc(var(--site-head-h) + 28px) 24px 48px !important;
+  box-sizing: border-box !important;
+  transition: opacity .15s ease, transform .15s ease;
+}
+
+html body main#main.site-content > .home-client {
+  margin-top: clamp(20px, 4.5vh, 48px) !important;
+}
+
+html body .cc-shell.site-content {
+  display: grid !important;
+  grid-template-columns: 232px minmax(0, 1fr) !important;
+  align-items: start !important;
+  gap: 22px !important;
+  width: 100% !important;
+  max-width: 1440px !important;
+  min-height: 100vh !important;
+  margin: 0 auto !important;
+  padding: var(--site-top) var(--site-x) 56px !important;
+  box-sizing: border-box !important;
+  transition: opacity .15s ease, transform .15s ease;
+}
+
+html body .cc-shell.site-content > .cc-main {
+  min-width: 0 !important;
+  padding: 0 0 40px !important;
+}
+
+html body .cc-shell.site-content > .cc-side {
+  position: sticky !important;
+  top: 84px !important;
+  min-height: calc(100vh - 116px) !important;
+  border: 1px solid var(--hx-line) !important;
+  border-radius: var(--site-card-r) !important;
+  background:
+    radial-gradient(120% 95% at 0% 0%, var(--hx-gold-soft), transparent 46%),
+    var(--hx-panel) !important;
+  box-shadow: var(--hx-shadow-card) !important;
+}
+
+/* 跨页淡出：JS 在离开前给 <html> 加 site-leaving */
+html.site-leaving .site-content {
+  opacity: 0 !important;
+  transform: translateY(-4px) !important;
+  pointer-events: none;
+}
+
+/* 内容切换：01/02 视图与侧栏面板统一入场 */
+@keyframes site-view-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+html body .site-content .view:not([hidden]) {
+  animation: site-view-in .36s cubic-bezier(.22, .82, .28, 1) !important;
+}
+
+html body .cc-main .cc-panel.is-active {
+  animation: site-view-in .36s cubic-bezier(.22, .82, .28, 1) !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. 首页卡片模板：统一卡片表面
+   -------------------------------------------------------------------------- */
+.cc-page-head,
+#reportOutput > .page-head,
+#reportOutput > .report-empty,
+.report-shell,
+.cc-card,
+.cc-hero,
+.cc-hud-card,
+.cc-profile-card,
+.lola-board-col,
+.lovod-video-card {
+  border: 1px solid var(--hx-line) !important;
+  border-radius: var(--site-card-r) !important;
+  background:
+    radial-gradient(120% 95% at 0% 0%, var(--hx-gold-soft), transparent 46%),
+    var(--hx-panel) !important;
+  box-shadow: var(--hx-shadow-card) !important;
+}
+
+/* 报告页 */
+#reportOutput > .page-head {
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 16px 24px !important;
+  margin: 0 0 16px !important;
+  padding: 26px 30px !important;
+  box-sizing: border-box !important;
+}
+
+#reportOutput > .page-head > div:first-child {
+  min-width: 0 !important;
+}
+
+#reportOutput > .page-head h2 {
+  margin-top: 6px !important;
+  font-size: clamp(26px, 3vw, 34px) !important;
+  line-height: 1.28 !important;
+  letter-spacing: -.015em !important;
+}
+
+#reportOutput > .page-head h2 em {
+  display: inline-block;
+  margin-top: 4px;
+  font-style: normal;
+  color: var(--hx-gold);
+}
+
+#reportOutput > .report-empty {
+  margin: 0 !important;
+  padding: 48px 28px !important;
+  text-align: center !important;
+}
+
+#reportOutput > .report-empty .report-actions {
+  margin-top: 18px !important;
+}
+
+.report-shell {
+  overflow: hidden !important;
+}
+
+/* 三张内容页的页头 */
+.cc-page-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 16px 24px !important;
+  margin: 0 0 16px !important;
+  padding: 24px 28px !important;
+  box-sizing: border-box !important;
+}
+
+.cc-page-head > div:first-child {
+  min-width: 0 !important;
+}
+
+.cc-page-head h1 {
+  margin-top: 4px !important;
+  margin-bottom: 8px !important;
+  line-height: 1.2 !important;
+}
+
+.cc-page-head .cc-lead {
+  margin-bottom: 0 !important;
+}
+
+.cc-page-head .cc-head-status,
+.site-head-side .cc-head-status {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex: none !important;
+  min-height: 32px !important;
+  margin: 0 !important;
+  padding: 0 14px !important;
+  box-sizing: border-box !important;
+  border: 1px solid var(--hx-line) !important;
+  border-radius: 999px !important;
+  background: var(--hx-panel) !important;
+  color: var(--hx-ink) !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  white-space: nowrap !important;
+}
+
+.site-head-side {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+  gap: 9px !important;
+  flex: none !important;
+}
+
+.site-head-meta {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+/* 页头与工具条里的胶囊 */
+.site-head-meta .cc-pill,
+.site-toolrail .cc-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  height: 28px !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 12px !important;
+  box-sizing: border-box !important;
+  border: 1px solid var(--hx-line) !important;
+  border-radius: 999px !important;
+  background: var(--hx-panel) !important;
+  color: var(--hx-muted) !important;
+  font-family: var(--hx-font-text) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  letter-spacing: .01em !important;
+  white-space: nowrap !important;
+  box-shadow: none !important;
+}
+
+.site-head-meta .cc-version,
+.site-toolrail .cc-version {
+  display: inline-flex !important;
+  align-items: center !important;
+  height: 28px !important;
+  margin: 0 !important;
+  padding: 0 4px !important;
+  color: var(--hx-gold) !important;
+  font-family: var(--hx-font-text) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  letter-spacing: .03em !important;
+  white-space: nowrap !important;
+}
+
+/* 助手 / VOD 的顶栏快捷工具条 */
+.site-toolrail {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 10px 16px !important;
+  margin: 0 0 14px !important;
+  padding: 10px 16px !important;
+  box-sizing: border-box !important;
+  border: 1px solid var(--hx-line) !important;
+  border-radius: 22px !important;
+  background:
+    radial-gradient(120% 160% at 0% 0%, var(--hx-gold-soft), transparent 46%),
+    var(--hx-panel) !important;
+  box-shadow: var(--hx-shadow-soft) !important;
+}
+
+.site-toolrail-pills {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+}
+
+.site-toolrail-actions {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+.site-toolrail .cc-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  height: 32px !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 13px !important;
+  box-sizing: border-box !important;
+  border: 1px solid var(--hx-line) !important;
+  border-radius: 999px !important;
+  background: var(--hx-panel) !important;
+  color: var(--hx-ink) !important;
+  font-family: var(--hx-font-text) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  text-decoration: none !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+  transition: border-color .16s ease, background-color .16s ease, color .16s ease !important;
+}
+
+.site-toolrail .cc-btn:hover {
+  border-color: var(--hx-gold-line) !important;
+  background: var(--hx-gold-soft) !important;
+  color: var(--hx-gold) !important;
+}
+
+.site-toolrail .cc-btn .ui-ic {
+  width: 14px !important;
+  height: 14px !important;
+  margin: 0 !important;
+}
+
+.site-toolrail-lite {
+  justify-content: flex-start !important;
+}
+
+/* LOL 助手精简为单卡片：仅保留状态与快捷操作 */
+html body.lola-solo .cc-shell.site-content {
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  max-width: 1120px !important;
+  padding-top: calc(var(--site-top) + 32px) !important;
+}
+
+html body.lola-solo .cc-shell.site-content > .cc-main {
+  width: 100% !important;
+  padding-bottom: 0 !important;
+}
+
+html body.lola-solo .site-toolrail {
+  margin: 0 !important;
+  padding: 18px 22px !important;
+  box-sizing: border-box !important;
+  border-radius: var(--site-card-r) !important;
+  box-shadow: var(--hx-shadow-card) !important;
+}
+
+/* 助手阵容板 */
+.lola-board-col {
+  padding: 18px 16px 12px !important;
+  box-sizing: border-box !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. 窄窗口适配（桌面壳常规宽度都在此之上）
+   -------------------------------------------------------------------------- */
+@media (max-width: 1180px) {
+  html body header.site-topbar .site-tab {
+    gap: 4px !important;
+    padding: 0 4px !important;
+    font-size: 12px !important;
+  }
+
+  html body header.site-topbar .site-tab .ui-ic {
+    display: none !important;
+  }
+}
+
+@media (max-width: 980px) {
+  html body header.site-topbar .site-tab {
+    font-size: 11px !important;
+  }
+
+  html body header.site-topbar .site-tab .tab-num {
+    display: none !important;
+  }
+
+}
+
+@media (max-width: 900px) {
+  html body .cc-shell.site-content {
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding-top: 82px !important;
+  }
+
+  html body .cc-shell.site-content > .cc-side {
+    position: static !important;
+    min-height: 0 !important;
+  }
+
+  html body header.site-topbar .site-brand-name {
+    display: none !important;
+  }
+
+  html body header.site-topbar .site-tabs {
+    width: min(540px, calc(100vw - 260px)) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .site-content .view:not([hidden]),
+  html body .cc-main .cc-panel.is-active {
+    animation: none !important;
+  }
+
+  html body header.site-topbar,
+  html body header.site-topbar .site-tab,
+  html body header.site-topbar .settings-icon-btn,
+  html body .site-content {
+    transition: none !important;
+  }
+}
+
+
+/* lanes-standalone compact window (laneswin=1) */
+html body.lanes-standalone main#main.site-content {
+  max-width: none !important;
+  padding: 8px 9px 10px !important;
+}
+html body.lanes-standalone .site-content .view:not([hidden]) {
+  animation: none !important;
+}
+
+/* bp-standalone compact window (bpwin=1)：禁用与选人内容占满整窗 */
+html.bp-standalone, body.bp-standalone { height: 100%; }
+body.bp-standalone { display: flex; flex-direction: column; }
+html body.bp-standalone main#main.site-content {
+  max-width: none !important;
+  padding: 8px 9px 10px !important;
+  flex: 1 1 auto;
+  display: flex !important;
+  flex-direction: column;
+  min-height: 0;
+}
+body.bp-standalone .site-content .view:not([hidden]) {
+  animation: none !important;
+}
+body.bp-standalone #bpView:not([hidden]) {
+  display: flex !important;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+body.bp-standalone #bpOutput {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+body.bp-standalone #bpOutput > .bpc-head,
+body.bp-standalone #bpOutput > .bpc-own,
+body.bp-standalone #bpOutput > .bpc-note,
+body.bp-standalone #bpOutput > .bpc-foot {
+  flex: none;
+}
+body.bp-standalone #bpOutput .bpc-recs {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+body.bp-standalone #bpOutput .bpc-recs > .bpc-rec-item {
+  flex: 1 1 auto;
+  align-items: center;
+}
+
+/* BP 浮窗：未锁定时「推荐禁用」3 人；锁定后只显示已锁定英雄的攻略简要 */
+body.bp-standalone #bpOutput > .bpc-bans { flex: none; }
+/* 未锁定时窄窗只保留英雄预览行；完整符文/出装放在锁定后的攻略简要里，避免 3 禁 + 3 选在 280×720 溢出 */
+body.bp-standalone #bpOutput > .bpc-own .bpc-build { display: none; }
+.bpc-bans .bpc-rec-basis { margin-bottom: 3px; }
+.bpc-ban-item { display: flex; align-items: flex-start; gap: 5px; padding: 4px 0; }
+.bpc-ban-item + .bpc-ban-item { border-top: 1px solid rgba(160, 204, 244, .09); }
+.bpc-ban-item > img { flex: none; width: 28px; height: 28px; border: 1px solid rgba(170, 211, 248, .24); border-radius: 6px; object-fit: cover; }
+.bpc-ban-body { flex: 1; min-width: 0; }
+
+.bpc-guide { display: flex; flex-direction: column; flex: 1 1 auto; }
+.bpc-guide-lane { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(160, 204, 244, .12); color: #eaf3ff; font-size: 10px; }
+.bpc-guide-label { flex: none; width: 25px; color: #8faecb; font-size: 8.5px; }
+.bpc-guide-opp { display: inline-flex; align-items: center; gap: 4px; }
+.bpc-guide-opp img { width: 20px; height: 20px; border: 1px solid rgba(170, 211, 248, .3); border-radius: 5px; object-fit: cover; }
+.bpc-guide-nolane { color: #9bb9d5; font-size: 9px; line-height: 1.45; }
+.bpc-guide .bpc-buildline { font-size: 10.5px; }
+.bpc-guide .bpc-buildline > span { width: 28px; }
+.bpc-guide .bpc-buildline em img { display: inline-block; vertical-align: -3px; }
+.bpc-guide-main { color: #fff; }
+.bpc-guide-sub { display: block; margin-top: 1px; color: #9bb9d5; font-size: 8.5px; font-style: normal; line-height: 1.45; }
+.bpc-guide-tweak { display: flex; align-items: flex-start; gap: 5px; margin-top: 4px; padding-top: 4px; border-top: 1px dashed rgba(160, 204, 244, .14); color: #d8e8f7; font-size: 9.5px; line-height: 1.5; }
+.bpc-guide-tag { flex: none; padding: 0 4px; border: 1px solid rgba(183, 215, 251, .25); border-radius: 4px; color: #cfe6ff; font-size: 8px; line-height: 1.6; white-space: nowrap; }
+.bpc-guide-tweak em { min-width: 0; font-style: normal; }
+.bpc-guide-tweak img { display: inline-block; width: 16px; height: 16px; margin-right: 2px; border-radius: 4px; vertical-align: -3px; }
+.bpc-note.bpc-guide-tip { margin: 6px 0 0; }
+
+body.bp-standalone #bpOutput > .bpc-guide { flex: 1 1 auto; }
+body.bp-standalone #bpOutput .bpc-guide .bpc-build { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-around; }
+
+/* 窄宽浮窗（≤300px）：收紧留白与字号，280×720 仍整窗显示 */
+@media (max-width: 300px) {
+  body.bp-standalone #main { padding: 5px 6px 8px !important; }
+  body.bp-standalone .bp-standalone-bar { min-height: 34px; padding: 3px 6px; }
+  body.bp-standalone .bpwin-mark { width: 19px; height: 19px; border-radius: 5px; font-size: 9px; }
+  body.bp-standalone .bpwin-brand strong { font-size: 12px; }
+  body.bp-standalone .bpwin-close { padding: 3px 7px; font-size: 10px; }
+  .bpc-head { padding-bottom: 2px; }
+  body.bp-standalone #bpOutput > .bpc-own { margin-bottom: 2px; }
+  body.bp-standalone #bpOutput > .bpc-note { margin-bottom: 0; }
+  .bpc-head strong { font-size: 13px; }
+  .bpc-turn { padding: 0 6px; font-size: 8.5px; }
+  .bpc-clock { font-size: 9px; }
+  .bpc-block { margin-bottom: 4px; padding: 4px 6px 5px; }
+  .bpc-block-head { margin-bottom: 2px; }
+  .bpc-block-head h3 { font-size: 11px; }
+  .bpc-block-head small { font-size: 7.5px; }
+  .bpc-recs .bpc-rec-basis { margin-bottom: 2px; font-size: 8px; line-height: 1.35; }
+  .bpc-ban-item { padding: 1px 0; gap: 4px; }
+  .bpc-ban-item > img { width: 24px; height: 24px; }
+  .bpc-rec-item { padding: 1px 0; gap: 4px; }
+  .bpc-rec-item > img { width: 23px; height: 23px; }
+  .bpc-rec-top strong { font-size: 10.5px; }
+  .bpc-rec-tag { padding: 0 3px; font-size: 7.5px; }
+  .bpc-rec-line { font-size: 7.8px; line-height: 1.32; }
+  .bpc-hero > img { width: 26px; height: 26px; }
+  .bpc-hero strong { font-size: 12px; }
+  .bpc-hero small, .bpc-hero span { font-size: 8px; }
+  .bpc-build { margin-top: 2px; }
+  .bpc-buildline { padding: 1.5px 0; font-size: 9.5px; line-height: 1.4; }
+  .bpc-buildline > span { width: 22px; font-size: 8px; }
+  .bpc-buildline img { width: 14px; height: 14px; margin-right: 2px; vertical-align: -2px; }
+  .bpc-note { margin-bottom: 4px; padding: 3px 6px; font-size: 9px; line-height: 1.4; }
+  .bpc-guide .bpc-buildline { font-size: 9.5px; }
+  .bpc-guide .bpc-buildline > span { width: 24px; }
+  .bpc-guide-lane { margin-top: 3px; padding-top: 3px; }
+  .bpc-guide-opp img { width: 18px; height: 18px; }
+  .bpc-guide-tweak { margin-top: 3px; padding-top: 3px; font-size: 9px; line-height: 1.42; }
+  .bpc-guide-tweak img { width: 14px; height: 14px; }
+  .bpc-guide-sub { font-size: 8px; }
+}

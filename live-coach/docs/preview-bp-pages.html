@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>BP 实时教练 · 三页签预览（v2.18.0）</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    color: #e9e9e7;
+    background: radial-gradient(1100px 620px at 28% -10%, #26272e 0%, #17181c 46%, #0c0c0f 100%) fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; }
+  [hidden] { display: none !important; }
+
+  /* ============ 预览外壳（不属于软件界面） ============ */
+  .pv-wrap { min-height: 100vh; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 24px 16px 20px; }
+  .pv-top { width: 280px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .pv-title { font-size: 12px; letter-spacing: .02em; color: #a9a9a7; line-height: 1.3; }
+  .pv-title b { color: #f4f4f2; font-weight: 600; }
+  .pv-theme { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid rgba(255,255,255,.14); border-radius: 999px; background: rgba(255,255,255,.04); }
+  .pv-theme-btn { appearance: none; border: 1px solid transparent; border-radius: 999px; background: transparent; color: #a9a9a7; font-size: 11px; font-weight: 600; line-height: 1; padding: 5px 10px; cursor: pointer; transition: background .16s ease, color .16s ease; }
+  .pv-theme-btn:hover { color: #f4f4f2; }
+  .pv-theme-btn.is-active { background: #f4f4f2; color: #0b0b0c; }
+  .pv-theme-btn:focus-visible { outline: 2px solid #8fb0ff; outline-offset: 2px; }
+  .pv-hint { width: 280px; min-height: 15px; font-size: 11px; line-height: 1.4; color: #8fb0ff; text-align: center; }
+  .pv-notes { width: 280px; color: #7f7f7d; font-size: 11px; line-height: 1.55; text-align: center; }
+
+  /* ============ BP 实时教练窗口（280×720，设计语言与局内浮窗一致） ============ */
+  .win {
+    --bg: #070708; --panel: #0E0E10; --panel-2: #141416; --panel-3: #1B1B1E;
+    --line: rgba(255,255,255,.10); --line-strong: rgba(255,255,255,.22);
+    --gold: #FF4D55; --gold-bright: #FF7A80; --gold-fill: #E60012; --gold-soft: rgba(230,0,18,.14); --gold-line: rgba(255,77,85,.40);
+    --ink: #F4F4F2; --ink-2: #D9D9D6; --muted: #A6A6A4; --dim: #7C7C7A;
+    --teal: #6FD69C; --red: #FF5A60; --on-gold: #FFFFFF;
+    --line-soft: color-mix(in srgb, var(--ink) 8%, transparent);
+    --line-softer: color-mix(in srgb, var(--ink) 5%, transparent);
+    --surface: linear-gradient(152deg, color-mix(in srgb, var(--gold) 9%, transparent) 0%, transparent 42%), color-mix(in srgb, var(--panel) 96%, transparent);
+    --surface-2: color-mix(in srgb, var(--panel-2) 82%, transparent);
+    --display: "Palatino Linotype", Georgia, "Microsoft YaHei UI", serif;
+    --num: "Palatino Linotype", Georgia, "Microsoft YaHei UI", serif;
+    --text: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --r-lg: 18px; --r-md: 12px; --r-sm: 8px;
+    --shadow-card: 0 24px 48px -32px rgba(0,0,0,.95), 0 1px 0 rgba(255,255,255,.04) inset;
+    --shadow-soft: 0 10px 24px -18px rgba(0,0,0,.85);
+    --shadow-float: 0 22px 44px -24px rgba(0,0,0,.95);
+    --shadow-accent: 0 10px 24px -12px color-mix(in srgb, var(--gold-fill) 70%, transparent);
+    position: relative; flex: none; width: 280px; height: 720px;
+    display: flex; flex-direction: column; overflow: hidden;
+    border-radius: 16px; background-color: var(--bg);
+    background-image: linear-gradient(180deg, rgba(255,255,255,.025), transparent 22%), radial-gradient(700px 260px at 50% -90px, rgba(230,0,18,.08), transparent 70%);
+    color: var(--ink); font-family: var(--text); font-size: 10px; line-height: 1.5;
+    box-shadow: 0 34px 80px -24px rgba(0,0,0,.85), 0 0 0 1px rgba(255,255,255,.08);
+  }
+  .win[data-theme="light"] {
+    --bg: #FAF6ED; --panel: #FFFDF8; --panel-2: #FBF7EF; --panel-3: #F3ECDF;
+    --line: rgba(18,18,18,.12); --line-strong: rgba(18,18,18,.28);
+    --gold: #1B4FD6; --gold-bright: #123FB8; --gold-fill: #1B4FD6; --gold-soft: rgba(27,79,214,.08); --gold-line: rgba(27,79,214,.38);
+    --ink: #111111; --ink-2: #2A2A2A; --muted: #57534C; --dim: #6A655C;
+    --teal: #1E7A4B; --red: #B3261E; --on-gold: #FFFFFF;
+    --shadow-card: 0 24px 50px -36px rgba(78,56,20,.32), 0 2px 10px -6px rgba(78,56,20,.08);
+    --shadow-soft: 0 10px 22px -16px rgba(78,56,20,.22);
+    --shadow-float: 0 22px 44px -26px rgba(78,56,20,.30);
+    --shadow-accent: 0 10px 22px -12px rgba(27,79,214,.60);
+    background-image: linear-gradient(180deg, rgba(255,255,255,.35), transparent 22%), radial-gradient(700px 260px at 50% -90px, rgba(27,79,214,.07), transparent 70%);
+    box-shadow: 0 34px 80px -24px rgba(0,0,0,.60), 0 0 0 1px rgba(255,255,255,.16);
+  }
+
+  /* ---- 顶条 ---- */
+  .win-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 36px; padding: 3px 8px; background: transparent; color: var(--ink); border-bottom: 1px solid var(--line-softer); }
+  .win-brand { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+  .win-mark { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 1px solid var(--gold-line); border-radius: 999px; background: var(--gold-soft); color: var(--gold); font-size: 8px; line-height: 1; }
+  .win-brand strong { font-family: var(--text); font-size: 12.5px; font-weight: 800; letter-spacing: -.02em; }
+  .win-brand em { font-style: normal; font-size: 9px; color: var(--muted); border-left: 1px solid var(--line-soft); padding-left: 6px; letter-spacing: .02em; }
+  .win-close { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 9px; border: 1px solid var(--line-soft); border-radius: 999px; background: var(--surface-2); color: var(--ink); font-size: 10px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: default; }
+  .win-close svg { flex: none; }
+
+  /* ---- 顶部页面选项：沿用首页模式切换的胶囊分段按钮设计语言 ---- */
+  .page-tabs { flex: none; display: flex; gap: 2px; margin: 6px 8px 5px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--panel-2) 72%, transparent); box-shadow: var(--shadow-soft), inset 0 1px 0 rgba(255,255,255,.03); }
+  .page-tab { flex: 1 1 0; min-width: 0; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; padding: 0 4px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 700; line-height: 1; letter-spacing: .01em; white-space: nowrap; cursor: pointer; transition: background .16s ease, color .16s ease, box-shadow .16s ease, border-color .16s ease; }
+  .page-tab:hover { color: var(--ink); background: color-mix(in srgb, var(--gold-soft) 58%, transparent); }
+  .page-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .page-tab.is-active, .page-tab[aria-selected="true"] { color: var(--on-gold); background: linear-gradient(180deg, var(--gold), var(--gold-fill)); border-color: color-mix(in srgb, var(--gold) 70%, transparent); box-shadow: var(--shadow-accent), inset 0 1px 0 rgba(255,255,255,.22); }
+  .page-tab-num { font-family: var(--num); font-size: 8.5px; font-weight: 700; letter-spacing: .02em; opacity: .60; }
+  .page-tab.is-active .page-tab-num { opacity: .86; }
+
+  /* ---- 滚动内容区 ---- */
+  .win-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 7px 8px; scrollbar-width: none; }
+  .win-body::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  .page-panel { display: flex; flex-direction: column; min-height: 100%; animation: panelIn .2s ease both; }
+  @keyframes panelIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .page-panel { animation: none; } }
+
+  /* ---- 页内公共：阶段头、卡片、标签 ---- */
+  .bpc-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 2px 5px; }
+  .bpc-head-main { min-width: 0; }
+  .bpc-kicker { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 8.6px; font-weight: 600; letter-spacing: .02em; line-height: 1.3; }
+  .bpc-kicker::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px var(--gold-soft); }
+  .bpc-head strong { display: block; color: var(--ink); font-family: var(--text); font-size: 16px; font-weight: 800; letter-spacing: -.02em; line-height: 1.25; white-space: nowrap; }
+  .bpc-head-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .bpc-turn { display: inline-flex; align-items: center; padding: 1px 8px; border: 1px solid var(--line-soft); border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 8.5px; font-weight: 600; line-height: 1.55; white-space: nowrap; }
+  .bpc-turn.is-turn { border-color: transparent; background: var(--gold-fill); color: var(--on-gold); box-shadow: var(--shadow-accent); font-weight: 700; }
+  .bpc-clock { color: var(--gold-bright); font-family: var(--num); font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bpc-chip { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border: 1px solid var(--line-soft); border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font-size: 8.5px; font-weight: 600; line-height: 1; white-space: nowrap; }
+  .bpc-meta { color: var(--muted); font-size: 8.5px; line-height: 1.2; white-space: nowrap; }
+
+  .bpc-block { flex: none; margin: 0 0 5px; padding: 7px 7px 8px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-card); }
+  .bpc-block-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+  .bpc-block-head h3 { margin: 0; color: var(--ink); font-family: var(--text); font-size: 12px; font-weight: 800; letter-spacing: -.02em; line-height: 1.3; white-space: nowrap; }
+  .bpc-block-head small { min-width: 0; color: var(--muted); font-size: 8.2px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .bpc-tag { display: inline-flex; align-items: center; height: 16px; padding: 0 6px; border: 1px solid var(--line-soft); border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 7.8px; font-weight: 600; line-height: 1; white-space: nowrap; }
+  .bpc-tag.is-bad { border-color: color-mix(in srgb, var(--red) 38%, transparent); background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); }
+  .bpc-tag.is-good { border-color: color-mix(in srgb, var(--teal) 35%, transparent); background: color-mix(in srgb, var(--teal) 10%, transparent); color: var(--teal); }
+  .bpc-tag.is-gold { border-color: var(--gold-line); background: var(--gold-soft); color: var(--gold-bright); }
+  .bpc-tag.is-inferred { border-color: var(--line-softer); background: transparent; color: var(--dim); }
+
+  /* ---- 01 推荐 BP ---- */
+  .bpc-bans { flex: none; }
+  .bpc-ban-item { display: flex; align-items: center; gap: 5px; padding: 3px 5px; border: 1px solid var(--line-softer); border-radius: var(--r-md); background: var(--surface-2); }
+  .bpc-ban-item + .bpc-ban-item { margin-top: 3px; }
+  .bpc-rank { flex: none; width: 8px; color: var(--dim); font-family: var(--num); font-size: 8.5px; font-weight: 700; line-height: 1; text-align: center; }
+  .bpc-ban-item > img { flex: none; width: 25px; height: 25px; border: 1px solid var(--line-soft); border-radius: 50%; object-fit: cover; background: var(--panel-2); }
+  .bpc-ban-body { flex: 1; min-width: 0; }
+  .bpc-rec-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; line-height: 1.3; }
+  .bpc-rec-top strong { color: var(--ink); font-size: 10.5px; font-weight: 700; }
+  .bpc-line { margin: 1px 0 0; color: var(--muted); font-size: 8.2px; line-height: 1.4; }
+
+  .bpc-recs { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .bpc-rec-list { flex: 1 1 auto; display: grid; grid-auto-rows: 1fr; gap: 4px; }
+  .bpc-rec-item { display: flex; align-items: center; gap: 5px; padding: 4px 5px; border: 1px solid var(--line-softer); border-radius: var(--r-md); background: var(--surface-2); }
+  .bpc-rec-item > img { flex: none; width: 28px; height: 28px; border: 1px solid var(--line-soft); border-radius: 50%; object-fit: cover; background: var(--panel-2); }
+  .bpc-rec-body { flex: 1; min-width: 0; }
+  .bpc-rec-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 2px; margin-bottom: 2px; }
+  .bpc-recs .bpc-tag { height: 16px; padding: 0 4px; font-size: 8.5px; line-height: 1; }
+  .bpc-recs .bpc-line { margin-top: 1px; font-size: 9.6px; line-height: 1.45; }
+
+  .bpc-own { padding: 6px 7px 7px; }
+  .bpc-hero { display: flex; align-items: center; gap: 5px; padding: 4px 6px; border: 1px solid var(--line-softer); border-radius: var(--r-md); background: var(--surface-2); }
+  .bpc-hero > img { flex: none; width: 30px; height: 30px; border: 1px solid var(--line-soft); border-radius: 50%; object-fit: cover; background: var(--panel-2); }
+  .bpc-hero > div { min-width: 0; }
+  .bpc-hero small { display: block; color: var(--muted); font-size: 7.8px; line-height: 1.3; }
+  .bpc-hero strong { display: block; color: var(--ink); font-family: var(--text); font-size: 12.5px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+  .bpc-hero span { display: block; color: var(--muted); font-size: 8px; line-height: 1.3; }
+  .bpc-build { margin-top: 4px; display: grid; gap: 2px; }
+  .bpc-buildline { display: flex; align-items: baseline; gap: 5px; color: var(--ink); font-size: 8.6px; line-height: 1.4; }
+  .bpc-buildline > span { flex: none; width: 24px; color: var(--muted); font-size: 7.8px; }
+  .bpc-buildline b { color: var(--ink); font-weight: 500; }
+  .bpc-buildline i { font-style: normal; color: var(--gold); padding: 0 1px; }
+
+  .bpc-note { flex: none; display: flex; align-items: flex-start; gap: 5px; margin: 0 0 5px; padding: 5px 7px; border: 1px solid var(--gold-line); border-radius: var(--r-md); background: linear-gradient(152deg, color-mix(in srgb, var(--gold) 12%, transparent) 0%, transparent 60%), var(--surface-2); }
+  .bpc-note-tag { flex: none; display: inline-flex; align-items: center; height: 16px; padding: 0 6px; border: 1px solid var(--gold-line); border-radius: 999px; background: var(--gold-soft); color: var(--gold-bright); font-size: 8px; font-weight: 600; line-height: 1; white-space: nowrap; }
+  .bpc-note p { margin: 0; color: var(--ink-2); font-size: 8.4px; line-height: 1.45; }
+  .bpc-note b { color: var(--gold-bright); font-weight: 700; }
+  .bpc-foot { flex: none; margin: 0; padding: 0 2px; color: var(--dim); font-size: 8px; line-height: 1.4; }
+
+  /* ---- 02 对位分路 ---- */
+  .bpc-lanes { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .bpc-block.bpc-lanes { padding: 0; border: 0; background: none; box-shadow: none; }
+  .bpc-lane-colhead { flex: none; display: grid; grid-template-columns: 18px 1fr 16px 1fr; align-items: center; gap: 4px; padding: 0 12px 5px; color: var(--muted); font-size: 8.2px; font-weight: 600; line-height: 1.3; }
+  .bpc-lane-colhead span:nth-child(2) { padding-left: 3px; }
+  .bpc-lane-colhead span:nth-child(4) { padding-right: 3px; text-align: right; }
+  .bpc-lane-list { flex: 1 1 auto; display: flex; flex-direction: column; gap: 5px; min-height: 0; padding: 7px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-card); }
+  .bpc-lane-row { flex: 1 1 0; display: grid; grid-template-columns: 18px 1fr 16px 1fr; align-items: center; align-content: center; gap: 4px; min-height: 64px; padding: 6px 5px; border: 1px solid var(--line-softer); border-radius: var(--r-md); background: var(--surface-2); }
+  .bpc-lane-name { color: var(--ink-2); font-size: 8.6px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+  .bpc-person { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .bpc-person.is-enemy { flex-direction: row-reverse; }
+  .bpc-person img { flex: none; width: 32px; height: 32px; border: 1px solid var(--line-soft); border-radius: 50%; object-fit: cover; background: var(--panel-2); }
+  .bpc-person-name { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; line-height: 1.25; }
+  .bpc-person.is-enemy .bpc-person-name { justify-content: flex-end; text-align: right; }
+  .bpc-person b { color: var(--ink); font-size: 10px; font-weight: 700; white-space: nowrap; }
+  .bpc-person .bpc-tag.is-you { border-color: var(--gold-line); background: var(--gold-soft); color: var(--gold-bright); }
+  .bpc-person .bpc-tag { padding: 0 4px; }
+  .bpc-vs { color: var(--dim); font-family: var(--num); font-size: 8px; font-weight: 700; letter-spacing: .02em; text-align: center; }
+  .bpc-lane-rate { justify-self: center; grid-column: 1 / -1; display: flex; align-items: center; gap: 5px; margin-top: 4px; padding: 3px 9px; border: 1px solid var(--line-softer); border-radius: 999px; background: color-mix(in srgb, var(--panel) 55%, transparent); color: var(--muted); font-size: 8.2px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+  .bpc-lane-rate > span { letter-spacing: .02em; }
+  .bpc-lane-rate > i { position: relative; width: 56px; height: 3px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .bpc-lane-rate > i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p, 50%); border-radius: inherit; background: var(--teal); }
+  .bpc-lane-rate > b { color: var(--teal); font-family: var(--num); font-size: 11px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .bpc-lane-rate.is-low > i::after { background: var(--red); }
+  .bpc-lane-rate.is-low > b { color: var(--red); }
+
+  /* ---- 03 历史战绩 ---- */
+  .bpc-hist { flex: none; }
+  .bpc-stats { display: grid; grid-template-columns: repeat(3, 1fr); align-items: stretch; padding: 6px 4px 7px; border: 1px solid var(--line-softer); border-radius: var(--r-md); background: var(--surface-2); }
+  .bpc-stat { display: flex; flex-direction: column; align-items: center; gap: 0; border-left: 1px solid var(--line-softer); line-height: 1.15; }
+  .bpc-stat:first-child { border-left: 0; }
+  .bpc-stat strong { color: var(--ink); font-family: var(--num); font-size: 19px; font-weight: 700; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
+  .bpc-stat strong small { margin-left: 1px; font-family: var(--text); font-size: 9px; font-weight: 700; }
+  .bpc-stat span { margin-top: 2px; color: var(--muted); font-size: 8px; font-weight: 600; line-height: 1.3; }
+  .bpc-stat.is-win strong { color: var(--teal); }
+  .bpc-stat.is-loss strong { color: var(--red); }
+  .bpc-stat.is-rate strong { color: var(--gold-bright); }
+  .bpc-now { display: flex; align-items: center; gap: 5px; margin-top: 4px; padding: 5px 7px; border: 1px solid var(--line-softer); border-radius: var(--r-md); background: var(--surface-2); }
+  .bpc-now > img { flex: none; width: 26px; height: 26px; border: 1px solid var(--line-soft); border-radius: 50%; object-fit: cover; background: var(--panel-2); }
+  .bpc-now small { display: block; color: var(--muted); font-size: 8px; line-height: 1.35; }
+  .bpc-now strong { display: block; color: var(--ink); font-size: 9.8px; font-weight: 700; line-height: 1.4; }
+  .bpc-now strong em { font-style: normal; color: var(--gold-bright); font-family: var(--num); font-size: 11px; font-weight: 700; }
+
+  .bpc-games { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .bpc-games-list { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; }
+  .bpc-game { flex: none; padding: 6px 7px 7px; border: 1px solid var(--line-softer); border-radius: var(--r-md); background: var(--surface-2); }
+  .bpc-game-head { display: flex; align-items: center; gap: 5px; min-height: 17px; margin-bottom: 3px; }
+  .bpc-game-head b { color: var(--ink); font-size: 9.8px; font-weight: 700; line-height: 1.35; white-space: nowrap; }
+  .bpc-game-head small { margin-left: auto; color: var(--muted); font-size: 8px; line-height: 1.35; white-space: nowrap; }
+  .bpc-result { display: inline-flex; align-items: center; justify-content: center; height: 18px; padding: 0 7px; border: 1px solid var(--line-soft); border-radius: 999px; background: var(--surface-2); font-size: 8.4px; font-weight: 700; line-height: 1; }
+  .bpc-result.is-win { color: var(--teal); border-color: color-mix(in srgb, var(--teal) 38%, transparent); background: color-mix(in srgb, var(--teal) 12%, transparent); }
+  .bpc-result.is-loss { color: var(--red); border-color: color-mix(in srgb, var(--red) 38%, transparent); background: color-mix(in srgb, var(--red) 12%, transparent); }
+  .bpc-game-head .bpc-result { flex: none; height: 17px; padding: 0 6px; font-size: 8.2px; }
+  .bpc-teams { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .bpc-team { min-width: 0; }
+  .bpc-team + .bpc-team { padding-left: 8px; border-left: 1px solid var(--line-softer); }
+  .bpc-team-label { display: block; margin-bottom: 1px; color: var(--muted); font-size: 8px; font-weight: 700; line-height: 1.35; letter-spacing: .04em; }
+  .bpc-player { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 3px; min-height: 16px; font-size: 8.8px; line-height: 1.35; }
+  .bpc-player > img { width: 14px; height: 14px; border: 1px solid var(--line-soft); border-radius: 50%; object-fit: cover; background: var(--panel-2); }
+  .bpc-player > b { min-width: 0; color: var(--ink); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bpc-player.is-self > b { color: var(--gold-bright); font-weight: 700; }
+  .bpc-player > span { color: var(--ink-2); font-size: 8.6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="pv-wrap">
+  <div class="pv-top">
+    <span class="pv-title"><b>UI 预览</b> · BP 实时教练 280×720</span>
+    <div class="pv-theme" role="group" aria-label="预览主题">
+      <button type="button" class="pv-theme-btn is-active" data-theme-btn="dark" aria-pressed="true">深色</button>
+      <button type="button" class="pv-theme-btn" data-theme-btn="light" aria-pressed="false">浅色</button>
+    </div>
+  </div>
+  <div class="pv-hint" id="pvHint" role="status" aria-live="polite"></div>
+
+  <div class="win" id="bpWindow" data-theme="dark">
+    <header class="win-bar">
+      <div class="win-brand"><span class="win-mark" aria-hidden="true">◆</span><strong>BP 实时教练</strong><em>独立窗口</em></div>
+      <button class="win-close" id="closeBtn" type="button" title="预览中仅作展示">
+        <svg viewBox="0 0 12 12" width="8" height="8" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>关闭窗口
+      </button>
+    </header>
+
+    <nav class="page-tabs" role="tablist" aria-label="BP 实时教练页面">
+      <button class="page-tab is-active" id="tabRec" role="tab" aria-selected="true" aria-controls="panelRec" tabindex="0" data-page="rec" type="button"><span class="page-tab-num" aria-hidden="true">01</span>推荐BP</button>
+      <button class="page-tab" id="tabLanes" role="tab" aria-selected="false" aria-controls="panelLanes" tabindex="-1" data-page="lanes" type="button"><span class="page-tab-num" aria-hidden="true">02</span>对位分路</button>
+      <button class="page-tab" id="tabHistory" role="tab" aria-selected="false" aria-controls="panelHistory" tabindex="-1" data-page="history" type="button"><span class="page-tab-num" aria-hidden="true">03</span>历史战绩</button>
+    </nav>
+
+    <main class="win-body" id="winBody">
+      <!-- ============ 01 推荐BP ============ -->
+      <section class="page-panel" id="panelRec" role="tabpanel" aria-labelledby="tabRec" data-panel="rec">
+        <div class="bpc-head">
+          <div class="bpc-head-main"><span class="bpc-kicker">当前阶段</span><strong>禁用与选人</strong></div>
+          <div class="bpc-head-side"><span class="bpc-turn is-turn">轮到你行动</span><span class="bpc-clock">剩余约 23 秒</span></div>
+        </div>
+
+        <section class="bpc-block bpc-bans">
+          <div class="bpc-block-head"><h3>推荐禁用</h3></div>
+          <div class="bpc-ban-item">
+            <span class="bpc-rank" aria-hidden="true">1</span>
+            <img src="../public/assets/icons/25.png" alt="">
+            <div class="bpc-ban-body">
+              <div class="bpc-rec-top"><strong>莫甘娜</strong><span class="bpc-tag is-bad">克制 金克丝 43%</span></div>
+            </div>
+          </div>
+          <div class="bpc-ban-item">
+            <span class="bpc-rank" aria-hidden="true">2</span>
+            <img src="../public/assets/icons/112.png" alt="">
+            <div class="bpc-ban-body">
+              <div class="bpc-rec-top"><strong>维克托</strong><span class="bpc-tag is-bad">克制 金克丝 45%</span></div>
+            </div>
+          </div>
+          <div class="bpc-ban-item">
+            <span class="bpc-rank" aria-hidden="true">3</span>
+            <img src="../public/assets/icons/246.png" alt="">
+            <div class="bpc-ban-body">
+              <div class="bpc-rec-top"><strong>奇亚娜</strong><span class="bpc-tag is-bad">克制 金克丝 47%</span></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="bpc-block bpc-recs">
+          <div class="bpc-block-head"><h3>推荐人选</h3></div>
+          <div class="bpc-rec-list">
+            <div class="bpc-rec-item">
+              <img src="../public/assets/icons/222.png" alt="">
+              <div class="bpc-rec-body">
+                <div class="bpc-rec-tags"><span class="bpc-tag">推荐 后期·输出·搭档位</span><span class="bpc-tag is-gold">对位友好</span><span class="bpc-tag is-good">阵容满适配</span></div>
+                <p class="bpc-line">后期输出核心，靠被动与攻速在团战收割；璐璐保护 + 奥恩开团，站位容错高</p>
+              </div>
+            </div>
+            <div class="bpc-rec-item">
+              <img src="../public/assets/icons/22.png" alt="">
+              <div class="bpc-rec-body">
+                <div class="bpc-rec-tags"><span class="bpc-tag">推荐 功能型射手·搭档位</span><span class="bpc-tag is-gold">对位友好</span><span class="bpc-tag is-good">阵容满适配</span></div>
+                <p class="bpc-line">敌方下路 凯特琳 + 蕾欧娜 压制强；艾希大招可先手开团，配合 奥恩、李青 找机会，对位 凯特琳 胜率 52%</p>
+              </div>
+            </div>
+            <div class="bpc-rec-item">
+              <img src="../public/assets/icons/145.png" alt="">
+              <div class="bpc-rec-body">
+                <div class="bpc-rec-tags"><span class="bpc-tag">推荐 机动型射手·搭档位</span><span class="bpc-tag is-gold">对位友好</span><span class="bpc-tag is-good">阵容满适配</span></div>
+                <p class="bpc-line">敌方突进多（赵信、劫）时的备选；E 位移 + 护盾自保，搭配 璐璐 的加速拉扯</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="bpc-block bpc-own">
+          <div class="bpc-hero">
+            <img src="../public/assets/icons/222.png" alt="">
+            <div><small>你的英雄 · 预选中，还可更改</small><strong>金克丝</strong><span>暴走萝莉</span></div>
+          </div>
+          <div class="bpc-build">
+            <div class="bpc-buildline"><span>符文</span><b>致命节奏 · 精密 + 启迪</b></div>
+            <div class="bpc-buildline"><span>双招</span><b>闪现 + 屏障</b></div>
+            <div class="bpc-buildline"><span>核心</span><b>海妖杀手<i>→</i>凡性的提醒<i>→</i>无尽之刃</b></div>
+          </div>
+        </section>
+
+        <div class="bpc-note">
+          <span class="bpc-note-tag">先拿谁</span>
+          <p>你当前选择的 <b>金克丝</b> 最该先盯：<b>蔚、贾克斯、劫、奇亚娜</b>；R 天赋或先手抢下己方中野，不要等对面先开</p>
+        </div>
+        <p class="bpc-foot">只读客户端已公开的选人信息；未亮的对手不会猜测。</p>
+      </section>
+
+      <!-- ============ 02 对位分路 ============ -->
+      <section class="page-panel" id="panelLanes" role="tabpanel" aria-labelledby="tabLanes" data-panel="lanes" hidden>
+        <div class="bpc-head">
+          <div class="bpc-head-main"><span class="bpc-kicker">对位分路</span><strong>双方分路</strong></div>
+          <div class="bpc-head-side"><span class="bpc-chip">我方 5 · 敌方 5</span><span class="bpc-meta">实时跟随选人</span></div>
+        </div>
+
+        <section class="bpc-block bpc-lanes">
+          <div class="bpc-lane-colhead"><span>分路</span><span>我方</span><span></span><span>敌方</span></div>
+          <div class="bpc-lane-list">
+            <div class="bpc-lane-row">
+              <span class="bpc-lane-name">上单</span>
+              <div class="bpc-person is-ally"><img src="../public/assets/icons/516.png" alt=""><span class="bpc-person-name"><b>奥恩</b></span></div>
+              <span class="bpc-vs">VS</span>
+              <div class="bpc-person is-enemy"><img src="../public/assets/icons/14.png" alt=""><span class="bpc-person-name"><b>赛恩</b></span></div>
+              <div class="bpc-lane-rate is-low" style="--p:48%"><span>对线胜率</span><i aria-hidden="true"></i><b>48%</b></div>
+            </div>
+            <div class="bpc-lane-row">
+              <span class="bpc-lane-name">打野</span>
+              <div class="bpc-person is-ally"><img src="../public/assets/icons/64.png" alt=""><span class="bpc-person-name"><b>李青</b></span></div>
+              <span class="bpc-vs">VS</span>
+              <div class="bpc-person is-enemy"><img src="../public/assets/icons/5.png" alt=""><span class="bpc-person-name"><b>赵信</b><span class="bpc-tag is-inferred">推定</span></span></div>
+              <div class="bpc-lane-rate" style="--p:53%"><span>对线胜率</span><i aria-hidden="true"></i><b>53%</b></div>
+            </div>
+            <div class="bpc-lane-row">
+              <span class="bpc-lane-name">中单</span>
+              <div class="bpc-person is-ally"><img src="../public/assets/icons/103.png" alt=""><span class="bpc-person-name"><b>阿狸</b></span></div>
+              <span class="bpc-vs">VS</span>
+              <div class="bpc-person is-enemy"><img src="../public/assets/icons/238.png" alt=""><span class="bpc-person-name"><b>劫</b><span class="bpc-tag is-inferred">推定</span></span></div>
+              <div class="bpc-lane-rate" style="--p:51%"><span>对线胜率</span><i aria-hidden="true"></i><b>51%</b></div>
+            </div>
+            <div class="bpc-lane-row">
+              <span class="bpc-lane-name">下路</span>
+              <div class="bpc-person is-ally"><img src="../public/assets/icons/222.png" alt=""><span class="bpc-person-name"><b>金克丝</b><span class="bpc-tag is-you">你</span></span></div>
+              <span class="bpc-vs">VS</span>
+              <div class="bpc-person is-enemy"><img src="../public/assets/icons/51.png" alt=""><span class="bpc-person-name"><b>凯特琳</b></span></div>
+              <div class="bpc-lane-rate is-low" style="--p:46%"><span>对线胜率</span><i aria-hidden="true"></i><b>46%</b></div>
+            </div>
+            <div class="bpc-lane-row">
+              <span class="bpc-lane-name">辅助</span>
+              <div class="bpc-person is-ally"><img src="../public/assets/icons/117.png" alt=""><span class="bpc-person-name"><b>璐璐</b></span></div>
+              <span class="bpc-vs">VS</span>
+              <div class="bpc-person is-enemy"><img src="../public/assets/icons/89.png" alt=""><span class="bpc-person-name"><b>蕾欧娜</b><span class="bpc-tag is-inferred">推定</span></span></div>
+              <div class="bpc-lane-rate" style="--p:55%"><span>对线胜率</span><i aria-hidden="true"></i><b>55%</b></div>
+            </div>
+          </div>
+        </section>
+        <p class="bpc-foot">敌方为推定 · 我方按客户端；分路按已锁定英雄的常用位置推断，对线胜率取自该分路双方的样本，仅供参考。</p>
+      </section>
+
+      <!-- ============ 03 历史战绩 ============ -->
+      <section class="page-panel" id="panelHistory" role="tabpanel" aria-labelledby="tabHistory" data-panel="history" hidden>
+        <div class="bpc-head">
+          <div class="bpc-head-main"><span class="bpc-kicker">历史战绩</span><strong>最近 5 场战绩</strong></div>
+          <div class="bpc-head-side"><span class="bpc-chip">本机只读</span><span class="bpc-meta">单双排</span></div>
+        </div>
+
+        <section class="bpc-block bpc-hist">
+          <div class="bpc-block-head"><h3>最近战绩</h3><small>单双排 · 最近 5 场</small></div>
+          <div class="bpc-stats" role="group" aria-label="最近 5 场汇总">
+            <div class="bpc-stat is-win"><strong>3</strong><span>胜</span></div>
+            <div class="bpc-stat is-loss"><strong>2</strong><span>负</span></div>
+            <div class="bpc-stat is-rate"><strong>60<small>%</small></strong><span>胜率</span></div>
+          </div>
+          <div class="bpc-now">
+            <img src="../public/assets/icons/222.png" alt="">
+            <div><small>当前英雄 · 金克丝</small><strong>近 3 场 2 胜 1 负 · 胜率 <em>67%</em></strong></div>
+          </div>
+        </section>
+
+        <section class="bpc-block bpc-games">
+          <div class="bpc-block-head"><h3>对局记录</h3><small>近 5 场 · 每场 10 人</small></div>
+          <div class="bpc-games-list">
+            <div class="bpc-game">
+              <div class="bpc-game-head"><b>第 1 场</b><span class="bpc-result is-win">胜</span><small>单双排 · 32:18</small></div>
+              <div class="bpc-teams">
+                <div class="bpc-team">
+                  <span class="bpc-team-label">我方</span>
+                  <div class="bpc-player"><img src="../public/assets/icons/516.png" alt=""><b>奥恩</b><span>4/6/19</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/64.png" alt=""><b>李青</b><span>7/4/12</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/103.png" alt=""><b>阿狸</b><span>8/3/11</span></div>
+                  <div class="bpc-player is-self"><img src="../public/assets/icons/222.png" alt=""><b>金克丝</b><span>12/3/8</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/117.png" alt=""><b>璐璐</b><span>1/2/26</span></div>
+                </div>
+                <div class="bpc-team">
+                  <span class="bpc-team-label">敌方</span>
+                  <div class="bpc-player"><img src="../public/assets/icons/14.png" alt=""><b>赛恩</b><span>3/7/9</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/5.png" alt=""><b>赵信</b><span>5/8/6</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/238.png" alt=""><b>劫</b><span>7/5/4</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/51.png" alt=""><b>凯特琳</b><span>6/5/5</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/89.png" alt=""><b>蕾欧娜</b><span>1/8/10</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="bpc-game">
+              <div class="bpc-game-head"><b>第 2 场</b><span class="bpc-result is-loss">负</span><small>单双排 · 28:42</small></div>
+              <div class="bpc-teams">
+                <div class="bpc-team">
+                  <span class="bpc-team-label">我方</span>
+                  <div class="bpc-player"><img src="../public/assets/icons/516.png" alt=""><b>奥恩</b><span>2/7/9</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/64.png" alt=""><b>李青</b><span>4/6/7</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/103.png" alt=""><b>阿狸</b><span>6/5/6</span></div>
+                  <div class="bpc-player is-self"><img src="../public/assets/icons/222.png" alt=""><b>金克丝</b><span>5/7/4</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/117.png" alt=""><b>璐璐</b><span>0/6/12</span></div>
+                </div>
+                <div class="bpc-team">
+                  <span class="bpc-team-label">敌方</span>
+                  <div class="bpc-player"><img src="../public/assets/icons/14.png" alt=""><b>赛恩</b><span>6/3/12</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/5.png" alt=""><b>赵信</b><span>7/4/9</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/238.png" alt=""><b>劫</b><span>8/4/7</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/51.png" alt=""><b>凯特琳</b><span>9/3/8</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/89.png" alt=""><b>蕾欧娜</b><span>2/4/21</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="bpc-game">
+              <div class="bpc-game-head"><b>第 3 场</b><span class="bpc-result is-win">胜</span><small>单双排 · 31:07</small></div>
+              <div class="bpc-teams">
+                <div class="bpc-team">
+                  <span class="bpc-team-label">我方</span>
+                  <div class="bpc-player"><img src="../public/assets/icons/516.png" alt=""><b>奥恩</b><span>3/4/17</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/64.png" alt=""><b>李青</b><span>6/3/13</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/103.png" alt=""><b>阿狸</b><span>5/4/12</span></div>
+                  <div class="bpc-player is-self"><img src="../public/assets/icons/22.png" alt=""><b>艾希</b><span>8/2/11</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/117.png" alt=""><b>璐璐</b><span>0/3/22</span></div>
+                </div>
+                <div class="bpc-team">
+                  <span class="bpc-team-label">敌方</span>
+                  <div class="bpc-player"><img src="../public/assets/icons/14.png" alt=""><b>赛恩</b><span>2/6/8</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/5.png" alt=""><b>赵信</b><span>4/7/7</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/238.png" alt=""><b>劫</b><span>5/6/5</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/51.png" alt=""><b>凯特琳</b><span>5/6/6</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/89.png" alt=""><b>蕾欧娜</b><span>1/7/11</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="bpc-game">
+              <div class="bpc-game-head"><b>第 4 场</b><span class="bpc-result is-win">胜</span><small>单双排 · 34:15</small></div>
+              <div class="bpc-teams">
+                <div class="bpc-team">
+                  <span class="bpc-team-label">我方</span>
+                  <div class="bpc-player"><img src="../public/assets/icons/516.png" alt=""><b>奥恩</b><span>5/5/16</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/64.png" alt=""><b>李青</b><span>6/4/11</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/103.png" alt=""><b>阿狸</b><span>7/4/10</span></div>
+                  <div class="bpc-player is-self"><img src="../public/assets/icons/222.png" alt=""><b>金克丝</b><span>9/4/6</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/117.png" alt=""><b>璐璐</b><span>1/4/24</span></div>
+                </div>
+                <div class="bpc-team">
+                  <span class="bpc-team-label">敌方</span>
+                  <div class="bpc-player"><img src="../public/assets/icons/14.png" alt=""><b>赛恩</b><span>3/7/9</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/5.png" alt=""><b>赵信</b><span>5/8/7</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/238.png" alt=""><b>劫</b><span>6/6/6</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/51.png" alt=""><b>凯特琳</b><span>7/6/5</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/89.png" alt=""><b>蕾欧娜</b><span>0/9/12</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="bpc-game">
+              <div class="bpc-game-head"><b>第 5 场</b><span class="bpc-result is-loss">负</span><small>单双排 · 26:58</small></div>
+              <div class="bpc-teams">
+                <div class="bpc-team">
+                  <span class="bpc-team-label">我方</span>
+                  <div class="bpc-player"><img src="../public/assets/icons/516.png" alt=""><b>奥恩</b><span>1/6/8</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/64.png" alt=""><b>李青</b><span>3/6/6</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/103.png" alt=""><b>阿狸</b><span>4/5/5</span></div>
+                  <div class="bpc-player is-self"><img src="../public/assets/icons/81.png" alt=""><b>伊泽瑞尔</b><span>4/6/5</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/117.png" alt=""><b>璐璐</b><span>0/5/9</span></div>
+                </div>
+                <div class="bpc-team">
+                  <span class="bpc-team-label">敌方</span>
+                  <div class="bpc-player"><img src="../public/assets/icons/14.png" alt=""><b>赛恩</b><span>5/2/9</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/5.png" alt=""><b>赵信</b><span>6/3/8</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/238.png" alt=""><b>劫</b><span>7/3/7</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/51.png" alt=""><b>凯特琳</b><span>8/2/9</span></div>
+                  <div class="bpc-player"><img src="../public/assets/icons/89.png" alt=""><b>蕾欧娜</b><span>2/3/18</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+        <p class="bpc-foot">仅读取本机客户端已公开的最近 20 场战绩，不上传；每个模式展示最近 5 场，每场展示双方十人的战绩摘要（英雄与 KDA）。</p>
+      </section>
+    </main>
+  </div>
+
+  <p class="pv-notes">预览数据为模拟；视觉已对齐局内浮窗语言（大圆角卡片、内嵌小卡、胶囊标签、柔和阴影）。点击窗口内的 01 / 02 / 03 可切换页面，键盘 ← → Home End 亦可。</p>
+</div>
+
+<script>
+(() => {
+  const win = document.getElementById('bpWindow');
+  const body = document.getElementById('winBody');
+  const tabs = [...win.querySelectorAll('[role="tab"]')];
+  const panels = new Map(tabs.map((tab) => [tab.dataset.page, document.getElementById(tab.getAttribute('aria-controls'))]));
+  const themeBtns = [...document.querySelectorAll('[data-theme-btn]')];
+  const hint = document.getElementById('pvHint');
+  const params = new URLSearchParams(location.search);
+
+  function remember(key, value) {
+    try {
+      const url = new URL(location.href);
+      url.searchParams.set(key, value);
+      history.replaceState(null, '', url);
+    } catch (e) { /* file:// 下忽略 */ }
+  }
+
+  function setPage(page, opts = {}) {
+    if (!panels.has(page)) page = 'rec';
+    let active = tabs[0];
+    tabs.forEach((tab) => {
+      const on = tab.dataset.page === page;
+      if (on) active = tab;
+      tab.classList.toggle('is-active', on);
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+      tab.tabIndex = on ? 0 : -1;
+      const panel = panels.get(tab.dataset.page);
+      if (panel) panel.hidden = !on;
+    });
+    if (opts.focus) active.focus();
+    if (opts.scroll !== false) body.scrollTop = 0;
+    remember('page', page);
+  }
+
+  function setTheme(theme) {
+    theme = theme === 'light' ? 'light' : 'dark';
+    win.dataset.theme = theme;
+    themeBtns.forEach((btn) => {
+      const on = btn.dataset.themeBtn === theme;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    remember('theme', theme);
+  }
+
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => setPage(tab.dataset.page));
+    tab.addEventListener('keydown', (event) => {
+      let next = -1;
+      if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      if (next < 0) return;
+      event.preventDefault();
+      setPage(tabs[next].dataset.page, { focus: true });
+    });
+  });
+  themeBtns.forEach((btn) => btn.addEventListener('click', () => setTheme(btn.dataset.themeBtn)));
+
+  document.getElementById('closeBtn').addEventListener('click', () => {
+    hint.textContent = '预览中「关闭窗口」仅作展示，不会真的关闭';
+  });
+
+  setPage(params.get('page') || 'rec', { scroll: false });
+  setTheme(params.get('theme') || 'dark');
+})();
+</script>
+</body>
+</html>

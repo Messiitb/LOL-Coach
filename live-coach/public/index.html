@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>LOL Coach · ADC 对局副驾</title>
+  <link rel="icon" href="/assets/app-icon.png">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/window-glass.css">
+  <link rel="stylesheet" href="/hextech.css">
+    <link rel="stylesheet" href="/settings.css">
+  <link rel="stylesheet" href="/window-chrome.css">
+  <link rel="stylesheet" href="/assets/ui-icons.css">
+  <link rel="stylesheet" href="/site-shell.css">
+  <link rel="stylesheet" href="/feature-search.css">
+  <link rel="stylesheet" href="/bp-tabs.css">
+  <script src="/settings-core.js"></script>
+  <script src="/hextech-theme.js"></script>
+  <script src="/assets/ui-icons.js"></script>
+  <script src="/window-chrome.js" defer></script>
+  <script src="/site-shell.js" defer></script>
+  <script src="/feature-search.js" defer></script>
+</head>
+<body>
+  <div class="bg-aurora" aria-hidden="true"></div>
+  <div class="bp-standalone-bar" id="bpStandaloneBar" hidden>
+    <div class="bpwin-brand"><span class="bpwin-mark" aria-hidden="true">◆</span><strong>BP 实时教练</strong><em>独立窗口</em></div>
+    <div class="bpwin-actions"><span class="bpwin-note">只读客户端公开信息 · 自动跟随选人</span><button class="btn ghost bpwin-close" type="button" id="bpWinCloseBtn" data-ui-icon="close">关闭窗口</button></div>
+  </div>
+  <div class="bp-standalone-bar lanes-standalone-bar" id="bpLanesBar" hidden>
+    <div class="bpwin-brand"><span class="bpwin-mark" aria-hidden="true">◆</span><strong>对位分路</strong><em>右下角独立窗</em></div>
+    <div class="bpwin-actions"><button class="btn ghost bpwin-close" type="button" id="bpLanesCloseBtn" data-ui-icon="close">关闭</button></div>
+  </div>
+  <header class="topbar site-topbar">
+    <a class="brand site-brand" href="/" id="brandHome" aria-label="LOL Coach 首页">
+      <span class="brand-mark site-brand-mark" aria-hidden="true"><svg viewBox="0 0 512 512"><rect width="512" height="512" rx="116" fill="#000"/><rect x="16" y="16" width="480" height="480" rx="102" fill="none" stroke="#F4EFE4" stroke-opacity=".16" stroke-width="3"/><g fill="none" stroke="#F4EFE4" stroke-width="46" stroke-linejoin="round"><path d="M106 406V186Q106 106 186 106H277" stroke-linecap="butt"/><path d="M106 406L406 106" stroke-linecap="round"/><path d="M235 406H326Q406 406 406 326V106" stroke-linecap="butt"/></g><path d="M230 83L323 83L277 129L230 129Z" fill="#F4EFE4"/><path d="M235 383H300V429H189Z" fill="#F4EFE4"/><circle cx="106" cy="406" r="23" fill="#F4EFE4"/><circle cx="406" cy="106" r="23" fill="#F4EFE4"/><g fill="#F4EFE4"><path d="M120 406L120 282.87L129 282.87A28 28 0 0 0 176.8 302.67L183.8 309.67L136 357.47L120 406Z"/><path d="M392 106L392 229.13L383 229.13A28 28 0 0 0 335.2 209.33L328.2 202.33L376 154.53L392 106Z"/></g></svg></span>
+      <span class="site-brand-name">LOL Coach</span>
+    </a>
+    <nav class="tabs site-tabs" aria-label="主导航">
+      <button class="tab site-tab is-active" data-view="live" id="tabLive" type="button" data-ui-icon="home"><span class="tab-num">01</span>主页</button>
+      <a class="tab tab-preview site-tab" id="tabLolAssistant" href="/lol-assistant.html" data-ui-icon="radar"><span class="tab-num">02</span>LOL 助手</a>
+      <a class="tab tab-preview site-tab" id="tabLolVod" href="/lol-vod.html" data-ui-icon="film"><span class="tab-num">03</span>VOD 复盘台</a>
+    </nav>
+    <div class="top-actions site-top-actions">
+      <button class="voice-btn settings-icon-btn" id="voiceLabBtn" type="button" title="设置：外观、常规、对局助手、浮窗、语音、关于" aria-label="设置"><span class="settings-gear" data-ui-icon="settings" aria-hidden="true"></span></button>
+    </div>
+  </header>
+
+  <main id="main" class="site-content">
+    <section class="view" id="bpView" data-view-panel="bp" hidden>
+      <div id="bpOutput" aria-live="polite"></div>
+    </section>
+
+    <section class="view" id="liveView" data-view-panel="live">
+      <div class="home-client" id="homeClient" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <footer class="site-foot" hidden>
+      <span>LOL Coach <b>v3.0</b></span><i></i><span>英雄数据 Riot Data Dragon 16.24.1</span><i></i><span>启发式训练参考，非胜率、段位或医疗建议</span>
+  </footer>
+
+  <div id="legacyDom" hidden>
+    <span class="source-chip" id="sourceChip"><i></i><span>只读 · 官方本机接口</span></span>
+    <button class="voice-btn screen-top-btn" id="screenTopBtn" type="button" aria-pressed="false" data-ui-icon="scan" title="屏幕识读"><span class="screen-top-ic" aria-hidden="true"></span><span><span class="screen-top-label">屏幕识读 </span><b id="screenTopState">关</b></span></button>
+    <button class="voice-btn" id="voiceToggle" type="button" aria-pressed="false" data-ui-icon="volume" title="语音提醒开关"><span><span id="voiceToggleName">御姐教练声线</span> <b id="voiceState">关</b></span></button>
+    <span class="voice-picker voice-name-chip" id="voiceNameChip" title="当前语音" hidden>御姐教练</span>
+    <button class="tab" data-view="bp" id="tabBp" type="button" data-ui-icon="layout"><span class="tab-num">01</span>BP 实时教练</button>
+    <button class="tab" data-view="prep" id="tabPrep" type="button" data-ui-icon="map"><span class="tab-num">03</span>赛前预案</button>
+    <span class="tabs-note" id="navNote" hidden>御姐教练声线 · 只播报高优先级提醒</span>
+      <div id="idlePanel">
+        <div class="idle-wait">
+          <div class="real-status" id="realStatus">
+            <span class="radar"><i></i></span>
+            <div><strong id="realStatusTitle">正在等待你的对局</strong><p id="realStatusText">进入召唤师峡谷后自动开始读取，无需登录或填写游戏账号。若游戏以无边框窗口运行，可以把它放到第二屏或置顶。</p></div>
+          </div>
+        </div>
+      </div>
+      <div id="livePanel" hidden></div>
+      <section class="flash-dock" id="flashDock" aria-labelledby="flashDockTitle" hidden>
+        <div class="flash-head">
+          <div>
+            <h3 id="flashDockTitle">敌方召唤师技能冷却估算 <small>你上报他交了技能，这里按游戏时钟估算他下次可用的大概时间。</small></h3>
+            <p class="flash-note">这不是自动检测：不读游戏内存、不识别画面、也不确认敌方是否真的交了技能。所有时间都是<b>预计可用</b>的估算；未提供急速时按技能基础冷却估算（闪现默认 <b id="flashBaseHint">300</b> 秒），<b>未计入符文/装备急速</b>。倒计时以游戏时间 gameData.gameTime 为准，不用本机时钟。</p>
+          </div>
+          <div class="flash-tools">
+            <span class="flash-session" id="flashSession">当前对局</span>
+            <button class="btn ghost" id="flashClearAllBtn" type="button" data-ui-icon="trash" title="清空当前对局的所有技能估算计时">全部清除</button>
+          </div>
+        </div>
+        <form class="flash-form" id="flashForm" autocomplete="off">
+          <label class="flash-field flash-field-target"><span>敌方目标 <em>必选</em></span><select id="flashTarget" name="enemyId"></select></label>
+          <label class="flash-field flash-field-target"><span>召唤师技能 <em>必选</em></span><select id="flashSpell" name="spellKey"></select></label>
+          <label class="flash-field"><span>发生在多少秒前 <em>可选 · 补报</em></span><input id="flashAgo" name="agoSeconds" type="number" inputmode="numeric" min="0" max="3600" step="1" placeholder="0（刚刚）"></label>
+          <label class="flash-field"><span>已知召唤师技能急速 H <em>可选 · 未知勿填</em></span><input id="flashHaste" name="haste" type="number" inputmode="decimal" min="0" max="1000" step="1" placeholder="未知（按 300 秒）"></label>
+          <label class="flash-field"><span>精确剩余秒数 <em>可选 · 优先于估算</em></span><input id="flashExact" name="explicitRemainingSec" type="number" inputmode="numeric" min="1" max="3600" step="1" placeholder="明确知道时才填"></label>
+          <button class="btn primary flash-submit" id="flashReportBtn" type="submit" data-ui-icon="zap">记录技能冷却</button>
+        </form>
+        <p class="flash-form-hint" id="flashFormHint">补报填“多少秒前”，已过去的时间会从估算里扣掉；知道急速 H 时按基础冷却 × 100 / (100 + H) 估算（闪现基础 300 秒）。局内按住 Tab 打开游戏原生计分板后，直接点击敌方召唤师技能图标即可开始计时（左键计时、右键清除；浮层始终鼠标穿透、不再遮挡计分板；需游戏使用无边框窗口）。</p>
+        <p class="flash-clock-hint" id="flashClockHint" role="status" hidden></p>
+        <div class="flash-list" id="flashList" aria-live="polite"></div>
+        <p class="flash-empty" id="flashEmpty">还没有上报。敌方交出召唤师技能后，在上方选择目标与技能并记录；计时只在你上报后开始估算。</p>
+        <p class="flash-msg" id="flashMsg" role="status" hidden></p>
+      </section>
+      <section class="screen-dock" id="screenDock" aria-labelledby="screenDockTitle" hidden>
+        <div class="screen-dock-main">
+          <h3 id="screenDockTitle">屏幕识读 <small>看懂聊天，也帮你看一眼小地图。</small></h3>
+          <p class="screen-desc">在本机识读聊天与<b>小地图</b>上的敌方头像，留意“对面没闪”“打野不见了”。画面不上传、不保存。</p>
+          <div class="screen-steps">
+            <span><b>1</b> 进入真实对局</span><span><b>2</b> 自动采集游戏画面</span><span><b>3</b> 保持游戏可见，可随时停止</span>
+          </div>
+          <div class="screen-actions">
+            <button class="btn primary" id="screenShareBtn" type="button" data-ui-icon="broadcast">自动共享已待命</button>
+            <button class="btn ghost" id="screenStopBtn" type="button" data-ui-icon="stop" hidden>停止识读</button>
+            <span class="screen-status-pill" id="screenStatusPill" data-state="off"><i></i><span id="screenStatusText">未开启</span></span>
+          </div>
+          <p class="screen-small">识读可能漏检或延迟，以屏幕实际为准。</p>
+        </div>
+        <div class="screen-readout" aria-live="polite">
+          <div class="screen-readout-head"><span>本地识读回执</span><small id="screenStats">等待真实对局</small></div>
+          <div class="screen-scan-line"><span class="screen-scan-ic" data-ui-icon="scan" aria-hidden="true"></span><div><strong id="screenReadTitle">尚未读取屏幕</strong><small id="screenReadSub">进入真实对局后自动读取；文字不出本机。</small></div></div>
+          <div class="screen-feed-block screen-map-block">
+            <small>小地图 · 敌方英雄估位 <em>2 帧确认 · 估算</em></small>
+            <div class="screen-map-line" id="screenMapLine"><span class="screen-empty">进入真实对局后在本机估算敌方英雄所在区域。</span></div>
+            <div class="screen-map-meta" id="screenMapMeta"></div>
+            <div class="screen-sightings" id="screenSightings" aria-label="小地图已识别的敌方英雄"></div>
+          </div>
+          <div class="screen-feed-block"><small>最近一次的屏幕文字节选</small><div class="screen-transcript" id="screenTranscript"><span class="screen-empty">进入真实对局后显示识别到的聊天文字。</span></div></div>
+          <div class="screen-feed-block"><small>已转化为实时提醒的信号</small><div class="screen-signals" id="screenSignals"><span class="screen-empty">例如：敌方交闪、队友提醒打野不见了、队友叫撤。</span></div></div>
+        </div>
+        <video id="screenVideo" class="screen-video" muted playsinline autoplay aria-hidden="true"></video>
+        <canvas id="screenCanvas" hidden></canvas>
+        <canvas id="screenMapCanvas" hidden></canvas>
+      </section>
+    <section class="view" id="prepView">
+      <div class="page-head">
+        <div><p class="eyebrow"><span></span> BEFORE THE GAME</p><h2>赛前预案 <em>先想明白，再上线。</em></h2><p>选你要玩的 ADC 和对方下路两人，练习先防什么、何时能上。</p></div>
+        <span class="tiny-badge">本地规则推演 · 不联网也可用</span>
+      </div>
+      <div class="prep-draft">
+        <div class="draft-label"><span class="label-index">A</span><strong>我的 ADC</strong><small>你想用的英雄</small></div>
+        <button type="button" class="champ-field own" id="prepOwn" data-pick="own"><img alt="" id="prepOwnImg"><span><strong id="prepOwnName">金克丝</strong><small id="prepOwnSub">暴走萝莉 · 射手</small></span><i data-ui-icon="swap">更换</i></button>
+        <span class="vs-mark">VS</span>
+        <div class="draft-label enemy"><span class="label-index">B</span><strong>敌方下路</strong><small>不需要猜敌方其余位置</small></div>
+        <button type="button" class="champ-field enemy" id="prepSupp" data-pick="supp"><img alt="" id="prepSuppImg"><span><strong id="prepSuppName">蕾欧娜</strong><small id="prepSuppSub">辅助</small></span><i data-ui-icon="swap">更换</i></button>
+        <button type="button" class="champ-field enemy" id="prepAdc" data-pick="enemyAdc"><img alt="" id="prepAdcImg"><span><strong id="prepAdcName">凯特琳</strong><small id="prepAdcSub">射手</small></span><i data-ui-icon="swap">更换</i></button>
+      </div>
+      <div id="prepOutput" aria-live="polite"></div>
+    </section>
+  </div>
+
+  <div class="picker-backdrop" id="pickerBackdrop" hidden>
+    <div class="picker" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+      <div class="picker-head"><div><span class="eyebrow"><span></span> 中文 / 外号 / 全拼 / 首字母</span><h3 id="pickerTitle">选择英雄</h3></div><button type="button" class="icon-btn" id="pickerClose" aria-label="关闭" data-ui-icon="close"></button></div>
+      <div class="picker-search"><span data-ui-icon="search" aria-hidden="true"></span><input id="pickerSearch" type="search" autocomplete="off" spellcheck="false" placeholder="试试：女警、efls、太阳妈、猫咪、jinx"></div>
+      <div class="picker-meta" id="pickerMeta"></div>
+      <div class="picker-results" id="pickerResults"></div>
+    </div>
+  </div>
+  <div class="voice-lab-backdrop settings-backdrop-inline" id="voiceLabBackdrop" hidden></div>
+  <!-- 旧语音库静态结构：由 settings-ui.js 搬进「语音设置」页签 -->
+  <template id="voiceLabTemplate">
+    <section class="voice-lab" role="dialog" aria-modal="true" aria-labelledby="voiceLabTitle">
+      <div class="voice-lab-head">
+        <div>
+          <h3 id="voiceLabTitle">语音设置 · 管理你的语音</h3>
+        </div>
+        <button type="button" class="icon-btn" id="voiceLabClose" aria-label="关闭语音设置" data-ui-icon="close"></button>
+      </div>
+      <p class="voice-lab-desc">管理<b>本机离线语音包</b>：启用或停用、设为当前语音、试听、导入和删除；展开<b>「逐句管理」</b>可精确到每一句。语音为本机预合成 WAV，不联网、不上传文本；不采样、不模仿英雄或配音演员原声。</p>
+      <div class="voice-import-row">
+        <button type="button" class="btn ghost" id="voiceImportBtn" data-ui-icon="download">导入语音包（.zip）</button>
+        <input type="file" id="voiceImportInput" accept=".zip,application/zip" hidden>
+        <input type="file" id="voiceLineAudioInput" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac,.opus" hidden>
+        <span class="voice-import-hint">将语音包文件夹（manifest.json 与 line-*.wav 同层）压成 .zip 导入；单次最大 128 MB。</span>
+      </div>
+      <p class="voice-lab-now" id="voiceLabNow" aria-live="polite"></p>
+      <div class="voice-lab-list" id="voiceLabList"></div>
+      <div class="voice-lab-foot-row">
+        <p class="voice-lab-foot" id="voiceLabFoot"></p>
+        <button type="button" class="btn ghost" id="voiceLabPlayAll" data-ui-icon="play">试听当前语音</button>
+      </div>
+    </section>
+  </template>
+  <div id="toast" role="status"></div>
+<script src="/settings-ui.js"></script>
+  <script type="module" src="/app.mjs"></script>
+</body>
+</html>

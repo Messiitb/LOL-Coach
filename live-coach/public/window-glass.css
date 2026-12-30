@@ -1,0 +1,18 @@
+/* 桌面壳透明毛玻璃窗口层（Hextech 修订版）
+   只有 LoLCoach.exe 通过 WebView2 给 <html> 加上 .glass-window 时生效。
+   本层只负责：让出 DWM Acrylic 底层（html/body 透明）并关闭旧装饰背景；
+   海克斯底色与面板（半透明 body --hx-glass、实色顶栏/侧栏/弹窗）由 hextech.css 的 M 段统一决定。
+   普通浏览器 / 自动化检查不会加 .glass-window，保持不透明海克斯主题，不受影响。 */
+
+html.glass-window { background: transparent !important; }
+html.glass-window body,
+html.glass-window body.cc-body {
+  background: transparent !important;
+  background-image: none !important;
+}
+
+html.glass-window .bg-aurora,
+html.glass-window .bg-aurora::after,
+html.glass-window body::before {
+  display: none !important;
+}

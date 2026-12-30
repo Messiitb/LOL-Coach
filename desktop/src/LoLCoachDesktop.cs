@@ -1,0 +1,2967 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace LoLCoach.Desktop
+{
+    internal static class Program
+    {
+        internal const string AppTitle = "LOL Coach";
+    internal const string ExpectedVersion = "3.0";
+        internal const string BaseUrl = "http://127.0.0.1:8768/";
+        internal const string HudUrl = "http://127.0.0.1:8768/hud.html";
+        internal const string OverlayUrl = "http://127.0.0.1:8768/overlay.html";
+        internal const string ShopUrl = "http://127.0.0.1:8768/shop.html";
+        internal const string BpUrl = "http://127.0.0.1:8768/?bpwin=1";
+        internal const string BpLanesUrl = "http://127.0.0.1:8768/?laneswin=1";
+
+        [STAThread]
+        private static void Main()
+        {
+            bool createdNew;
+            using (var mutex = new Mutex(true, @"Local\LoLCoachDesktop.SingleInstance", out createdNew))
+            {
+                if (!createdNew)
+                {
+                    IntPtr hwnd = NativeMethods.FindWindow(null, AppTitle);
+                    if (hwnd != IntPtr.Zero)
+                    {
+                        NativeMethods.ShowWindow(hwnd, 9);
+                        NativeMethods.SetForegroundWindow(hwnd);
+                    }
+                    return;
+                }
+
+                try
+                {
+                    Application.EnableVisualStyles();
+                    Application.SetCompatibleTextRenderingDefault(false);
+                    string root = FindRoot();
+                    if (root == null)
+                    {
+                        MessageBox.Show(
+                            "找不到 LOL Coach 所需的本机文件。\n\n请保持 D:\\LoL-ADC-Training 文件夹完整，并从桌面快捷方式启动。",
+                            AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+                    Application.Run(new MainForm(root));
+                }
+                finally
+                {
+                    try { mutex.ReleaseMutex(); } catch { }
+                }
+            }
+        }
+
+        private static string FindRoot()
+        {
+            string dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            for (int i = 0; i < 5 && !string.IsNullOrEmpty(dir); i++)
+            {
+                if (File.Exists(Path.Combine(dir, "runtime\\node.exe")) &&
+                    File.Exists(Path.Combine(dir, "live-coach\\server.mjs")))
+                    return dir;
+                dir = Path.GetDirectoryName(dir);
+            }
+            return null;
+        }
+    }
+
+    internal static class NativeMethods
+    {
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        internal static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
+
+        [DllImport("user32.dll")]
+        internal static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        internal static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct RECT
+        {
+            internal int Left;
+            internal int Top;
+            internal int Right;
+            internal int Bottom;
+        }
+
+        [DllImport("user32.dll")]
+        internal static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+
+        [DllImport("user32.dll")]
+        internal static extern short GetAsyncKeyState(int vKey);
+
+        [DllImport("user32.dll")]
+        internal static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+        private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+        private static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+        private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+        private static extern int SetWindowLong32(IntPtr hWnd, int nIndex, int dwNewLong);
+
+        internal const int GWL_EXSTYLE = -20;
+        internal const int WS_EX_TRANSPARENT = 0x00000020;
+        internal const uint SWP_NOSIZE = 0x0001;
+        internal const uint SWP_NOMOVE = 0x0002;
+        internal const uint SWP_NOZORDER = 0x0004;
+        internal const uint SWP_NOACTIVATE = 0x0010;
+        internal const uint SWP_FRAMECHANGED = 0x0020;
+
+        internal static int GetWindowExStyle(IntPtr hWnd)
+        {
+            if (IntPtr.Size == 8) return unchecked((int)GetWindowLongPtr64(hWnd, GWL_EXSTYLE).ToInt64());
+            return GetWindowLong32(hWnd, GWL_EXSTYLE);
+        }
+
+        internal static void SetWindowExStyle(IntPtr hWnd, int value)
+        {
+            if (IntPtr.Size == 8) SetWindowLongPtr64(hWnd, GWL_EXSTYLE, new IntPtr(value));
+            else SetWindowLong32(hWnd, GWL_EXSTYLE, value);
+        }
+
+        [DllImport("user32.dll")]
+        internal static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        internal static extern bool ReleaseCapture();
+
+        [DllImport("user32.dll")]
+        internal static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        internal const int WM_NCLBUTTONDOWN = 0x00A1;
+        internal const int HTCAPTION = 2;
+        internal const int HTLEFT = 10;
+        internal const int HTRIGHT = 11;
+        internal const int HTTOP = 12;
+        internal const int HTTOPLEFT = 13;
+        internal const int HTTOPRIGHT = 14;
+        internal const int HTBOTTOM = 15;
+        internal const int HTBOTTOMLEFT = 16;
+        internal const int HTBOTTOMRIGHT = 17;
+
+        [DllImport("user32.dll")]
+        internal static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+        internal delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        internal static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        internal static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        internal static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("dwmapi.dll")]
+        internal static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out RECT value, int size);
+
+        /// <summary>找当前可见的 LeagueClientUx 窗口，返回其可见区域；找从未开的客户端窗口时返回 IntPtr.Zero。</summary>
+        internal static IntPtr TryFindLeagueClient(out Rectangle bounds)
+        {
+            IntPtr best = IntPtr.Zero;
+            Rectangle bestRect = Rectangle.Empty;
+            long bestArea = 0;
+            EnumWindows(delegate(IntPtr h, IntPtr l)
+            {
+                try
+                {
+                    if (!IsWindowVisible(h) || IsIconic(h)) return true;
+                    uint pid; GetWindowThreadProcessId(h, out pid);
+                    string processName;
+                    try { processName = Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant(); }
+                    catch { return true; }
+                    // 只认英雄联盟客户端主体，不认游戏战斗窗口/WeGame 窗口。
+                    if (!processName.StartsWith("leagueclient")) return true;
+                    RECT r = new RECT();
+                    int hr = 1;
+                    try { hr = DwmGetWindowAttribute(h, 9, out r, Marshal.SizeOf(typeof(RECT))); }
+                    catch { hr = 1; }
+                    if (hr != 0 && !GetWindowRect(h, out r)) return true;
+                    int w = r.Right - r.Left, hgt = r.Bottom - r.Top;
+                    if (w < 700 || hgt < 500) return true;
+                    long area = (long)w * hgt;
+                    if (area > bestArea)
+                    {
+                        bestArea = area;
+                        best = h;
+                        bestRect = new Rectangle(r.Left, r.Top, w, hgt);
+                    }
+                }
+                catch { }
+                return true;
+            }, IntPtr.Zero);
+            bounds = bestRect;
+            return best;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct MARGINS
+        {
+            internal int Left;
+            internal int Right;
+            internal int Top;
+            internal int Bottom;
+        }
+
+        [DllImport("dwmapi.dll")]
+        internal static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS margins);
+
+        [DllImport("dwmapi.dll")]
+        internal static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        [DllImport("dwmapi.dll")]
+        internal static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref uint value, int size);
+
+        private const int WCA_ACCENT_POLICY = 19;
+        private const int ACCENT_ENABLE_ACRYLICBLURBEHIND = 4;
+        private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMWA_BORDER_COLOR = 34;
+        private const int DWMWCP_ROUND = 2;
+        private const int DWMWCP_DONOTROUND = 1;
+        private const uint DWMWA_COLOR_NONE = 0xFFFFFFFE;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct AccentPolicy
+        {
+            internal int AccentState;
+            internal int AccentFlags;
+            internal uint GradientColor;
+            internal int AnimationId;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WindowCompositionAttributeData
+        {
+            internal int Attribute;
+            internal IntPtr Data;
+            internal int SizeOfData;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttributeData data);
+
+        private static bool SetAccent(IntPtr hwnd, int state, uint abgr)
+        {
+            try
+            {
+                AccentPolicy accent = new AccentPolicy { AccentState = state, GradientColor = abgr };
+                int size = Marshal.SizeOf(typeof(AccentPolicy));
+                IntPtr buffer = Marshal.AllocHGlobal(size);
+                try
+                {
+                    Marshal.StructureToPtr(accent, buffer, false);
+                    WindowCompositionAttributeData data = new WindowCompositionAttributeData
+                    {
+                        Attribute = WCA_ACCENT_POLICY,
+                        Data = buffer,
+                        SizeOfData = size
+                    };
+                    return SetWindowCompositionAttribute(hwnd, ref data) != 0;
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(buffer);
+                }
+            }
+            catch (EntryPointNotFoundException) { return false; }
+            catch { return false; }
+        }
+
+        /// <summary>桌面壳的毛玻璃窗口：整窗 DWM 透明帧 + 本机 Acrylic 亚克力模糊，页面再叠半透明底色。</summary>
+        internal static string ApplyGlassBackdrop(Form form, uint tintAbgr)
+        {
+            try
+            {
+                form.BackColor = Color.Black;
+                MARGINS margins = new MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+                int hr = DwmExtendFrameIntoClientArea(form.Handle, ref margins);
+                int dark = 0;
+                DwmSetWindowAttribute(form.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, 4);
+                uint border = DWMWA_COLOR_NONE;
+                DwmSetWindowAttribute(form.Handle, DWMWA_BORDER_COLOR, ref border, 4);
+                int corner = DWMWCP_ROUND;
+                DwmSetWindowAttribute(form.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, 4);
+                bool acrylic = SetAccent(form.Handle, ACCENT_ENABLE_ACRYLICBLURBEHIND, tintAbgr);
+                return "acrylic=" + acrylic + "; hr=" + hr;
+            }
+            catch (Exception ex)
+            {
+                return "failed: " + ex.Message;
+            }
+        }
+
+    }
+
+    /// <summary>
+    /// 启动动画专用的小透明置顶窗口：只在屏幕中央露出带 Alpha 的 logo 动画，
+    /// 没有边框/底色/任务栏按钮，点击穿透且不抢焦点。主窗口在动画期间完全离屏。
+    /// </summary>
+    internal sealed class StartupSplashForm : Form
+    {
+        internal const int SplashWidth = 480;
+        internal const int SplashHeight = 300;
+
+        internal StartupSplashForm(Rectangle bounds)
+        {
+            Text = Program.AppTitle;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            TopMost = true;
+            MinimizeBox = false;
+            MaximizeBox = false;
+            ControlBox = false;
+            Bounds = bounds;
+            AutoScaleMode = AutoScaleMode.None;
+            BackColor = Color.FromArgb(255, 0, 255);
+            TransparencyKey = Color.FromArgb(255, 0, 255);
+            DoubleBuffered = true;
+            try { Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point); } catch { }
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                // 点击穿透 + 不抢焦点 + 不在任务栏/Alt-Tab 出现 + 透明叠层。
+                cp.ExStyle |= 0x00000020 | 0x00000080 | 0x08000000 | 0x00080000;
+                return cp;
+            }
+        }
+    }
+
+    internal sealed class MainForm : Form
+    {
+        private readonly string _root;
+        private readonly string _nodeExe;
+        private readonly string _serverScript;
+        private readonly string _workDir;
+        private readonly string _dataDir;
+        private readonly string _logFile;
+        private readonly object _logLock = new object();
+
+        private Label _loading;
+        private WebView2 _splashView;
+        private StartupSplashForm _splashForm;
+        private WebView2 _webView;
+        private System.Windows.Forms.Timer _splashFallbackTimer;
+        private bool _loadingAnimationDone;
+        private bool _mainPageReady;
+        private bool _startupRevealed;
+        private CoreWebView2Environment _env;
+        private Process _server;
+        private MiniHudForm _hud;
+        private BpCoachForm _bp;
+        private BpLanesForm _bpLanes;
+        private GameOverlayForm _overlay;
+        private ShopOverlayForm _shop;
+        private System.Windows.Forms.Timer _hotkeyTimer;
+        private System.Windows.Forms.Timer _revealDelayTimer;
+        private ShopHotkeyBinding[] _shopHotkeys = new ShopHotkeyBinding[] { new ShopHotkeyBinding(0x50, false, false, false, "[p]") };
+        private bool _shopHotkeyWasDown;
+        private string _shopHotkeySignature = "";
+        private DateTime _shopHotkeyNextReadUtc = DateTime.MinValue;
+        private bool _escWasDown;
+        private bool _shopGameLinked;
+        private bool _overlayDesired;
+        private bool _hudBriefOpen = true;
+        private bool _shopOpen;
+        private bool _econVisible;
+        private bool _mouseLeftWasDown;
+        private bool _mouseRightWasDown;
+        private string _gameConfigPath = "";
+        private DateTime _gameConfigStamp = DateTime.MinValue;
+        private float _gameConfigScale;
+        private bool _gameConfigMirrored;
+        private DateTime _gameConfigNextProbeUtc = DateTime.MinValue;
+        private bool _lolOverlayOpen;
+        private bool _closing;
+        private bool _started;
+        private bool _splashMode;
+        private Rectangle _normalBounds = Rectangle.Empty;
+        private NotifyIcon _tray;
+        private ContextMenuStrip _trayMenu;
+        private bool _exiting;
+        private bool _trayHintShown;
+        private bool _hudPreference = true;
+        private bool _closeToTray = true;
+        private string _themeMode = "light";
+
+        internal MainForm(string root)
+        {
+            _root = root;
+            _nodeExe = Path.Combine(root, "runtime\\node.exe");
+            _serverScript = Path.Combine(root, "live-coach\\server.mjs");
+            _workDir = Path.Combine(root, "live-coach");
+            _dataDir = Path.Combine(root, "live-coach-data", "desktop-webview2");
+            _logFile = Path.Combine(root, "live-coach-data", "desktop.log");
+
+            SuspendLayout();
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Text = Program.AppTitle;
+            Icon = LoadAppIcon();
+            StartPosition = FormStartPosition.CenterScreen;
+            ShowInTaskbar = false;
+            FormBorderStyle = FormBorderStyle.None;
+            BackColor = Color.FromArgb(7, 7, 8);
+            ForeColor = Color.FromArgb(238, 243, 251);
+            MinimumSize = new Size(980, 660);
+
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Width = Math.Min(1400, Math.Max(1080, wa.Width - 80));
+            Height = Math.Min(900, Math.Max(700, wa.Height - 80));
+
+            _loading = new Label();
+            _loading.Dock = DockStyle.Fill;
+            _loading.TextAlign = ContentAlignment.MiddleCenter;
+            _loading.BackColor = Color.FromArgb(7, 7, 8);
+            _loading.ForeColor = Color.FromArgb(238, 243, 251);
+            _loading.Font = new Font("Microsoft YaHei UI", 14F, FontStyle.Regular, GraphicsUnit.Point);
+            _loading.Text = "";
+            Controls.Add(_loading);
+            _hotkeyTimer = new System.Windows.Forms.Timer();
+            _hotkeyTimer.Interval = 50;
+            _hotkeyTimer.Tick += OnHotkeyTick;
+            ResumeLayout(true);
+        }
+
+        private static Icon LoadAppIcon()
+        {
+            try
+            {
+                Icon ico = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                if (ico != null) return ico;
+            }
+            catch { }
+            return SystemIcons.Application;
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            if (_closing) return;
+            _normalBounds = Bounds;
+            _splashMode = true;
+            try
+            {
+                // 动画期间主窗口完全不显示在屏幕上：登记原本的窗口位置后移到屏幕外，
+                // 不占任务栏；动画由 StartupSplashForm 在屏幕中央的小透明窗播放。
+                StartPosition = FormStartPosition.Manual;
+                _loading.Visible = false;
+                ShowInTaskbar = false;
+                Location = new Point(-32000, -32000);
+                Log("startup main window hidden " + _normalBounds.Width + "x" + _normalBounds.Height);
+            }
+            catch (Exception ex)
+            {
+                Log("startup main window hide failed: " + ex.Message);
+            }
+        }
+
+        private Rectangle StartupSplashBounds()
+        {
+            Rectangle screen = Screen.PrimaryScreen != null ? Screen.PrimaryScreen.Bounds : Screen.FromControl(this).Bounds;
+            try
+            {
+                if (!_normalBounds.IsEmpty) screen = Screen.FromRectangle(_normalBounds).Bounds;
+            }
+            catch { }
+            int width = Math.Min(StartupSplashForm.SplashWidth, Math.Max(360, screen.Width - 80));
+            int height = Math.Min(StartupSplashForm.SplashHeight, Math.Max(240, screen.Height - 80));
+            return new Rectangle(
+                screen.Left + (screen.Width - width) / 2,
+                screen.Top + (screen.Height - height) / 2,
+                width,
+                height);
+        }
+
+        protected override async void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            if (_started || _closing) return;
+            _started = true;
+            EnsureTray();
+            EnableGlassBackdrop();
+            UpdateMaximizedBounds();
+            RefreshShopHotkeys(true);
+            if (_hotkeyTimer != null) _hotkeyTimer.Start();
+            await InitializeUiAsync();
+        }
+
+        private void EnableGlassBackdrop()
+        {
+            if (_splashMode)
+            {
+                Log("window hidden during startup animation");
+                return;
+            }
+            // ABGR：alpha=0xE6，R=0xF2，G=0xED，B=0xE2（贴合 Hextech 浅色·羊皮纸毛玻璃）。页面层再叠 rgba(242,237,226,.9)。
+            Log("window " + NativeMethods.ApplyGlassBackdrop(this, 0xE6EDF6FA));
+        }
+
+        private void ApplyThemeTint(string mode)
+        {
+            _themeMode = mode == "dark" ? "dark" : "light";
+            if (_splashMode)
+            {
+                Log("theme tint=" + _themeMode + " deferred");
+                return;
+            }
+                // 浅色：暖白 tint 0xE6EDF6FA；深色：玄黑底 tint 0xE6080707（ABGR）。页面层再叠 rgba(7,7,8,.90) 或 rgba(250,246,237,.92)。
+                uint tint = _themeMode == "dark" ? 0xE6080707 : 0xE6EDF6FA;
+            try { Log("window " + NativeMethods.ApplyGlassBackdrop(this, tint)); } catch { }
+            Log("theme tint=" + _themeMode);
+        }
+
+        private void ExitSplashMode()
+        {
+            if (!_splashMode) return;
+            _splashMode = false;
+            try { if (_splashFallbackTimer != null) _splashFallbackTimer.Stop(); } catch { }
+            try
+            {
+                if (_splashForm != null)
+                {
+                    _splashForm.Hide();
+                    _splashForm.Close();
+                    _splashForm.Dispose();
+                    _splashForm = null;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("startup splash close failed: " + ex.Message);
+                _splashForm = null;
+            }
+            try
+            {
+                if (!_normalBounds.IsEmpty) Bounds = _normalBounds;
+            }
+            catch { }
+            try { ShowInTaskbar = true; } catch { }
+            UpdateMaximizedBounds();
+            ApplyThemeTint(_themeMode);
+            try { Activate(); } catch { }
+            Log("startup window restored " + Bounds.Width + "x" + Bounds.Height);
+        }
+
+        private void EnsureTray()
+        {
+            if (_tray != null) return;
+            try
+            {
+                _trayMenu = new ContextMenuStrip();
+                _trayMenu.Items.Add("显示 LOL Coach", null, delegate { ShowMainWindow(); });
+                _trayMenu.Items.Add("退出 LOL Coach", null, delegate { ExitApplication(); });
+                _tray = new NotifyIcon();
+                _tray.Icon = Icon != null ? Icon : LoadAppIcon();
+                _tray.Text = "LOL Coach · 仍在运行";
+                _tray.ContextMenuStrip = _trayMenu;
+                _tray.DoubleClick += delegate { ShowMainWindow(); };
+                _tray.Visible = true;
+            }
+            catch (Exception ex)
+            {
+                Log("tray init failed: " + ex.Message);
+            }
+        }
+
+        private void HideToTray()
+        {
+            EnsureTray();
+            ShowInTaskbar = false;
+            Hide();
+            if (!_trayHintShown && _tray != null)
+            {
+                _trayHintShown = true;
+                try { _tray.ShowBalloonTip(3000, "LOL Coach 仍在运行", "已收起到系统托盘，对局提醒与悬浮层继续工作。双击托盘图标可重新打开，右键选择「退出 LOL Coach」。", ToolTipIcon.Info); } catch { }
+            }
+            Log("main window hidden to tray");
+        }
+
+        private void ShowMainWindow()
+        {
+            try
+            {
+                ShowInTaskbar = true;
+                if (!Visible) Show();
+                if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+                Activate();
+                BringToFront();
+                try { if (_webView != null) _webView.Focus(); } catch { }
+                Log("main window shown from tray");
+            }
+            catch (Exception ex)
+            {
+                Log("show main window failed: " + ex.Message);
+            }
+        }
+
+        private void ExitApplication()
+        {
+            _exiting = true;
+            Log("exit requested from tray");
+            try { Close(); } catch { try { Application.Exit(); } catch { } }
+        }
+
+        private void ApplyHudPreference(bool enabled)
+        {
+            _hudPreference = enabled;
+            if (enabled && _overlayDesired)
+            {
+                _hudBriefOpen = true;
+                PushOverlayState();
+                SendHudState(true, null, true);
+            }
+            else
+            {
+                _hudBriefOpen = false;
+                if (_overlay != null && !_overlay.IsDisposed) PushOverlayState();
+                SendHudState(false, null, true);
+            }
+            Log("hud preference=" + (enabled ? "on" : "off"));
+        }
+
+        private async Task InitializeUiAsync()
+        {
+            try
+            {
+                Log("desktop start; root=" + _root + "; exe=" + Application.ExecutablePath);
+                Directory.CreateDirectory(_dataDir);
+
+                if (_env == null)
+                {
+                    CoreWebView2EnvironmentOptions options = null;
+                    string extraArgs = Environment.GetEnvironmentVariable("LOLCOACH_WEBVIEW_EXTRA_ARGS");
+                    if (!string.IsNullOrEmpty(extraArgs))
+                        options = new CoreWebView2EnvironmentOptions(extraArgs, null, null, false, null);
+                    _env = await CoreWebView2Environment.CreateAsync(null, _dataDir, options);
+                }
+                if (_closing) return;
+
+                await ShowStartupAnimationAsync();
+                if (_closing) return;
+
+                Task serverTask = EnsureServerAsync();
+                await CreateMainWebViewAsync();
+                if (_closing) return;
+                await serverTask;
+                if (_closing) return;
+
+                _webView.Source = new Uri(Program.BaseUrl);
+            }
+            catch (Exception ex)
+            {
+                Log("init failed: " + ex);
+                if (_closing || IsDisposed) return;
+                ShowStartupFailure("启动失败：\n" + ex.Message + "\n\n可查看日志：" + _logFile, ex.Message);
+            }
+        }
+
+        private async Task ShowStartupAnimationAsync()
+        {
+            _splashFallbackTimer = new System.Windows.Forms.Timer();
+            _splashFallbackTimer.Interval = 9000;
+            _splashFallbackTimer.Tick += OnSplashFallbackTick;
+
+            _splashView = new WebView2();
+            _splashView.Dock = DockStyle.Fill;
+            _splashView.DefaultBackgroundColor = Color.Transparent;
+            _splashView.Visible = false;
+            _splashForm = new StartupSplashForm(StartupSplashBounds());
+            _splashForm.Controls.Add(_splashView);
+            _splashForm.Show();
+
+            await _splashView.EnsureCoreWebView2Async(_env);
+            if (_closing) return;
+
+            CoreWebView2Settings settings = _splashView.CoreWebView2.Settings;
+            settings.AreDefaultContextMenusEnabled = false;
+            settings.AreDevToolsEnabled = false;
+            settings.IsStatusBarEnabled = false;
+            settings.IsZoomControlEnabled = false;
+            _splashView.CoreWebView2.NavigationStarting += OnSplashNavigationStarting;
+            _splashView.CoreWebView2.NavigationCompleted += OnSplashNavigationCompleted;
+            _splashView.CoreWebView2.NewWindowRequested += OnSplashNewWindowRequested;
+            _splashView.CoreWebView2.WebMessageReceived += OnSplashWebMessageReceived;
+
+            string loadingDir = Path.Combine(_workDir, "public", "loading");
+            if (!File.Exists(Path.Combine(loadingDir, "loading.html")))
+            {
+                Log("startup animation missing; fallback to plain loading background");
+                try { if (_splashForm != null) _splashForm.Hide(); } catch { }
+                _loadingAnimationDone = true;
+                _loading.Text = "正在打开 LOL Coach 界面…";
+                return;
+            }
+
+            _splashView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                "lolcoach-loading.local", loadingDir, CoreWebView2HostResourceAccessKind.Allow);
+
+            _splashView.Visible = true;
+            _splashView.BringToFront();
+            _loading.Visible = false;
+            _splashFallbackTimer.Start();
+            _splashView.Source = new Uri("https://lolcoach-loading.local/loading.html");
+            Log("startup animation loading");
+        }
+
+        private async Task CreateMainWebViewAsync()
+        {
+            _webView = new WebView2();
+            _webView.Dock = DockStyle.Fill;
+            _webView.DefaultBackgroundColor = Color.Transparent;
+            _webView.Visible = false;
+            Controls.Add(_webView);
+            _webView.SendToBack();
+
+            await _webView.EnsureCoreWebView2Async(_env);
+            if (_closing) return;
+
+            ConfigureCore();
+            try
+            {
+                await _webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+                    "(function(){function g(){try{document.documentElement.classList.add('glass-window');}catch(e){}}if(document.documentElement)g();else document.addEventListener('DOMContentLoaded',g,{once:true});})();");
+            }
+            catch { }
+            _webView.CoreWebView2.NavigationStarting += OnNavigationStarting;
+            _webView.CoreWebView2.NavigationCompleted += OnNavigationCompleted;
+            _webView.CoreWebView2.NewWindowRequested += OnNewWindowRequested;
+            _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+        }
+
+        private void ShowStartupFailure(string labelText, string message)
+        {
+            ShowPlainLoadingWindow(labelText);
+            if (_closing || IsDisposed) return;
+            MessageBox.Show(
+                this,
+                "LOL Coach 启动失败：\n\n" + message + "\n\n可查看日志：\n" + _logFile,
+                Program.AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+
+        private void ShowPlainLoadingWindow(string labelText)
+        {
+            try { if (_splashFallbackTimer != null) _splashFallbackTimer.Stop(); } catch { }
+            try { if (_splashView != null && !_splashView.IsDisposed) _splashView.Visible = false; } catch { }
+            if (_closing || IsDisposed) return;
+            // 动画不可用时关闭小启动窗并把主窗口移回屏幕，用文字说明当前阶段。
+            if (_splashMode) ExitSplashMode();
+            _loading.Text = labelText;
+            _loading.Visible = true;
+            _loading.BringToFront();
+        }
+
+        private static bool IsLoadingUri(string uri)
+        {
+            if (string.IsNullOrEmpty(uri)) return false;
+            if (uri.Equals("about:blank", StringComparison.OrdinalIgnoreCase)) return true;
+            Uri u;
+            if (!Uri.TryCreate(uri, UriKind.Absolute, out u)) return false;
+            return u.Scheme == "https" && u.Host == "lolcoach-loading.local";
+        }
+
+        private void OnSplashNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
+        {
+            if (!IsLoadingUri(e.Uri)) e.Cancel = true;
+        }
+
+        private void OnSplashNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
+        {
+            if (e.IsSuccess)
+            {
+                Log("startup animation page ready");
+                return;
+            }
+            Log("startup animation navigation failed: " + e.WebErrorStatus);
+            try { if (_splashView != null) _splashView.Visible = false; } catch { }
+            MarkLoadingAnimationDone();
+            if (!_mainPageReady && !_closing && !IsDisposed)
+            {
+                ShowPlainLoadingWindow("正在打开 LOL Coach 界面…");
+            }
+        }
+
+        private void OnSplashNewWindowRequested(object sender, CoreWebView2NewWindowRequestedEventArgs e)
+        {
+            e.Handled = true;
+        }
+
+        private void OnSplashWebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string message = null;
+            try { message = e.TryGetWebMessageAsString(); } catch { }
+            if (message == "loading-animation-done") MarkLoadingAnimationDone();
+        }
+
+        private void OnSplashFallbackTick(object sender, EventArgs e)
+        {
+            try { if (_splashFallbackTimer != null) _splashFallbackTimer.Stop(); } catch { }
+            if (_loadingAnimationDone) return;
+            Log("startup animation fallback timeout");
+            MarkLoadingAnimationDone();
+        }
+
+        private void MarkLoadingAnimationDone()
+        {
+            if (_loadingAnimationDone) return;
+            _loadingAnimationDone = true;
+            try { if (_splashFallbackTimer != null) _splashFallbackTimer.Stop(); } catch { }
+            Log("startup animation finished");
+            MaybeRevealMain();
+        }
+
+        private void MaybeRevealMain()
+        {
+            if (_startupRevealed || _closing || IsDisposed) return;
+            if (!_mainPageReady || !_loadingAnimationDone) return;
+            if (_webView == null) return;
+            _startupRevealed = true;
+            try { if (_splashFallbackTimer != null) _splashFallbackTimer.Stop(); } catch { }
+            // 动画窗固定在屏幕中央显示；主窗口仍在屏幕外。等动画停在最后一帧 500ms 后，
+            // 再关闭动画窗并把主窗口移回屏幕，避免提前露出主窗口或过渡闪帧。
+            try
+            {
+                if (_revealDelayTimer == null)
+                {
+                    _revealDelayTimer = new System.Windows.Forms.Timer();
+                    _revealDelayTimer.Interval = 500;
+                    _revealDelayTimer.Tick += OnRevealDelayTick;
+                }
+                _revealDelayTimer.Start();
+            }
+            catch
+            {
+                CompleteReveal();
+            }
+        }
+
+        private void OnRevealDelayTick(object sender, EventArgs e)
+        {
+            try { if (_revealDelayTimer != null) _revealDelayTimer.Stop(); } catch { }
+            CompleteReveal();
+        }
+
+        private void CompleteReveal()
+        {
+            if (_closing || IsDisposed) return;
+            WebView2 splash = _splashView;
+            _splashView = null;
+            if (splash != null)
+            {
+                try { if (!splash.IsDisposed) splash.Visible = false; } catch { }
+                try
+                {
+                    if (splash.CoreWebView2 != null)
+                    {
+                        splash.CoreWebView2.NavigationStarting -= OnSplashNavigationStarting;
+                        splash.CoreWebView2.NavigationCompleted -= OnSplashNavigationCompleted;
+                        splash.CoreWebView2.NewWindowRequested -= OnSplashNewWindowRequested;
+                        splash.CoreWebView2.WebMessageReceived -= OnSplashWebMessageReceived;
+                    }
+                }
+                catch { }
+            }
+            if (_webView != null && !_webView.IsDisposed)
+            {
+                _webView.Visible = true;
+                _webView.BringToFront();
+            }
+            _loading.Visible = false;
+            ExitSplashMode();
+            if (_webView != null && !_webView.IsDisposed) _webView.Focus();
+            try { Activate(); } catch { }
+            Log("startup main page revealed");
+            if (splash == null) return;
+            try
+            {
+                BeginInvoke(new Action(delegate
+                {
+                    try { splash.Dispose(); } catch { }
+                }));
+            }
+            catch
+            {
+                try { splash.Dispose(); } catch { }
+            }
+        }
+
+        private void ShowMainLoadFailure()
+        {
+            ShowPlainLoadingWindow("页面加载失败。\n\n请关闭后重新打开 LOL Coach；如果仍失败，可查看日志：" + _logFile);
+        }
+
+        private void ConfigureCore()
+        {
+            CoreWebView2Settings settings = _webView.CoreWebView2.Settings;
+            settings.AreDefaultContextMenusEnabled = false;
+            settings.AreDevToolsEnabled = false;
+            settings.IsStatusBarEnabled = false;
+            settings.IsZoomControlEnabled = true;
+        }
+
+        internal static bool IsLocalUri(string uri)
+        {
+            if (string.IsNullOrEmpty(uri)) return false;
+            if (uri.Equals("about:blank", StringComparison.OrdinalIgnoreCase)) return true;
+            Uri u;
+            if (!Uri.TryCreate(uri, UriKind.Absolute, out u)) return false;
+            return u.Scheme == "http" && u.Host == "127.0.0.1" && u.Port == 8768;
+        }
+
+        private void OnNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
+        {
+            if (!IsLocalUri(e.Uri)) e.Cancel = true;
+        }
+
+        private void OnNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
+        {
+            if (e.IsSuccess)
+            {
+                try { _webView.CoreWebView2.ExecuteScriptAsync("try{document.documentElement.classList.add('glass-window');}catch(e){}"); } catch { }
+                _mainPageReady = true;
+                Log("main page loaded");
+                MaybeRevealMain();
+            }
+            else
+            {
+                Log("navigation failed: " + e.WebErrorStatus);
+                ShowMainLoadFailure();
+            }
+        }
+
+        private void OnNewWindowRequested(object sender, CoreWebView2NewWindowRequestedEventArgs e)
+        {
+            e.Handled = true;
+            try
+            {
+                Uri u;
+                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out u) &&
+                    (u.Scheme == "http" || u.Scheme == "https"))
+                {
+                    Process.Start(new ProcessStartInfo(e.Uri) { UseShellExecute = true });
+                }
+            }
+            catch { }
+        }
+
+        private void OnWebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string message = null;
+            try { message = e.TryGetWebMessageAsString(); } catch { }
+            if (string.IsNullOrEmpty(message)) return;
+
+            if (message.StartsWith("hud-preference:", StringComparison.Ordinal))
+            {
+                ApplyHudPreference(message.EndsWith(":1") || message.EndsWith(":on"));
+                return;
+            }
+            if (message.StartsWith("tray-preference:", StringComparison.Ordinal))
+            {
+                _closeToTray = !message.EndsWith(":0");
+                Log("tray preference=" + (_closeToTray ? "on" : "off"));
+                return;
+            }
+            if (message.StartsWith("theme-tint:", StringComparison.Ordinal))
+            {
+                ApplyThemeTint(message.Substring("theme-tint:".Length));
+                return;
+            }
+            if (message.StartsWith("window-resize:", StringComparison.Ordinal))
+            {
+                BeginWindowResize(message.Substring("window-resize:".Length));
+                return;
+            }
+            switch (message)
+            {
+                case "window-drag":
+                    BeginWindowDrag();
+                    break;
+                case "window-minimize":
+                    WindowState = FormWindowState.Minimized;
+                    break;
+                case "window-maximize-toggle":
+                    ToggleMaximize();
+                    break;
+                case "window-close":
+                    Close();
+                    break;
+                case "window-state-query":
+                    SendWindowState();
+                    break;
+                case "toggle-hud":
+                    ToggleHud();
+                    break;
+                case "close-hud":
+                    CloseHud();
+                    break;
+                case "bp-window-show":
+                    OpenBp();
+                    break;
+                case "bp-window-close":
+                    CloseBp();
+                    break;
+                case "desktop-ready":
+                    SendHudState(_hudBriefOpen, null, true);
+                    break;
+                case "overlay-show":
+                    ShowOverlay();
+                    break;
+                case "overlay-hide":
+                    HideOverlay();
+                    break;
+                case "toggle-shop":
+                    _shopGameLinked = false;
+                    ToggleShop();
+                    break;
+                case "toggle-lol-overlay":
+                    ToggleLolOverlay();
+                    break;
+                case "lol-overlay-query":
+                    SendLolOverlayState();
+                    break;
+                case "minimize-game-window":
+                    MinimizeGameWindow();
+                    break;
+            }
+        }
+
+        private void UpdateMaximizedBounds()
+        {
+            if (!IsHandleCreated || IsDisposed || WindowState != FormWindowState.Normal) return;
+            try
+            {
+                Rectangle wa = Screen.FromHandle(Handle).WorkingArea;
+                if (MaximizedBounds != wa) MaximizedBounds = wa;
+            }
+            catch { }
+        }
+
+        private void SendWindowState()
+        {
+            try
+            {
+                if (_closing || _webView == null || _webView.CoreWebView2 == null) return;
+                if (WindowState == FormWindowState.Minimized) return;
+                _webView.CoreWebView2.PostWebMessageAsString(
+                    "window-state:" + (WindowState == FormWindowState.Maximized ? "maximized" : "normal"));
+            }
+            catch { }
+        }
+
+        private void BeginWindowDrag()
+        {
+            try
+            {
+                if (!IsHandleCreated || WindowState == FormWindowState.Maximized) return;
+                NativeMethods.ReleaseCapture();
+                NativeMethods.SendMessage(Handle, NativeMethods.WM_NCLBUTTONDOWN, (IntPtr)NativeMethods.HTCAPTION, IntPtr.Zero);
+            }
+            catch { }
+        }
+
+        private void BeginWindowResize(string edge)
+        {
+            try
+            {
+                if (!IsHandleCreated || WindowState == FormWindowState.Maximized) return;
+                int hit;
+                switch ((edge ?? "").Trim().ToLowerInvariant())
+                {
+                    case "top": hit = NativeMethods.HTTOP; break;
+                    case "bottom": hit = NativeMethods.HTBOTTOM; break;
+                    case "left": hit = NativeMethods.HTLEFT; break;
+                    case "right": hit = NativeMethods.HTRIGHT; break;
+                    case "top-left": hit = NativeMethods.HTTOPLEFT; break;
+                    case "top-right": hit = NativeMethods.HTTOPRIGHT; break;
+                    case "bottom-left": hit = NativeMethods.HTBOTTOMLEFT; break;
+                    case "bottom-right": hit = NativeMethods.HTBOTTOMRIGHT; break;
+                    default: return;
+                }
+                NativeMethods.ReleaseCapture();
+                NativeMethods.SendMessage(Handle, NativeMethods.WM_NCLBUTTONDOWN, (IntPtr)hit, IntPtr.Zero);
+            }
+            catch { }
+        }
+
+        private void ToggleMaximize()
+        {
+            try
+            {
+                if (WindowState == FormWindowState.Maximized)
+                {
+                    WindowState = FormWindowState.Normal;
+                }
+                else
+                {
+                    UpdateMaximizedBounds();
+                    WindowState = FormWindowState.Maximized;
+                }
+                SendWindowState();
+            }
+            catch { }
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            UpdateMaximizedBounds();
+            SendWindowState();
+        }
+
+        protected override void OnLocationChanged(EventArgs e)
+        {
+            base.OnLocationChanged(e);
+            UpdateMaximizedBounds();
+        }
+
+        private async Task EnsureServerAsync()
+        {
+            string health = await Task.Run(() => GetServerHealth());
+            if (!string.IsNullOrEmpty(health) &&
+                health.IndexOf("\"app\":\"live-coach\"", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                if (health.IndexOf("\"version\":\"" + Program.ExpectedVersion + "\"", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    throw new InvalidOperationException(
+                        "本机 8768 端口上运行着旧版 LOL Coach。\n请先关闭旧的网页/服务窗口，再重新打开桌面版。");
+                }
+                Log("reusing healthy server");
+                return;
+            }
+
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = _nodeExe;
+            psi.Arguments = "\"" + _serverScript + "\" --no-open";
+            psi.WorkingDirectory = _workDir;
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardInput = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.StandardOutputEncoding = Encoding.UTF8;
+            psi.StandardErrorEncoding = Encoding.UTF8;
+            psi.EnvironmentVariables["LIVE_COACH_DESKTOP"] = "1";
+
+            Process p = new Process();
+            p.StartInfo = psi;
+            p.OutputDataReceived += delegate(object s, DataReceivedEventArgs ev)
+            {
+                if (ev.Data != null) Log("server " + ev.Data);
+            };
+            p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs ev)
+            {
+                if (ev.Data != null) Log("server err " + ev.Data);
+            };
+            if (!p.Start())
+                throw new InvalidOperationException("无法启动本机 Node 服务。");
+            _server = p;
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
+            Log("spawned server pid=" + p.Id);
+
+            bool ready = await WaitForHealthAsync(20000);
+            if (!ready)
+            {
+                int exitCode = -1;
+                try { if (p.HasExited) exitCode = p.ExitCode; } catch { }
+                if (p.HasExited)
+                {
+                    throw new InvalidOperationException(
+                        "本机教练服务启动后立即退出（退出码 " + exitCode + "）。\n8768 端口可能被其他程序占用，请检查后再试。");
+                }
+                throw new InvalidOperationException("等待本机教练服务启动超时。\n请检查 8768 端口是否被其他程序占用。");
+            }
+            Log("server healthy");
+        }
+
+        private async Task<bool> WaitForHealthAsync(int timeoutMs)
+        {
+            Stopwatch sw = Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < timeoutMs)
+            {
+                if (_closing) return false;
+                if (_server != null && _server.HasExited) return false;
+                bool ok = await Task.Run(() => IsServerHealthy());
+                if (ok) return true;
+                await Task.Delay(250);
+            }
+            return false;
+        }
+
+        private static string GetServerHealth()
+        {
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:8768/api/health");
+                req.Method = "GET";
+                req.Timeout = 1000;
+                req.ReadWriteTimeout = 1000;
+                req.Proxy = null;
+                req.KeepAlive = false;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    if (resp.StatusCode != HttpStatusCode.OK) return null;
+                    return sr.ReadToEnd();
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static bool IsServerHealthy()
+        {
+            string body = GetServerHealth();
+            return !string.IsNullOrEmpty(body) &&
+                   body.IndexOf("\"app\":\"live-coach\"", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private void ToggleHud()
+        {
+            if (_hudBriefOpen) CloseHud();
+            else OpenHud();
+        }
+
+        private void OpenHud()
+        {
+            if (_env == null || _closing) return;
+            if (!_overlayDesired)
+            {
+                SendHudState(false, "局内 HUD 现在都在透明浮层上；请先开启「局内悬浮」。", false);
+                return;
+            }
+            _hudBriefOpen = true;
+            PushOverlayState();
+            SendHudState(true, null, false);
+            Log("hud brief shown in overlay");
+        }
+
+        private void CloseHud()
+        {
+            _hudBriefOpen = false;
+            PushOverlayState();
+            SendHudState(false, null, false);
+            Log("hud brief hidden in overlay");
+        }
+
+        private void OnHudClosed(object sender, FormClosedEventArgs e)
+        {
+            if (ReferenceEquals(_hud, sender))
+            {
+                _hud = null;
+                SendHudState(false, null, false);
+            }
+        }
+
+        private void OpenBp()
+        {
+            if (_env == null || _closing) return;
+            if (_bp != null && !_bp.IsDisposed)
+            {
+                try
+                {
+                    if (_bp.WindowState == FormWindowState.Minimized) _bp.WindowState = FormWindowState.Normal;
+                    _bp.Show();
+                    _bp.Activate();
+                    _bp.BringToFront();
+                }
+                catch { }
+                OpenBpLanes();
+                return;
+            }
+            try
+            {
+                BpCoachForm b = new BpCoachForm(_env, Program.BpUrl);
+                b.FormClosed += OnBpClosed;
+                _bp = b;
+                b.Show();
+                OpenBpLanes();
+                Log("bp window shown");
+            }
+            catch (Exception ex)
+            {
+                _bp = null;
+                Log("open bp window failed: " + ex);
+            }
+        }
+
+        /// <summary>对位分路独立小窗：与 BP 侧浮窗同时打开，贴在屏幕工作区右下角。</summary>
+        private void OpenBpLanes()
+        {
+            if (_env == null || _closing) return;
+            if (_bpLanes != null && !_bpLanes.IsDisposed)
+            {
+                try
+                {
+                    if (_bpLanes.WindowState == FormWindowState.Minimized) _bpLanes.WindowState = FormWindowState.Normal;
+                    _bpLanes.Show();
+                    _bpLanes.BringToFront();
+                }
+                catch { }
+                return;
+            }
+            try
+            {
+                BpLanesForm lanes = new BpLanesForm(_env, Program.BpLanesUrl);
+                lanes.FormClosed += OnBpLanesClosed;
+                _bpLanes = lanes;
+                lanes.Show();
+                Log("bp lanes window shown");
+            }
+            catch (Exception ex)
+            {
+                _bpLanes = null;
+                Log("open bp lanes window failed: " + ex);
+            }
+        }
+
+        private void CloseBpLanes()
+        {
+            BpLanesForm lanes = _bpLanes;
+            _bpLanes = null;
+            if (lanes != null)
+            {
+                lanes.FormClosed -= OnBpLanesClosed;
+                try { lanes.Close(); } catch { }
+                try { lanes.Dispose(); } catch { }
+            }
+        }
+
+        private void CloseBp()
+        {
+            CloseBpLanes();
+            BpCoachForm b = _bp;
+            _bp = null;
+            if (b != null)
+            {
+                b.FormClosed -= OnBpClosed;
+                try { b.Close(); } catch { }
+                try { b.Dispose(); } catch { }
+            }
+            Log("bp window closed");
+        }
+
+        private void OnBpClosed(object sender, FormClosedEventArgs e)
+        {
+            if (ReferenceEquals(_bp, sender))
+            {
+                _bp = null;
+                CloseBpLanes();
+                Log("bp window closed by user");
+            }
+        }
+
+        private void OnBpLanesClosed(object sender, FormClosedEventArgs e)
+        {
+            if (ReferenceEquals(_bpLanes, sender))
+            {
+                _bpLanes = null;
+                Log("bp lanes window closed by user");
+            }
+        }
+
+        private void SendHudState(bool open, string message, bool silent)
+        {
+            if (_webView == null || _webView.CoreWebView2 == null) return;
+            try
+            {
+                string payload = "{\"type\":\"hud-state\",\"open\":" + (open ? "true" : "false") +
+                                 ",\"silent\":" + (silent ? "true" : "false");
+                if (!string.IsNullOrEmpty(message))
+                    payload += ",\"message\":\"" + EscapeJson(message) + "\"";
+                payload += "}";
+                _webView.CoreWebView2.PostWebMessageAsJson(payload);
+            }
+            catch (Exception ex)
+            {
+                Log("post hud state failed: " + ex.Message);
+            }
+        }
+
+        private void PushOverlayState()
+        {
+            if (_overlay != null && !_overlay.IsDisposed)
+            {
+                try
+                {
+                    _overlay.PostState(_hudBriefOpen, _shopOpen, _econVisible, _lolOverlayOpen);
+                }
+                catch (Exception ex) { Log("push overlay state failed: " + ex.Message); }
+            }
+            SendHudState(_hudBriefOpen, null, true);
+        }
+
+        private void SendLolOverlayState()
+        {
+            if (_webView == null || _webView.CoreWebView2 == null) return;
+            try
+            {
+                _webView.CoreWebView2.PostWebMessageAsString("lol-overlay:" + (_lolOverlayOpen ? "1" : "0"));
+            }
+            catch (Exception ex)
+            {
+                Log("post lol overlay state failed: " + ex.Message);
+            }
+        }
+
+        private static string EscapeJson(string s)
+        {
+            return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (!_exiting && _closeToTray && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                HideToTray();
+                return;
+            }
+            if (!_closing)
+            {
+                _closing = true;
+                try { if (_hotkeyTimer != null) _hotkeyTimer.Stop(); } catch { }
+                try { if (_splashFallbackTimer != null) { _splashFallbackTimer.Stop(); _splashFallbackTimer.Dispose(); _splashFallbackTimer = null; } } catch { }
+                try { if (_revealDelayTimer != null) { _revealDelayTimer.Stop(); _revealDelayTimer.Dispose(); _revealDelayTimer = null; } } catch { }
+                try
+                {
+                    if (_splashForm != null)
+                    {
+                        _splashForm.Hide();
+                        _splashForm.Close();
+                        _splashForm.Dispose();
+                        _splashForm = null;
+                    }
+                }
+                catch { _splashForm = null; }
+                try
+                {
+                    if (_splashView != null)
+                    {
+                        if (!_splashView.IsDisposed) _splashView.Dispose();
+                        _splashView = null;
+                    }
+                }
+                catch { }
+                try
+                {
+                    if (_tray != null)
+                    {
+                        _tray.Visible = false;
+                        _tray.Dispose();
+                        _tray = null;
+                    }
+                    if (_trayMenu != null)
+                    {
+                        _trayMenu.Dispose();
+                        _trayMenu = null;
+                    }
+                }
+                catch { }
+                try
+                {
+                    MiniHudForm h = _hud;
+                    _hud = null;
+                    if (h != null)
+                    {
+                        h.FormClosed -= OnHudClosed;
+                        try { h.Close(); } catch { }
+                        try { h.Dispose(); } catch { }
+                    }
+                }
+                catch { }
+                try
+                {
+                    ShopOverlayForm sp = _shop;
+                    _shop = null;
+                    if (sp != null)
+                    {
+                        sp.FormClosed -= OnShopClosed;
+                        try { sp.Close(); } catch { }
+                        try { sp.Dispose(); } catch { }
+                    }
+                }
+                catch { }
+                try
+                {
+                    BpCoachForm bp = _bp;
+                    _bp = null;
+                    if (bp != null)
+                    {
+                        bp.FormClosed -= OnBpClosed;
+                        try { bp.Close(); } catch { }
+                        try { bp.Dispose(); } catch { }
+                    }
+                }
+                catch { }
+                try
+                {
+                    GameOverlayForm o = _overlay;
+                    _overlay = null;
+                    _overlayDesired = false;
+                    _lolOverlayOpen = false;
+                    if (o != null)
+                    {
+                        o.FormClosed -= OnOverlayClosed;
+                        try { o.Close(); } catch { }
+                        try { o.Dispose(); } catch { }
+                    }
+                }
+                catch { }
+                try
+                {
+                    if (_webView != null)
+                    {
+                        _webView.Dispose();
+                        _webView = null;
+                    }
+                }
+                catch { }
+                StopOwnedServer();
+                Log("desktop exit");
+            }
+            base.OnFormClosing(e);
+        }
+
+        private void ShowOverlay()
+        {
+            if (_env == null || _closing) return;
+            _overlayDesired = true;
+            _shopOpen = false;
+            _shopGameLinked = false;
+            _econVisible = false;
+            _hudBriefOpen = _hudPreference;
+            try
+            {
+                if (_overlay == null || _overlay.IsDisposed)
+                {
+                    GameOverlayForm o = new GameOverlayForm(_env, Program.OverlayUrl, Log);
+                    o.FormClosed += OnOverlayClosed;
+                    o.Ready += delegate { PushOverlayState(); };
+                    _overlay = o;
+                }
+                _overlay.ShowOverlayWindow();
+                PushOverlayState();
+            }
+            catch (Exception ex)
+            {
+                _overlayDesired = false;
+                Log("show overlay failed: " + ex);
+            }
+        }
+
+        private void HideOverlay()
+        {
+            _overlayDesired = false;
+            _shopOpen = false;
+            _shopGameLinked = false;
+            _econVisible = false;
+            GameOverlayForm hiding = _overlay;
+            if (_lolOverlayOpen)
+            {
+                // 独立的 LOL 助手悬浮窗仍开着：只收起主界面的 HUD 内容，不隐藏整张浮层。
+                PushOverlayState();
+                return;
+            }
+            GameOverlayForm o = hiding;
+            if (o == null || o.IsDisposed) return;
+            try { o.HideOverlayWindow(); } catch { }
+            Log("overlay hidden");
+        }
+
+        private void ToggleLolOverlay()
+        {
+            if (_env == null || _closing) return;
+            if (_lolOverlayOpen)
+            {
+                _lolOverlayOpen = false;
+                PushOverlayState();
+                if (!_overlayDesired && _overlay != null && !_overlay.IsDisposed)
+                {
+                    try { _overlay.HideOverlayWindow(); } catch { }
+                }
+                SendLolOverlayState();
+                Log("lol assistant overlay hidden");
+                return;
+            }
+            try
+            {
+                if (_overlay == null || _overlay.IsDisposed)
+                {
+                    GameOverlayForm o = new GameOverlayForm(_env, Program.OverlayUrl, Log);
+                    o.FormClosed += OnOverlayClosed;
+                    o.Ready += delegate { PushOverlayState(); };
+                    _overlay = o;
+                }
+                _lolOverlayOpen = true;
+                _overlay.ShowOverlayWindow();
+                PushOverlayState();
+                SendLolOverlayState();
+                Log("lol assistant overlay shown");
+            }
+            catch (Exception ex)
+            {
+                _lolOverlayOpen = false;
+                Log("show lol assistant overlay failed: " + ex);
+            }
+        }
+
+        private void MinimizeGameWindow()
+        {
+            // 只最小化英雄联盟游戏窗口；LOL Coach 主窗、BP 窗口与悬浮层保持原状态。
+            try
+            {
+                string[] names = new string[] { "League of Legends", "League of Legends (TM) Client" };
+                foreach (string name in names)
+                {
+                    Process[] processes = Process.GetProcessesByName(name);
+                    foreach (Process p in processes)
+                    {
+                        try
+                        {
+                            if (p.MainWindowHandle != IntPtr.Zero)
+                            {
+                                NativeMethods.ShowWindow(p.MainWindowHandle, 6);
+                                Log("only game window minimized: " + name);
+                                return;
+                            }
+                        }
+                        catch { }
+                        finally { try { p.Dispose(); } catch { } }
+                    }
+                }
+                Log("minimize game window skipped: game window not found");
+            }
+            catch (Exception ex)
+            {
+                Log("minimize game window failed: " + ex.Message);
+            }
+        }
+
+        private void OnOverlayClosed(object sender, FormClosedEventArgs e)
+        {
+            if (ReferenceEquals(_overlay, sender))
+            {
+                _overlay = null;
+                _overlayDesired = false;
+                _shopOpen = false;
+                _shopGameLinked = false;
+                _econVisible = false;
+                _lolOverlayOpen = false;
+                CloseShop();
+                Log("overlay closed");
+            }
+        }
+
+        private void OnHotkeyTick(object sender, EventArgs e)
+        {
+            if (_closing) return;
+            if (DateTime.UtcNow >= _shopHotkeyNextReadUtc) RefreshShopHotkeys(false);
+            bool shopDown = IsShopHotkeyDown();
+            bool escDown = (NativeMethods.GetAsyncKeyState(0x1B) & 0x8000) != 0;
+            bool tabDown = (NativeMethods.GetAsyncKeyState(0x09) & 0x8000) != 0;
+            bool leftMouse = (NativeMethods.GetAsyncKeyState(0x01) & 0x8000) != 0;
+            bool rightMouse = (NativeMethods.GetAsyncKeyState(0x02) & 0x8000) != 0;
+            bool leftEdge = leftMouse && !_mouseLeftWasDown;
+            bool rightEdge = rightMouse && !_mouseRightWasDown;
+            _mouseLeftWasDown = leftMouse;
+            _mouseRightWasDown = rightMouse;
+            bool inGame = _overlayDesired && GameOverlayForm.IsGameForeground();
+            if (shopDown && !_shopHotkeyWasDown && inGame)
+            {
+                _shopGameLinked = true;
+                ToggleShop();
+            }
+            if (_shopOpen && _shopGameLinked && (!inGame || (escDown && !_escWasDown)))
+                CloseShop();
+            bool wantEconomy = inGame && tabDown && _overlay != null && !_overlay.IsDisposed;
+            if (wantEconomy != _econVisible)
+            {
+                _econVisible = wantEconomy;
+                PushOverlayState();
+            }
+            // 按住 Tab 打开原生计分板时，不显示/不切换任何遮挡窗口（浮层始终鼠标穿透）；
+            // 只观察鼠标左/右键点击，把坐标与 HUD 设置发给页面，由页面按原生计分板几何命中技能图标。
+            if ((leftEdge || rightEdge) && inGame && tabDown && _overlay != null && !_overlay.IsDisposed && _overlay.Visible)
+            {
+                try
+                {
+                    RefreshGameHudSettings(false);
+                    Point local = _overlay.PointToClient(Cursor.Position);
+                    Log("scoreboard click observed: " + (rightEdge ? "right" : "left") + " at " + local.X + "," + local.Y
+                        + " overlay " + _overlay.Width + "x" + _overlay.Height
+                        + " scale=" + _gameConfigScale.ToString(CultureInfo.InvariantCulture)
+                        + " mirrored=" + (_gameConfigMirrored ? "1" : "0"));
+                    _overlay.PostScoreboardClick(rightEdge ? "r" : "l", local.X, local.Y,
+                        _overlay.Width, _overlay.Height, _gameConfigScale, _gameConfigMirrored);
+                }
+                catch (Exception ex) { Log("scoreboard click observe failed: " + ex.Message); }
+            }
+            _shopHotkeyWasDown = shopDown;
+            _escWasDown = escDown;
+        }
+
+        /// <summary>读取游戏 game.cfg 的 HUD.GlobalScale / MirroredScoreboard（用于原生计分板命中几何），带 2 秒探测与 mtime 缓存。</summary>
+        private void RefreshGameHudSettings(bool force)
+        {
+            DateTime nowUtc = DateTime.UtcNow;
+            if (!force && nowUtc < _gameConfigNextProbeUtc) return;
+            _gameConfigNextProbeUtc = nowUtc.AddSeconds(2);
+            try
+            {
+                string cfgPath = null;
+                string latestPath = null;
+                DateTime latestStamp = DateTime.MinValue;
+                // 游戏进程的 MainWindowHandle 在无边框全屏/某些启动方式下不可靠，优先复用商店热键同款配置目录收集。
+                try
+                {
+                    List<string> dirs = ShopCollectConfigDirs();
+                    foreach (string dir in dirs)
+                    {
+                        try
+                        {
+                            string candidate = Path.Combine(dir, "game.cfg");
+                            if (!File.Exists(candidate)) continue;
+                            DateTime candidateStamp = File.GetLastWriteTimeUtc(candidate);
+                            if (candidateStamp > latestStamp) { latestStamp = candidateStamp; latestPath = candidate; }
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+                if (latestPath != null) cfgPath = latestPath;
+                string[] names = new string[] { "League of Legends", "League of Legends (TM) Client" };
+                if (cfgPath == null) foreach (string name in names)
+                {
+                    if (cfgPath != null) break;
+                    Process[] processes = Process.GetProcessesByName(name);
+                    foreach (Process p in processes)
+                    {
+                        try
+                        {
+                            if (p.MainWindowHandle == IntPtr.Zero) continue;
+                            string exe = p.MainModule.FileName;
+                            string candidate = Path.Combine(Path.GetDirectoryName(exe) ?? "", "Config", "game.cfg");
+                            if (File.Exists(candidate)) { cfgPath = candidate; break; }
+                        }
+                        catch { }
+                        finally { try { p.Dispose(); } catch { } }
+                    }
+                }
+                if (cfgPath == null)
+                {
+                    Log("hud settings not found: game.cfg not located");
+                    return;
+                }
+                DateTime stamp = File.GetLastWriteTimeUtc(cfgPath);
+                if (string.Equals(cfgPath, _gameConfigPath, StringComparison.OrdinalIgnoreCase) && stamp == _gameConfigStamp) return;
+                string[] lines;
+                try { lines = File.ReadAllLines(cfgPath); }
+                catch (Exception ex) { Log("hud settings read failed: " + ex.Message); return; }
+                string section = "";
+                float scale = 0f;
+                bool mirrored = false;
+                foreach (string rawLine in lines)
+                {
+                    string line = rawLine.Trim();
+                    if (line.Length == 0) continue;
+                    if (line.StartsWith("[") && line.EndsWith("]"))
+                    {
+                        section = line.Substring(1, line.Length - 2).Trim();
+                        continue;
+                    }
+                    if (!string.Equals(section, "HUD", StringComparison.OrdinalIgnoreCase)) continue;
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string key = line.Substring(0, eq).Trim();
+                    string value = line.Substring(eq + 1).Trim();
+                    if (string.Equals(key, "GlobalScale", StringComparison.OrdinalIgnoreCase))
+                    {
+                        float parsed;
+                        if (float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed))
+                            scale = Math.Max(0f, Math.Min(1f, parsed));
+                    }
+                    else if (string.Equals(key, "MirroredScoreboard", StringComparison.OrdinalIgnoreCase))
+                    {
+                        mirrored = value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase);
+                    }
+                }
+                _gameConfigPath = cfgPath;
+                _gameConfigStamp = stamp;
+                _gameConfigScale = scale;
+                _gameConfigMirrored = mirrored;
+                Log("hud settings read: GlobalScale=" + scale.ToString(CultureInfo.InvariantCulture)
+                    + " MirroredScoreboard=" + (mirrored ? "1" : "0") + " path=" + cfgPath);
+            }
+            catch (Exception ex) { Log("hud settings probe failed: " + ex.Message); }
+        }
+
+        private sealed class ShopHotkeyBinding
+        {
+            internal readonly int Vk;
+            internal readonly bool Ctrl;
+            internal readonly bool Alt;
+            internal readonly bool Shift;
+            internal readonly string Raw;
+
+            internal ShopHotkeyBinding(int vk, bool ctrl, bool alt, bool shift, string raw)
+            {
+                Vk = vk; Ctrl = ctrl; Alt = alt; Shift = shift; Raw = raw;
+            }
+        }
+
+        private sealed class ShopHotkeyRead
+        {
+            internal bool Found;
+            internal ShopHotkeyBinding[] Bindings = new ShopHotkeyBinding[0];
+            internal string Raw = "";
+            internal string Source = "";
+            internal string Path = "";
+        }
+
+        private static readonly Dictionary<string, int> ShopNamedKeys = new Dictionary<string, int>
+        {
+            { "space", 0x20 }, { "spacebar", 0x20 }, { "tab", 0x09 }, { "esc", 0x1B }, { "escape", 0x1B },
+            { "enter", 0x0D }, { "return", 0x0D }, { "backspace", 0x08 }, { "back", 0x08 },
+            { "delete", 0x2E }, { "del", 0x2E }, { "insert", 0x2D }, { "ins", 0x2D },
+            { "home", 0x24 }, { "end", 0x23 }, { "pageup", 0x21 }, { "pagedown", 0x22 },
+            { "uparrow", 0x26 }, { "up", 0x26 }, { "downarrow", 0x28 }, { "down", 0x28 },
+            { "leftarrow", 0x25 }, { "left", 0x25 }, { "rightarrow", 0x27 }, { "right", 0x27 },
+            { "capslock", 0x14 }, { "numlock", 0x90 }, { "scrolllock", 0x91 }, { "pause", 0x13 }, { "printscreen", 0x2C },
+            { "mousebutton1", 0x01 }, { "mouse1", 0x01 }, { "button1", 0x01 },
+            { "mousebutton2", 0x02 }, { "mouse2", 0x02 }, { "button2", 0x02 },
+            { "mousebutton3", 0x04 }, { "mouse3", 0x04 }, { "button3", 0x04 },
+            { "mousebutton4", 0x05 }, { "mouse4", 0x05 }, { "button4", 0x05 },
+            { "mousebutton5", 0x06 }, { "mouse5", 0x06 }, { "button5", 0x06 },
+            { "numadd", 0x6B }, { "numsubtract", 0x6D }, { "nummultiply", 0x6A }, { "numdivide", 0x6F }, { "numdecimal", 0x6E }
+        };
+
+        private static string ShopCompact(string token)
+        {
+            return Regex.Replace((token ?? "").Trim().ToLowerInvariant(), @"[\s_-]+", "");
+        }
+
+        private static int ShopKeyTokenToVk(string token)
+        {
+            string raw = (token ?? "").Trim();
+            if (raw.Length == 1)
+            {
+                char ch = Char.ToLowerInvariant(raw[0]);
+                if (ch >= 'a' && ch <= 'z') return 0x41 + (ch - 'a');
+                if (ch >= '0' && ch <= '9') return 0x30 + (ch - '0');
+                switch (raw)
+                {
+                    case "`": return 0xC0;
+                    case "-": return 0xBD;
+                    case "=": return 0xBB;
+                    case "[": return 0xDB;
+                    case "]": return 0xDD;
+                    case "\\": return 0xDC;
+                    case ";": return 0xBA;
+                    case "'": return 0xDE;
+                    case ",": return 0xBC;
+                    case ".": return 0xBE;
+                    case "/": return 0xBF;
+                }
+                return 0;
+            }
+            string key = ShopCompact(raw);
+            int vk;
+            if (ShopNamedKeys.TryGetValue(key, out vk)) return vk;
+            if (key.Length >= 2 && key.Length <= 3 && key[0] == 'f')
+            {
+                int n;
+                if (Int32.TryParse(key.Substring(1), out n) && n >= 1 && n <= 24) return 0x70 + n - 1;
+            }
+            string numPart = null;
+            if (key.StartsWith("numpad")) numPart = key.Substring(6);
+            else if (key.StartsWith("num")) numPart = key.Substring(3);
+            if (numPart != null && numPart.Length == 1)
+            {
+                int n;
+                if (Int32.TryParse(numPart, out n) && n >= 0 && n <= 9) return 0x60 + n;
+            }
+            return 0;
+        }
+
+        private static ShopHotkeyBinding ShopParseBinding(string raw)
+        {
+            string text = (raw ?? "").Trim();
+            MatchCollection matches = Regex.Matches(text, @"\[([^\]]*)\]");
+            if (matches.Count == 0) return null;
+            bool ctrl = false, alt = false, shift = false;
+            string keyToken = "";
+            foreach (Match m in matches)
+            {
+                string token = m.Groups[1].Value.Trim();
+                if (token.Length == 0) continue;
+                string c = ShopCompact(token);
+                if (c == "ctrl" || c == "control") { ctrl = true; continue; }
+                if (c == "alt") { alt = true; continue; }
+                if (c == "shift") { shift = true; continue; }
+                if (keyToken.Length == 0) keyToken = token;
+            }
+            if (keyToken.Length == 0) return null;
+            int vk = ShopKeyTokenToVk(keyToken);
+            if (vk == 0) return null;
+            return new ShopHotkeyBinding(vk, ctrl, alt, shift, text);
+        }
+
+        private static List<ShopHotkeyBinding> ShopParseBindings(string value)
+        {
+            string text = (value ?? "").Trim();
+            List<string> parts = new List<string>();
+            StringBuilder cur = new StringBuilder();
+            int depth = 0;
+            foreach (char ch in text)
+            {
+                if (ch == '[') depth++;
+                else if (ch == ']') depth = Math.Max(0, depth - 1);
+                if (ch == ',' && depth == 0)
+                {
+                    if (cur.ToString().Trim().Length > 0) parts.Add(cur.ToString().Trim());
+                    cur.Length = 0;
+                }
+                else cur.Append(ch);
+            }
+            if (cur.ToString().Trim().Length > 0) parts.Add(cur.ToString().Trim());
+            List<ShopHotkeyBinding> bindings = new List<ShopHotkeyBinding>();
+            foreach (string part in parts)
+            {
+                ShopHotkeyBinding b = ShopParseBinding(part);
+                if (b != null) bindings.Add(b);
+            }
+            return bindings;
+        }
+
+        private static string ShopExtractFromPersisted(string text)
+        {
+            Match m = Regex.Match(text ?? "", "\"name\"\\s*:\\s*\"evtOpenShop\"[\\s\\S]{0,160}?\"value\"\\s*:\\s*\"([^\"]*)\"");
+            return m.Success ? m.Groups[1].Value : null;
+        }
+
+        private static string ShopExtractFromIni(string text)
+        {
+            Match m = Regex.Match(text ?? "", @"^\s*evtOpenShop\s*=\s*(.*?)\s*$", RegexOptions.Multiline);
+            return m.Success ? m.Groups[1].Value : null;
+        }
+
+        private static void ShopAddDir(List<string> dirs, HashSet<string> seen, string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return;
+            try
+            {
+                string full = Path.GetFullPath(dir).TrimEnd('\\');
+                if (seen.Add(full.ToLowerInvariant())) dirs.Add(full);
+            }
+            catch { }
+        }
+
+        private static void ShopAddInstallConfigs(List<string> dirs, HashSet<string> seen, string installDir)
+        {
+            if (string.IsNullOrEmpty(installDir)) return;
+            ShopAddDir(dirs, seen, Path.Combine(installDir, "Game", "Config"));
+            ShopAddDir(dirs, seen, Path.Combine(installDir, "Config"));
+            ShopAddDir(dirs, seen, Path.Combine(installDir, "League of Legends", "Game", "Config"));
+        }
+
+        private static List<string> ShopCollectConfigDirs()
+        {
+            List<string> dirs = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string envDir = Environment.GetEnvironmentVariable("LOLCOACH_LOL_CONFIG_DIR");
+            if (!string.IsNullOrEmpty(envDir)) ShopAddDir(dirs, seen, envDir);
+            string envIni = Environment.GetEnvironmentVariable("LOLCOACH_LOL_INPUT_INI");
+            if (!string.IsNullOrEmpty(envIni))
+            {
+                try { ShopAddDir(dirs, seen, Path.GetDirectoryName(envIni)); } catch { }
+            }
+            try
+            {
+                string[] names = new string[] { "LeagueClientUx", "League of Legends" };
+                foreach (string name in names)
+                {
+                    Process[] procs = Process.GetProcessesByName(name);
+                    foreach (Process p in procs)
+                    {
+                        try
+                        {
+                            string cur = Path.GetDirectoryName(p.MainModule.FileName);
+                            for (int i = 0; i < 6 && !string.IsNullOrEmpty(cur); i++)
+                            {
+                                ShopAddInstallConfigs(dirs, seen, cur);
+                                cur = Path.GetDirectoryName(cur);
+                            }
+                        }
+                        catch { }
+                        finally { try { p.Dispose(); } catch { } }
+                    }
+                }
+            }
+            catch { }
+
+            List<string> roots = new List<string>();
+            string wegame = Environment.GetEnvironmentVariable("WeGameAppsDir");
+            if (!string.IsNullOrEmpty(wegame)) roots.Add(wegame);
+            foreach (string drive in new string[] { "C:\\", "D:\\", "E:\\", "F:\\" })
+            {
+                roots.Add(Path.Combine(drive, "WeGameApps"));
+                roots.Add(Path.Combine(drive, "Riot Games"));
+            }
+            foreach (string envName in new string[] { "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432" })
+            {
+                string pf = Environment.GetEnvironmentVariable(envName);
+                if (!string.IsNullOrEmpty(pf)) roots.Add(Path.Combine(pf, "Riot Games"));
+            }
+            roots.Add("C:\\WeGameApps\\英雄联盟（含经典模式）");
+            roots.Add("C:\\Riot Games\\League of Legends");
+            foreach (string root in roots)
+            {
+                try
+                {
+                    if (!Directory.Exists(root)) continue;
+                    ShopAddInstallConfigs(dirs, seen, root);
+                    foreach (string sub in Directory.GetDirectories(root)) ShopAddInstallConfigs(dirs, seen, sub);
+                }
+                catch { }
+            }
+            return dirs;
+        }
+
+        private ShopHotkeyRead ShopDetectConfiguredHotkey()
+        {
+            List<string> dirs = ShopCollectConfigDirs();
+            ShopHotkeyRead best = new ShopHotkeyRead();
+            DateTime bestTime = DateTime.MinValue;
+            foreach (string dir in dirs)
+            {
+                string[] fileNames = new string[] { "PersistedSettings.json", "input.ini" };
+                foreach (string fileName in fileNames)
+                {
+                    string path = Path.Combine(dir, fileName);
+                    try
+                    {
+                        if (!File.Exists(path)) continue;
+                        string text = File.ReadAllText(path);
+                        string raw = fileName == "PersistedSettings.json" ? ShopExtractFromPersisted(text) : ShopExtractFromIni(text);
+                        if (raw == null) continue;
+                        List<ShopHotkeyBinding> bindings = ShopParseBindings(raw);
+                        if (bindings.Count == 0) continue;
+                        DateTime mtime = File.GetLastWriteTimeUtc(path);
+                        if (!best.Found || mtime > bestTime)
+                        {
+                            best.Found = true;
+                            best.Bindings = bindings.ToArray();
+                            best.Raw = raw;
+                            best.Source = fileName;
+                            best.Path = path;
+                            bestTime = mtime;
+                        }
+                    }
+                    catch { }
+                }
+            }
+            return best;
+        }
+
+        private void RefreshShopHotkeys(bool force)
+        {
+            DateTime now = DateTime.UtcNow;
+            if (!force && now < _shopHotkeyNextReadUtc) return;
+            _shopHotkeyNextReadUtc = now.AddSeconds(2.5);
+            try
+            {
+                ShopHotkeyRead read = ShopDetectConfiguredHotkey();
+                if (read.Found)
+                {
+                    string sig = read.Source + "|" + read.Raw + "|" + read.Path;
+                    _shopHotkeys = read.Bindings;
+                    if (sig != _shopHotkeySignature)
+                    {
+                        _shopHotkeySignature = sig;
+                        _shopHotkeyWasDown = false;
+                        Log("shop hotkey loaded: " + read.Raw + " from " + read.Source + " (" + read.Path + ")");
+                    }
+                    return;
+                }
+                if (_shopHotkeySignature != "__fallback__")
+                {
+                    _shopHotkeySignature = "__fallback__";
+                    _shopHotkeys = new ShopHotkeyBinding[] { new ShopHotkeyBinding(0x50, false, false, false, "[p]") };
+                    _shopHotkeyWasDown = false;
+                    Log("shop hotkey fallback P: no evtOpenShop setting found");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("shop hotkey read error: " + ex.Message);
+            }
+        }
+
+        private static bool ShopIsKeyDown(int vk)
+        {
+            return (NativeMethods.GetAsyncKeyState(vk) & 0x8000) != 0;
+        }
+
+        private bool IsShopHotkeyDown()
+        {
+            ShopHotkeyBinding[] list = _shopHotkeys;
+            if (list == null || list.Length == 0) return false;
+            bool ctrl = ShopIsKeyDown(0x11);
+            bool alt = ShopIsKeyDown(0x12);
+            bool shift = ShopIsKeyDown(0x10);
+            for (int i = 0; i < list.Length; i++)
+            {
+                ShopHotkeyBinding b = list[i];
+                if (ctrl == b.Ctrl && alt == b.Alt && shift == b.Shift && ShopIsKeyDown(b.Vk)) return true;
+            }
+            return false;
+        }
+
+        private void ToggleShop()
+        {
+            if (_closing) return;
+            if (_shopOpen)
+            {
+                CloseShop();
+                return;
+            }
+            if (!_overlayDesired || _overlay == null || _overlay.IsDisposed) return;
+            _shopOpen = true;
+            PushOverlayState();
+            Log("shop overlay shown");
+        }
+
+        private void CloseShop()
+        {
+            bool wasOpen = _shopOpen;
+            _shopOpen = false;
+            _shopGameLinked = false;
+            if (!wasOpen) return;
+            PushOverlayState();
+            Log("shop overlay closed");
+        }
+
+        private void OnShopClosed(object sender, FormClosedEventArgs e)
+        {
+            if (ReferenceEquals(_shop, sender))
+            {
+                _shop = null;
+                _shopGameLinked = false;
+                Log("shop overlay closed by host");
+            }
+        }
+
+        private void StopOwnedServer()
+        {
+            Process p = _server;
+            _server = null;
+            if (p == null) return;
+            Log("stopping owned server pid=" + p.Id);
+            try
+            {
+                if (!p.HasExited)
+                {
+                    try { p.StandardInput.Close(); } catch { }
+                    if (!p.WaitForExit(1500))
+                    {
+                        try { p.Kill(); } catch { }
+                        try { p.WaitForExit(1500); } catch { }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("stop server error: " + ex.Message);
+            }
+            try { p.Dispose(); } catch { }
+        }
+
+        internal void Log(string message)
+        {
+            try
+            {
+                lock (_logLock)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(_logFile));
+                    File.AppendAllText(
+                        _logFile,
+                        DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + message + Environment.NewLine,
+                        new UTF8Encoding(false));
+                }
+            }
+            catch { }
+        }
+    }
+
+    internal sealed class GameOverlayForm : Form
+    {
+        private readonly CoreWebView2Environment _env;
+        private readonly string _url;
+        private readonly Action<string> _log;
+        private WebView2 _webView;
+        private bool _initialized;
+        private bool _closing;
+        internal event Action Ready;
+
+        internal GameOverlayForm(CoreWebView2Environment env, string url, Action<string> log)
+        {
+            _env = env;
+            _url = url;
+            _log = log;
+            Text = "LOL Coach · 局内悬浮层";
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            TopMost = true;
+            MinimizeBox = false;
+            MaximizeBox = false;
+            ControlBox = false;
+            Width = Math.Max(800, Screen.PrimaryScreen.Bounds.Width);
+            Height = Math.Max(500, Screen.PrimaryScreen.Bounds.Height);
+            AutoScaleMode = AutoScaleMode.None;
+            BackColor = Color.FromArgb(255, 0, 255);
+            TransparencyKey = Color.FromArgb(255, 0, 255);
+            DoubleBuffered = true;
+            try { Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point); } catch { }
+
+            _webView = new WebView2();
+            _webView.Dock = DockStyle.Fill;
+            _webView.Margin = new Padding(0);
+            _webView.DefaultBackgroundColor = Color.Transparent;
+            Controls.Add(_webView);
+            Shown += OnShownHandler;
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                // 点击穿透 + 不抢焦点 + 不在任务栏/Alt-Tab 出现 + 透明叠层。
+                // 浮层始终带 WS_EX_TRANSPARENT：按住 Tab 也不再关闭穿透、不绘制遮挡原生计分板的窗口。
+                cp.ExStyle |= 0x00000020 | 0x00000080 | 0x08000000 | 0x00080000;
+                return cp;
+            }
+        }
+
+        /// <summary>按住 Tab 时把观察到的鼠标点击坐标与 HUD 设置发给页面（浮层本身始终点击穿透，不吞点击）。</summary>
+        internal void PostScoreboardClick(string button, int x, int y, int width, int height, float globalScale, bool mirrored)
+        {
+            if (_webView == null || _webView.CoreWebView2 == null) return;
+            try
+            {
+                string message = "overlay-scoreboard-click:" + button + ":"
+                    + x.ToString(CultureInfo.InvariantCulture) + ","
+                    + y.ToString(CultureInfo.InvariantCulture) + ","
+                    + width.ToString(CultureInfo.InvariantCulture) + ","
+                    + height.ToString(CultureInfo.InvariantCulture) + ","
+                    + globalScale.ToString("0.####", CultureInfo.InvariantCulture) + ","
+                    + (mirrored ? "1" : "0");
+                _webView.CoreWebView2.PostWebMessageAsString(message);
+            }
+            catch (Exception ex)
+            {
+                if (_log != null) _log("overlay post scoreboard click failed: " + ex.Message);
+            }
+        }
+
+        internal void ShowOverlayWindow()
+        {
+            if (_closing) return;
+            PositionOverlay();
+            if (!Visible) Show();
+            TopMost = true;
+            PositionOverlay();
+        }
+
+        internal void HideOverlayWindow()
+        {
+            if (Visible) Hide();
+        }
+
+        internal void PostState(bool hud, bool shop, bool economy, bool lol)
+        {
+            if (_webView == null || _webView.CoreWebView2 == null) return;
+            try
+            {
+                _webView.CoreWebView2.PostWebMessageAsString("overlay-hud:" + (hud ? "1" : "0"));
+                _webView.CoreWebView2.PostWebMessageAsString("overlay-shop:" + (shop ? "1" : "0"));
+                _webView.CoreWebView2.PostWebMessageAsString("overlay-economy:" + (economy ? "1" : "0"));
+                _webView.CoreWebView2.PostWebMessageAsString("overlay-lol:" + (lol ? "1" : "0"));
+            }
+            catch (Exception ex)
+            {
+                if (_log != null) _log("overlay post state failed: " + ex.Message);
+            }
+        }
+
+        internal static bool IsGameForeground()
+        {
+            try
+            {
+                IntPtr fg = NativeMethods.GetForegroundWindow();
+                if (fg == IntPtr.Zero) return false;
+                uint pid;
+                NativeMethods.GetWindowThreadProcessId(fg, out pid);
+                if (pid == 0) return false;
+                try
+                {
+                    using (Process p = Process.GetProcessById((int)pid))
+                    {
+                        string name = p.ProcessName;
+                        return name == "League of Legends" || name == "League of Legends (TM) Client";
+                    }
+                }
+                catch { return false; }
+            }
+            catch { return false; }
+        }
+
+        internal static Rectangle CurrentGameBounds()
+        {
+            try
+            {
+                string[] names = new string[] { "League of Legends", "League of Legends (TM) Client" };
+                foreach (string name in names)
+                {
+                    Process[] processes = Process.GetProcessesByName(name);
+                    foreach (Process p in processes)
+                    {
+                        try
+                        {
+                            if (p.MainWindowHandle != IntPtr.Zero)
+                            {
+                                NativeMethods.RECT r;
+                                if (NativeMethods.GetWindowRect(p.MainWindowHandle, out r))
+                                {
+                                    Rectangle rect = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+                                    if (rect.Width >= 800 && rect.Height >= 500) return rect;
+                                }
+                            }
+                        }
+                        catch { }
+                        finally { try { p.Dispose(); } catch { } }
+                    }
+                }
+            }
+            catch { }
+            return Screen.PrimaryScreen.Bounds;
+        }
+
+        private void PositionOverlay()
+        {
+            Rectangle game = CurrentGameBounds();
+            // v2.1：整张透明浮层与游戏客户区同大。所有局内 HUD 都在这张窗内用 HTML 定位，
+            // 不再移动浮层或按单行高度缩放，也不再有独立的置顶小窗 / 商店窗口。
+            if (Width != game.Width || Height != game.Height || Left != game.Left || Top != game.Top)
+                Bounds = new Rectangle(game.Left, game.Top, game.Width, game.Height);
+        }
+
+        private void ApplyPreferredHeight(int preferred)
+        {
+            Rectangle game = CurrentGameBounds();
+            Rectangle area = Screen.FromRectangle(game).WorkingArea;
+            // 0 = 当前没有需要显示的提醒：压成 1px 透明窗口，不停止页面轮询，下一条提醒能立刻长出来。
+            int maxH = Math.Min(180, Math.Max(44, area.Height - 24));
+            int h = preferred <= 0 ? 1 : Math.Max(30, Math.Min(maxH, preferred));
+            if (Height != h) Height = h;
+            PositionOverlay();
+        }
+
+        private async void OnShownHandler(object sender, EventArgs e)
+        {
+            if (_initialized || IsDisposed || _closing) return;
+            _initialized = true;
+            try
+            {
+                await _webView.EnsureCoreWebView2Async(_env);
+                if (IsDisposed || _closing) return;
+                CoreWebView2Settings settings = _webView.CoreWebView2.Settings;
+                settings.AreDefaultContextMenusEnabled = false;
+                settings.AreDevToolsEnabled = false;
+                settings.IsStatusBarEnabled = false;
+                settings.IsZoomControlEnabled = true;
+                _webView.CoreWebView2.NavigationStarting += delegate(object s, CoreWebView2NavigationStartingEventArgs ev)
+                {
+                    if (!MainForm.IsLocalUri(ev.Uri)) ev.Cancel = true;
+                };
+                _webView.CoreWebView2.NewWindowRequested += delegate(object s, CoreWebView2NewWindowRequestedEventArgs ev)
+                {
+                    ev.Handled = true;
+                };
+                _webView.CoreWebView2.WebMessageReceived += OnOverlayMessage;
+                _webView.Source = new Uri(_url);
+            }
+            catch (Exception ex)
+            {
+                if (_log != null) _log("overlay init failed: " + ex.Message);
+            }
+        }
+
+        private void OnOverlayMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string message = null;
+            try { message = e.TryGetWebMessageAsString(); } catch { }
+            if (string.IsNullOrEmpty(message)) return;
+            if (string.Equals(message, "overlay-ready", StringComparison.OrdinalIgnoreCase))
+            {
+                Action ready = Ready;
+                if (ready != null) { try { ready(); } catch { } }
+            }
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            _closing = true;
+            try
+            {
+                if (_webView != null)
+                {
+                    _webView.Dispose();
+                    _webView = null;
+                }
+            }
+            catch { }
+            base.OnFormClosing(e);
+        }
+    }
+
+    internal sealed class ShopOverlayForm : Form
+    {
+        private readonly CoreWebView2Environment _env;
+        private readonly string _url;
+        private readonly Action<string> _log;
+        private WebView2 _webView;
+        private bool _initialized;
+        private bool _closing;
+
+        internal ShopOverlayForm(CoreWebView2Environment env, string url, Action<string> log)
+        {
+            _env = env;
+            _url = url;
+            _log = log;
+            Text = "LOL Coach · 装备推荐";
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            TopMost = true;
+            MinimizeBox = false;
+            MaximizeBox = false;
+            ControlBox = false;
+            Width = 300;
+            Height = 96;
+            BackColor = Color.FromArgb(8, 13, 22);
+            try { Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point); } catch { }
+
+            _webView = new WebView2();
+            _webView.Dock = DockStyle.Fill;
+            _webView.Margin = new Padding(0);
+            _webView.DefaultBackgroundColor = Color.FromArgb(8, 13, 22);
+            Controls.Add(_webView);
+            Shown += OnShownHandler;
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                // 置顶但点击穿透：推荐窗盖在商店画面右上方，不抢鼠标和键盘。
+                cp.ExStyle |= 0x00000020 | 0x00000080 | 0x08000000 | 0x00080000;
+                return cp;
+            }
+        }
+
+        internal void ShowShopWindow()
+        {
+            if (_closing) return;
+            PositionShop();
+            if (!Visible) Show();
+            TopMost = true;
+            PositionShop();
+        }
+
+        internal void HideShopWindow()
+        {
+            if (Visible) Hide();
+        }
+
+        private void PositionShop()
+        {
+            Rectangle game = GameOverlayForm.CurrentGameBounds();
+            Rectangle area = Screen.FromRectangle(game).WorkingArea;
+            int left = game.Right - Width - 16;
+            if (left + Width > area.Right - 8) left = area.Right - Width - 8;
+            if (left < area.Left + 8) left = area.Left + 8;
+            int top = game.Top + 16;
+            if (top + Height > area.Bottom - 8) top = Math.Max(area.Top + 8, area.Bottom - Height - 8);
+            if (top < area.Top + 8) top = area.Top + 8;
+            Location = new Point(left, top);
+        }
+
+        private void ApplyPreferredHeight(int preferred)
+        {
+            Rectangle area = Screen.FromRectangle(GameOverlayForm.CurrentGameBounds()).WorkingArea;
+            int max = Math.Max(180, area.Height - 40);
+            int h = Math.Max(64, Math.Min(max, preferred));
+            if (Height != h) Height = h;
+            PositionShop();
+        }
+
+        private async void OnShownHandler(object sender, EventArgs e)
+        {
+            if (_initialized || IsDisposed || _closing) return;
+            _initialized = true;
+            try
+            {
+                await _webView.EnsureCoreWebView2Async(_env);
+                if (IsDisposed || _closing) return;
+                CoreWebView2Settings settings = _webView.CoreWebView2.Settings;
+                settings.AreDefaultContextMenusEnabled = false;
+                settings.AreDevToolsEnabled = false;
+                settings.IsStatusBarEnabled = false;
+                settings.IsZoomControlEnabled = true;
+                _webView.CoreWebView2.NavigationStarting += delegate(object s, CoreWebView2NavigationStartingEventArgs ev)
+                {
+                    if (!MainForm.IsLocalUri(ev.Uri)) ev.Cancel = true;
+                };
+                _webView.CoreWebView2.NewWindowRequested += delegate(object s, CoreWebView2NewWindowRequestedEventArgs ev)
+                {
+                    ev.Handled = true;
+                };
+                _webView.CoreWebView2.WebMessageReceived += OnShopMessage;
+                _webView.Source = new Uri(_url);
+            }
+            catch (Exception ex)
+            {
+                if (_log != null) _log("shop init failed: " + ex.Message);
+            }
+        }
+
+        private void OnShopMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string message = null;
+            try { message = e.TryGetWebMessageAsString(); } catch { }
+            if (string.IsNullOrEmpty(message)) return;
+            if (message.StartsWith("shop-size:", StringComparison.OrdinalIgnoreCase))
+            {
+                int h;
+                if (int.TryParse(message.Substring("shop-size:".Length), out h)) ApplyPreferredHeight(h);
+            }
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            _closing = true;
+            try
+            {
+                if (_webView != null)
+                {
+                    _webView.Dispose();
+                    _webView = null;
+                }
+            }
+            catch { }
+            base.OnFormClosing(e);
+        }
+    }
+
+    internal sealed class MiniHudForm : Form
+    {
+        private readonly CoreWebView2Environment _env;
+        private readonly string _url;
+        private WebView2 _webView;
+        private bool _initialized;
+
+        internal MiniHudForm(CoreWebView2Environment env, string url)
+        {
+            _env = env;
+            _url = url;
+            Text = "LOL Coach · 置顶小窗";
+            StartPosition = FormStartPosition.Manual;
+            Width = 408;
+            Height = 664;
+            MinimumSize = new Size(330, 400);
+            TopMost = true;
+            ShowInTaskbar = false;
+            MinimizeBox = false;
+            MaximizeBox = false;
+            HelpButton = false;
+            FormBorderStyle = FormBorderStyle.SizableToolWindow;
+            BackColor = Color.FromArgb(8, 13, 22);
+            Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(Math.Max(wa.Left, wa.Right - Width - 24), Math.Max(wa.Top, wa.Top + 24));
+
+            _webView = new WebView2();
+            _webView.Dock = DockStyle.Fill;
+            _webView.DefaultBackgroundColor = Color.FromArgb(8, 13, 22);
+            Controls.Add(_webView);
+            Shown += OnShownHandler;
+        }
+
+        private async void OnShownHandler(object sender, EventArgs e)
+        {
+            if (_initialized || IsDisposed) return;
+            _initialized = true;
+            try
+            {
+                await _webView.EnsureCoreWebView2Async(_env);
+                if (IsDisposed) return;
+                CoreWebView2Settings settings = _webView.CoreWebView2.Settings;
+                settings.AreDefaultContextMenusEnabled = false;
+                settings.AreDevToolsEnabled = false;
+                settings.IsStatusBarEnabled = false;
+                settings.IsZoomControlEnabled = true;
+                _webView.CoreWebView2.NavigationStarting += delegate(object s, CoreWebView2NavigationStartingEventArgs ev)
+                {
+                    if (!MainForm.IsLocalUri(ev.Uri)) ev.Cancel = true;
+                };
+                _webView.Source = new Uri(_url);
+            }
+            catch (Exception ex)
+            {
+                if (!IsDisposed && !Disposing)
+                {
+                    MessageBox.Show(
+                        this,
+                        "置顶小窗打开失败：\n\n" + ex.Message,
+                        "LOL Coach", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    try { Close(); } catch { }
+                }
+            }
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            try
+            {
+                if (_webView != null)
+                {
+                    _webView.Dispose();
+                    _webView = null;
+                }
+            }
+            catch { }
+            base.OnFormClosing(e);
+        }
+    }
+
+    internal sealed class BpCoachForm : Form
+    {
+        private readonly CoreWebView2Environment _env;
+        private readonly string _url;
+        private WebView2 _webView;
+        private bool _initialized;
+        private System.Windows.Forms.Timer _anchorTimer;
+
+        internal BpCoachForm(CoreWebView2Environment env, string url)
+        {
+            _env = env;
+            _url = url;
+            Text = "LOL Coach · BP 实时教练";
+            StartPosition = FormStartPosition.Manual;
+            // 贴客户端左缘的窄浮窗：宽度按客户端左侧空位适配（1080p 常见 280px），高度跟随客户端。
+            Width = 280;
+            Height = 720;
+            MinimumSize = new Size(260, 480);
+            TopMost = true;
+            ShowInTaskbar = false;
+            MinimizeBox = false;
+            MaximizeBox = false;
+            HelpButton = false;
+            FormBorderStyle = FormBorderStyle.None;
+            BackColor = Color.FromArgb(4, 22, 43);
+            Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(wa.Left + Math.Max(0, (wa.Width - Width) / 2), wa.Top + Math.Max(0, (wa.Height - Height) / 2));
+
+            _webView = new WebView2();
+            _webView.Dock = DockStyle.Fill;
+            _webView.DefaultBackgroundColor = Color.Transparent;
+            Controls.Add(_webView);
+            _anchorTimer = new System.Windows.Forms.Timer();
+            _anchorTimer.Interval = 300;
+            _anchorTimer.Tick += delegate { SnapToLeagueClient(); };
+            Shown += OnShownHandler;
+        }
+
+        /// <summary>
+        /// 选中 BP 时把窄浮窗吸附到 LeagueClientUx 的左侧，顶部/高度跟随客户端。
+        /// 找不到客户端（例如窗口刚消失）时保持原位；不读取任何游戏数据。
+        /// </summary>
+        private void SnapToLeagueClient()
+        {
+            if (IsDisposed || !IsHandleCreated || WindowState != FormWindowState.Normal) return;
+            Rectangle client;
+            if (NativeMethods.TryFindLeagueClient(out client) == IntPtr.Zero) return;
+            Screen screen = Screen.FromRectangle(client);
+            Rectangle wa = screen.WorkingArea;
+            int gap = client.Left - wa.Left;
+            // 常见 1920×1080 居中 1280×720 客户端：左侧空位 320，浮窗 280；否则保留至少 260。
+            int width = Math.Min(280, Math.Max(260, gap - 8));
+            int x = client.Left - width - 8;
+            if (x < wa.Left) x = wa.Left;
+            int top = Math.Max(wa.Top, client.Top);
+            int height = Math.Min(client.Height, wa.Bottom - top);
+            if (height < 480) height = Math.Min(480, wa.Bottom - wa.Top);
+            Rectangle target = new Rectangle(x, top, width, height);
+            if (Bounds != target) Bounds = target;
+        }
+
+        private async void OnShownHandler(object sender, EventArgs e)
+        {
+            if (_initialized || IsDisposed) return;
+            _initialized = true;
+            try
+            {
+                SnapToLeagueClient();
+                if (_anchorTimer != null) _anchorTimer.Start();
+                NativeMethods.ApplyGlassBackdrop(this, 0xE6EDF6FA);
+                await _webView.EnsureCoreWebView2Async(_env);
+                if (IsDisposed) return;
+                CoreWebView2Settings settings = _webView.CoreWebView2.Settings;
+                settings.AreDefaultContextMenusEnabled = false;
+                settings.AreDevToolsEnabled = false;
+                settings.IsStatusBarEnabled = false;
+                settings.IsZoomControlEnabled = true;
+                try
+                {
+                    await _webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+                        "(function(){function g(){try{document.documentElement.classList.add('glass-window');}catch(e){}}if(document.documentElement)g();else document.addEventListener('DOMContentLoaded',g,{once:true});})();");
+                }
+                catch { }
+                _webView.CoreWebView2.NavigationCompleted += delegate(object s, CoreWebView2NavigationCompletedEventArgs ev)
+                {
+                    if (!ev.IsSuccess) return;
+                    try { _webView.CoreWebView2.ExecuteScriptAsync("try{document.documentElement.classList.add('glass-window');}catch(e){}"); } catch { }
+                };
+                _webView.CoreWebView2.NavigationStarting += delegate(object s, CoreWebView2NavigationStartingEventArgs ev)
+                {
+                    if (!MainForm.IsLocalUri(ev.Uri)) ev.Cancel = true;
+                };
+                _webView.CoreWebView2.WebMessageReceived += delegate(object s, CoreWebView2WebMessageReceivedEventArgs ev)
+                {
+                    string message = null;
+                    try { message = ev.TryGetWebMessageAsString(); } catch { }
+                    if (message == "bp-window-close")
+                    {
+                        try { Close(); } catch { }
+                    }
+                };
+                _webView.Source = new Uri(_url);
+            }
+            catch (Exception ex)
+            {
+                if (!IsDisposed && !Disposing)
+                {
+                    MessageBox.Show(
+                        this,
+                        "BP 实时教练窗口打开失败：\n\n" + ex.Message,
+                        "LOL Coach", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    try { Close(); } catch { }
+                }
+            }
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            try
+            {
+                if (_anchorTimer != null)
+                {
+                    _anchorTimer.Stop();
+                    _anchorTimer.Dispose();
+                    _anchorTimer = null;
+                }
+                if (_webView != null)
+                {
+                    _webView.Dispose();
+                    _webView = null;
+                }
+            }
+            catch { }
+            base.OnFormClosing(e);
+        }
+    }
+
+    /// <summary>
+    /// 对位分路独立小窗（?laneswin=1）：不贴在客户端左侧，而是固定在屏幕工作区右下角，留 12px 边距；
+    /// 随 BP 侧浮窗一起打开/关闭，内容只显示双方五条分路的对位。
+    /// </summary>
+    internal sealed class BpLanesForm : Form
+    {
+        private readonly CoreWebView2Environment _env;
+        private readonly string _url;
+        private WebView2 _webView;
+        private bool _initialized;
+        private System.Windows.Forms.Timer _anchorTimer;
+
+        internal BpLanesForm(CoreWebView2Environment env, string url)
+        {
+            _env = env;
+            _url = url;
+            Text = "LOL Coach · 对位分路";
+            StartPosition = FormStartPosition.Manual;
+            Width = 320;
+            Height = 250;
+            TopMost = true;
+            ShowInTaskbar = false;
+            MinimizeBox = false;
+            MaximizeBox = false;
+            HelpButton = false;
+            FormBorderStyle = FormBorderStyle.None;
+            BackColor = Color.FromArgb(4, 22, 43);
+            Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(Math.Max(wa.Left, wa.Right - Width - 12), Math.Max(wa.Top, wa.Bottom - Height - 12));
+
+            _webView = new WebView2();
+            _webView.Dock = DockStyle.Fill;
+            _webView.DefaultBackgroundColor = Color.Transparent;
+            Controls.Add(_webView);
+            _anchorTimer = new System.Windows.Forms.Timer();
+            _anchorTimer.Interval = 400;
+            _anchorTimer.Tick += delegate { FollowLeagueScreen(); };
+            Shown += OnShownHandler;
+        }
+
+        /// <summary>贴到指定屏幕工作区的右下角，留 12px 边距（自动避开任务栏）。</summary>
+        private void SnapToBottomRight(Screen screen)
+        {
+            if (IsDisposed || !IsHandleCreated || WindowState != FormWindowState.Normal) return;
+            Rectangle wa = screen.WorkingArea;
+            int x = Math.Max(wa.Left, wa.Right - Width - 12);
+            int y = Math.Max(wa.Top, wa.Bottom - Height - 12);
+            Rectangle target = new Rectangle(x, y, Width, Height);
+            if (Bounds != target) Bounds = target;
+        }
+
+        /// <summary>跟随 LeagueClientUx 所在的屏幕（拖动到副屏或任务栏变化时仍贴右下角）；找不到客户端时保持当前屏幕。</summary>
+        private void FollowLeagueScreen()
+        {
+            if (IsDisposed || !IsHandleCreated || WindowState != FormWindowState.Normal) return;
+            Rectangle client;
+            Screen screen = NativeMethods.TryFindLeagueClient(out client) != IntPtr.Zero
+                ? Screen.FromRectangle(client)
+                : Screen.FromControl(this);
+            SnapToBottomRight(screen);
+        }
+
+        private async void OnShownHandler(object sender, EventArgs e)
+        {
+            if (_initialized || IsDisposed) return;
+            _initialized = true;
+            try
+            {
+                FollowLeagueScreen();
+                if (_anchorTimer != null) _anchorTimer.Start();
+                NativeMethods.ApplyGlassBackdrop(this, 0xE6EDF6FA);
+                await _webView.EnsureCoreWebView2Async(_env);
+                if (IsDisposed) return;
+                CoreWebView2Settings settings = _webView.CoreWebView2.Settings;
+                settings.AreDefaultContextMenusEnabled = false;
+                settings.AreDevToolsEnabled = false;
+                settings.IsStatusBarEnabled = false;
+                settings.IsZoomControlEnabled = true;
+                try
+                {
+                    await _webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+                        "(function(){function g(){try{document.documentElement.classList.add('glass-window');}catch(e){}}if(document.documentElement)g();else document.addEventListener('DOMContentLoaded',g,{once:true});})();");
+                }
+                catch { }
+                _webView.CoreWebView2.NavigationCompleted += delegate(object s, CoreWebView2NavigationCompletedEventArgs ev)
+                {
+                    if (!ev.IsSuccess) return;
+                    try { _webView.CoreWebView2.ExecuteScriptAsync("try{document.documentElement.classList.add('glass-window');}catch(e){}"); } catch { }
+                };
+                _webView.CoreWebView2.NavigationStarting += delegate(object s, CoreWebView2NavigationStartingEventArgs ev)
+                {
+                    if (!MainForm.IsLocalUri(ev.Uri)) ev.Cancel = true;
+                };
+                _webView.CoreWebView2.WebMessageReceived += delegate(object s, CoreWebView2WebMessageReceivedEventArgs ev)
+                {
+                    string message = null;
+                    try { message = ev.TryGetWebMessageAsString(); } catch { }
+                    if (message == "bp-lanes-close")
+                    {
+                        try { Close(); } catch { }
+                    }
+                };
+                _webView.Source = new Uri(_url);
+            }
+            catch (Exception ex)
+            {
+                if (!IsDisposed && !Disposing)
+                {
+                    MessageBox.Show(
+                        this,
+                        "对位分路窗口打开失败：\n\n" + ex.Message,
+                        "LOL Coach", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    try { Close(); } catch { }
+                }
+            }
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            try
+            {
+                if (_anchorTimer != null)
+                {
+                    _anchorTimer.Stop();
+                    _anchorTimer.Dispose();
+                    _anchorTimer = null;
+                }
+                if (_webView != null)
+                {
+                    _webView.Dispose();
+                    _webView = null;
+                }
+            }
+            catch { }
+            base.OnFormClosing(e);
+        }
+    }
+}

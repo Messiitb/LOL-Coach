@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VOD 复盘台 · LOL Coach</title>
+  <link rel="icon" href="/assets/app-icon.png">
+  <link rel="stylesheet" href="/coach-center.css">
+  <link rel="stylesheet" href="/lol-assistant.css">
+  <link rel="stylesheet" href="/lol-vod.css">
+  <link rel="stylesheet" href="/window-glass.css">
+  <link rel="stylesheet" href="/hextech.css">
+  <link rel="stylesheet" href="/settings.css">
+    <link rel="stylesheet" href="/window-chrome.css">
+<link rel="stylesheet" href="/assets/ui-icons.css">
+<link rel="stylesheet" href="/site-shell.css">
+<link rel="stylesheet" href="/feature-search.css">
+    <script src="/settings-core.js"></script>
+    <script src="/hextech-theme.js"></script>
+    <script src="/window-chrome.js" defer></script>
+    <script src="/settings-ui.js" defer></script>
+<script src="/assets/ui-icons.js" defer></script>
+<script src="/site-shell.js" defer></script>
+<script src="/feature-search.js" defer></script>
+</head>
+<body class="cc-body lovod-body">
+  <header class="cc-top site-topbar">
+    <a class="cc-brand site-brand" href="/" aria-label="LOL Coach 首页">
+      <span class="brand-mark site-brand-mark" aria-hidden="true"><svg viewBox="0 0 512 512"><rect width="512" height="512" rx="116" fill="#000"/><rect x="16" y="16" width="480" height="480" rx="102" fill="none" stroke="#F4EFE4" stroke-opacity=".16" stroke-width="3"/><g fill="none" stroke="#F4EFE4" stroke-width="46" stroke-linejoin="round"><path d="M106 406V186Q106 106 186 106H277" stroke-linecap="butt"/><path d="M106 406L406 106" stroke-linecap="round"/><path d="M235 406H326Q406 406 406 326V106" stroke-linecap="butt"/></g><path d="M230 83L323 83L277 129L230 129Z" fill="#F4EFE4"/><path d="M235 383H300V429H189Z" fill="#F4EFE4"/><circle cx="106" cy="406" r="23" fill="#F4EFE4"/><circle cx="406" cy="106" r="23" fill="#F4EFE4"/><g fill="#F4EFE4"><path d="M120 406L120 282.87L129 282.87A28 28 0 0 0 176.8 302.67L183.8 309.67L136 357.47L120 406Z"/><path d="M392 106L392 229.13L383 229.13A28 28 0 0 0 335.2 209.33L328.2 202.33L376 154.53L392 106Z"/></g></svg></span>
+      <span class="site-brand-name">LOL Coach</span>
+    </a>
+    <nav class="tabs site-tabs" aria-label="主导航">
+      <a class="tab site-tab" id="tabLive" href="/?view=live" data-ui-icon="home"><span class="tab-num">01</span>主页</a>
+      <a class="tab tab-preview site-tab" id="tabLolAssistant" href="/lol-assistant.html" data-ui-icon="radar"><span class="tab-num">02</span>LOL 助手</a>
+      <a class="tab tab-preview site-tab is-active" id="tabLolVod" href="/lol-vod.html" aria-current="page" data-ui-icon="film"><span class="tab-num">03</span>VOD 复盘台</a>
+    </nav>
+    <div class="top-actions site-top-actions">
+      <button class="settings-icon-btn settings-entry" id="appSettingsBtn" type="button" title="设置：外观、常规、对局助手、语音、关于" aria-label="设置"><span class="settings-gear" aria-hidden="true" data-ui-icon="settings"></span></button>
+    </div>
+  </header>
+
+  <div class="cc-shell site-content">
+    <aside class="cc-side" aria-label="VOD 复盘导航">
+      <div class="cc-side-kicker">VOD REVIEW · ADAPTER</div>
+      <nav class="cc-nav" id="vodNav">
+        <button type="button" class="cc-nav-btn is-active" data-lovod-tab="frames" data-ui-icon="film"><span>01</span><span><b>录像与截图</b><small>Frames &amp; overview</small></span></button>
+        <button type="button" class="cc-nav-btn" data-lovod-tab="records" data-ui-icon="list"><span>02</span><span><b>逐局记录</b><small>Match records</small></span></button>
+        <button type="button" class="cc-nav-btn" data-lovod-tab="stats" data-ui-icon="chart"><span>03</span><span><b>统计与趋势</b><small>Summary &amp; charts</small></span></button>
+        <button type="button" class="cc-nav-btn" data-lovod-tab="method" data-ui-icon="file-text"><span>04</span><span><b>方法与提示词</b><small>Skill &amp; prompts</small></span></button>
+      </nav>
+      <div class="cc-side-note">
+        <b>方法留在本机，剪辑不上云</b>
+        录像、截图、记录与趋势只存在本机；不接模型 API，不上传云端，不自动判断胜负责任。
+      </div>
+    </aside>
+
+    <main class="cc-main site-main" id="vodMain">
+      <div class="site-toolrail site-toolrail-lite" aria-label="VOD 状态">
+        <div class="site-toolrail-pills">
+          <span class="cc-pill" id="vodToolsPill"><span class="lovod-dot" id="vodToolsDot"></span><span id="vodToolsText">检查本机工具…</span></span>
+          <span class="cc-pill site-local-pill">本地只读 · 无云端账号</span>
+          <span class="cc-version">v3.0</span>
+        </div>
+      </div>
+      <!-- 01 录像与截图 -->
+      <section class="cc-panel is-active" data-lovod-panel="frames" aria-labelledby="vodFramesTitle">
+        <div class="cc-page-head">
+          <div>
+            <div class="cc-eyebrow">VIDEO → TIMELINE → MOMENTS</div>
+            <h1 id="vodFramesTitle">把一局录像，拆成能复盘的回合。</h1>
+            <p class="cc-lead">流程：抽总览定位对局，用「源时间 / 游戏时钟」锚点取关键帧，再把结论写进逐局记录。</p>
+          </div>
+          <div class="cc-head-status"><span class="cc-status-dot" id="vodFramesDot"></span><strong id="vodFramesState">读取本机工具中…</strong></div>
+        </div>
+
+        <div class="lovod-stepbar" aria-label="录像复盘步骤">
+          <span><b>01</b> 选视频</span><span><b>02</b> 看总览</span><span><b>03</b> 取关键帧</span><span><b>04</b> 记下结论</span><span><b>05</b> 看多局趋势</span>
+        </div>
+
+        <article class="cc-card lovod-video-card">
+          <header class="cc-card-head">
+            <div><span class="cc-label">STEP 00 · VIDEO</span><h3>本机视频</h3></div>
+            <div class="lovod-actions">
+              <input type="file" id="vodFile" accept="video/*,.mkv,.flv,.ts,.m4v" hidden>
+              <button id="vodPickBtn" class="cc-btn" type="button" data-ui-icon="upload">上传本地视频</button>
+            </div>
+          </header>
+          <p class="lovod-help">支持 mp4 / mkv / mov / webm / flv / avi / ts，单文件 ≤ 4 GB；写入本机 <code>live-coach-data/lol-vod/videos</code>，不上传。</p>
+          <div id="vodUploadStatus" class="lovod-status" aria-live="polite"></div>
+          <div id="vodVideoList" class="lovod-video-list"></div>
+        </article>
+
+        <div class="lovod-two-col">
+          <article class="cc-card">
+            <header class="cc-card-head"><div><span class="cc-label">STEP 01 · OVERVIEW</span><h3>总览联系表</h3></div><span class="cc-tag">frames.py overview</span></header>
+            <p class="lovod-help">每隔 N 秒抽一帧排成两列并标源时间；默认 60 秒，长录像调大，短片段 5–15 秒。</p>
+            <div class="lovod-form-row">
+              <label>采样间隔（秒）<input id="ovEvery" type="number" min="5" max="3600" step="1" value="60" inputmode="numeric"></label>
+              <label>源时间起点（可选）<input id="ovStart" type="text" placeholder="00:00" autocomplete="off"></label>
+              <label>源时间终点（可选）<input id="ovEnd" type="text" placeholder="自动到片尾" autocomplete="off"></label>
+            </div>
+            <div class="lovod-actions lovod-actions-left">
+              <button id="ovRun" class="cc-btn cc-btn-primary" type="button" data-ui-icon="grid">生成总览</button>
+              <span id="ovStatus" class="lovod-status" aria-live="polite"></span>
+            </div>
+            <div id="ovResult" class="lovod-artifacts" aria-live="polite"></div>
+          </article>
+
+          <article class="cc-card">
+            <header class="cc-card-head"><div><span class="cc-label">STEP 02 · MOMENTS</span><h3>关键帧（游戏时钟）</h3></div><span class="cc-tag">frames.py moments</span></header>
+            <p class="lovod-help">填一个“源时间 ↔ 游戏时钟”同时出现的锚点，再填想看的游戏时间；仅对连续 1× 录像有效。</p>
+            <div class="lovod-form-row">
+              <label>源时间锚点<input id="momSource" type="text" placeholder="04:00" autocomplete="off"></label>
+              <label>游戏时钟锚点<input id="momGame" type="text" placeholder="03:00" autocomplete="off"></label>
+            </div>
+            <label class="lovod-wide-label">想截的游戏时间（逗号或空格分隔，最多 24 个）<input id="momTimes" type="text" placeholder="04:17, 12:06, 24:53" autocomplete="off"></label>
+            <div class="lovod-actions lovod-actions-left">
+              <button id="momRun" class="cc-btn cc-btn-primary" type="button" data-ui-icon="frame">提取关键帧</button>
+              <span id="momStatus" class="lovod-status" aria-live="polite"></span>
+            </div>
+            <div id="momResult" class="lovod-artifacts" aria-live="polite"></div>
+          </article>
+        </div>
+
+        <p class="lovod-fine">边界：只做录像取帧，不自动判断谁的锅，不读内存或迷雾；复盘结论由你写。</p>
+      </section>
+
+      <!-- 02 逐局记录 -->
+      <section class="cc-panel" data-lovod-panel="records" aria-labelledby="vodRecordsTitle">
+        <div class="cc-page-head">
+          <div>
+            <div class="cc-eyebrow">MATCH RECORDS · JSON</div>
+            <h1 id="vodRecordsTitle">逐局记录，先写事实再算比例。</h1>
+            <p class="cc-lead">每局是一份 <code>match.json</code>：局号、模式、英雄、结果证据、15 分钟补刀等；缺值写 <code>null</code>，不确定写 <code>unknown</code>。</p>
+          </div>
+          <div class="cc-head-status"><span class="cc-status-dot" id="vodRecordsDot"></span><strong id="vodRecordsState">读取逐局记录中…</strong></div>
+        </div>
+
+        <div class="lovod-inline-note">
+          <span>已内嵌样例 <code>demo-001</code>（来自原项目 <code>records.md</code> 的假想示例，不是你的战绩）。新建记录时直接改 JSON；保存前服务端会先跑 <code>summarize.py</code> 校验，失败不会覆盖旧文件。</span>
+          <button id="vodSchemaBtn" class="cc-text-btn" type="button" data-ui-icon-end="arrow-right">看字段说明</button>
+        </div>
+
+        <div class="lovod-two-col lovod-record-layout">
+          <article class="cc-card lovod-record-list-card">
+            <header class="cc-card-head">
+              <div><span class="cc-label">RECORDS</span><h3>本机已记录对局</h3></div>
+              <button id="vodNewRecordBtn" class="cc-btn" type="button" data-ui-icon="plus">新建记录</button>
+            </header>
+            <div id="vodRecordList" class="lovod-record-list"></div>
+            <p class="lovod-fine">记录只保存在本机 <code>live-coach-data/lol-vod/records/&lt;id&gt;/match.json</code>。</p>
+          </article>
+
+          <article class="cc-card lovod-editor-card">
+            <header class="cc-card-head">
+              <div><span class="cc-label">MATCH.JSON EDITOR</span><h3 id="vodEditorTitle">编辑记录</h3></div>
+              <span class="cc-tag" id="vodEditorTag">未选择</span>
+            </header>
+            <textarea id="vodRecordText" class="lovod-textarea" spellcheck="false" aria-label="match.json 内容" placeholder="选择左侧记录开始编辑，或点「新建记录」。"></textarea>
+            <div class="lovod-editor-actions">
+              <button id="vodSaveRecordBtn" class="cc-btn cc-btn-primary" type="button" data-ui-icon="check">保存并校验</button>
+              <button id="vodDeleteRecordBtn" class="cc-btn cc-btn-ghost" type="button" data-ui-icon="trash">删除当前记录</button>
+              <span id="vodRecordStatus" class="lovod-status" aria-live="polite"></span>
+            </div>
+            <p class="lovod-fine">校验来自原项目的 <code>summarize.py</code>：重复的 <code>match_id</code>、重复局号、区间冲突、非法枚举都会在这里报错。字段含义见「方法与提示词 → records.md」。</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- 03 统计与趋势 -->
+      <section class="cc-panel" data-lovod-panel="stats" aria-labelledby="vodStatsTitle">
+        <div class="cc-page-head">
+          <div>
+            <div class="cc-eyebrow">SUMMARY &amp; CHARTS · OFFLINE</div>
+            <h1 id="vodStatsTitle">先看样本量，再看胜率。</h1>
+            <p class="cc-lead">统计来自本机 <code>match.json</code>，区分排位、训练赛与未分类；胜率注明胜场 / 已确认局数，不足 5 场不画趋势。</p>
+          </div>
+          <div class="cc-head-status"><span class="cc-status-dot" id="vodStatsDot"></span><strong id="vodStatsState">等待汇总</strong></div>
+        </div>
+
+        <div class="lovod-inline-note">
+          <span>数据来自当前逐局记录；修改后自动汇总。图表由 <code>charts.py</code> 离线生成 SVG。</span>
+          <button id="vodRefreshStatsBtn" class="cc-text-btn" type="button" data-ui-icon="refresh">重新汇总</button>
+        </div>
+
+        <div id="vodStatsError" class="lola-notice is-warn" hidden></div>
+        <div id="vodStatsCards" class="cc-stat-grid" aria-label="对局统计摘要"></div>
+
+        <article class="cc-card">
+          <header class="cc-card-head"><div><span class="cc-label">RECENT SEQUENCE</span><h3>记录顺序与累计</h3></div><span class="cc-tag" id="vodSequenceTag"></span></header>
+          <div id="vodSequence" class="lovod-table-wrap"></div>
+        </article>
+
+        <article class="cc-card lovod-chart-card">
+          <header class="cc-card-head"><div><span class="cc-label">TREND CHARTS · SVG</span><h3>趋势图</h3></div><span class="cc-tag">charts.py</span></header>
+          <div class="lovod-chart-controls">
+            <label>范围<select id="chartMode"><option value="ranked">排位 ranked</option><option value="scrim">训练赛 scrim</option></select></label>
+            <label>角色<select id="chartRole"><option value="all">全部位置 all</option><option value="jungle">打野 jungle</option></select></label>
+            <button id="chartBtn" class="cc-btn cc-btn-primary" type="button" data-ui-icon="trending">生成趋势图</button>
+            <span id="chartStatus" class="lovod-status" aria-live="polite"></span>
+          </div>
+          <div id="vodCharts" class="lovod-chart-grid"></div>
+          <p class="lovod-fine">图表含胜率趋势与打野早期介入成功率（若适用）；SVG 与 Markdown 数据表只存本机。</p>
+        </article>
+      </section>
+
+      <!-- 04 方法与提示词 -->
+      <section class="cc-panel" data-lovod-panel="method" aria-labelledby="vodMethodTitle">
+        <div class="cc-page-head">
+          <div>
+            <div class="cc-eyebrow">PROMTS · REFERENCES · LOCAL SKILL</div>
+            <h1 id="vodMethodTitle">完整方法在这里，不在黑盒里。</h1>
+            <p class="cc-lead">原 LoL-AI-Coach 的 SKILL、参考文档与 README 已复制到本机；下文为原文方法说明，不改写。</p>
+          </div>
+          <div class="cc-head-status"><span class="cc-status-dot" id="vodMethodDot"></span><strong id="vodMethodState">等待读取</strong></div>
+        </div>
+
+        <div class="lovod-inline-note">
+          <span>来源：<b>zhanglbthu/LoL-AI-Coach</b> · 原仓库 <code>lol-vod-review/</code> 本地副本 · 仅适配了 ffmpeg 路径，不改提示词、不改方法。原下载快照未包含 LICENSE 文件，请当本地参考使用。</span>
+        </div>
+
+        <div class="lovod-method-tabs" id="vodDocTabs" role="tablist" aria-label="方法文档"></div>
+        <article class="cc-card lovod-doc-card">
+          <header class="cc-card-head"><div><span class="cc-label" id="vodDocKicker">SKILL.MD</span><h3 id="vodDocTitle">总流程</h3></div><span class="cc-tag" id="vodDocTag">原文</span></header>
+          <pre id="vodDocText" class="lovod-doc-text" tabindex="0">读取方法文档中…</pre>
+        </article>
+
+        <div class="lovod-two-col">
+          <article class="cc-card">
+            <header class="cc-card-head"><div><span class="cc-label">LOCAL SCRIPTS</span><h3>本机脚本</h3></div></header>
+            <ul class="lovod-plain-list">
+              <li><code>scripts/frames.py</code>：总览联系表 + 游戏时钟关键帧</li>
+              <li><code>scripts/summarize.py</code>：读取 <code>match.json</code>，输出统计 JSON</li>
+              <li><code>scripts/charts.py</code>：从统计 JSON 输出 SVG 趋势图与 Markdown 数据表</li>
+            </ul>
+            <p class="lovod-fine">Python 与 ffmpeg 已随软件装在 <code>vendor/ffmpeg/venv</code>；原项目脚本位于 <code>vendor/lol-ai-coach/lol-vod-review</code>。</p>
+          </article>
+          <article class="cc-card">
+            <header class="cc-card-head"><div><span class="cc-label">HOW TO USE</span><h3>三句话记住怎么用</h3></div></header>
+            <ol class="lovod-plain-list lovod-ol">
+              <li>先看「录像与截图」的总览，找到真正值得看的关键回合；再看关键帧，别凭空描述没看到的画面。</li>
+              <li>在「逐局记录」写事实：结果要写证据，缺值写 <code>null</code>，早期主动介入只算 15:00 前开始的事件。</li>
+              <li>回「统计与趋势」看样本和比例；只挑下一局一个可执行重点，不要拿小样本下大结论。</li>
+            </ol>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="vodToast" class="lovod-toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/lol-vod.js"></script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LOL 助手 · LOL Coach</title>
+  <link rel="icon" href="/assets/app-icon.png">
+  <link rel="stylesheet" href="/coach-center.css">
+  <link rel="stylesheet" href="/lol-assistant.css">
+  <link rel="stylesheet" href="/window-glass.css">
+  <link rel="stylesheet" href="/hextech.css">
+  <link rel="stylesheet" href="/settings.css">
+    <link rel="stylesheet" href="/window-chrome.css">
+<link rel="stylesheet" href="/assets/ui-icons.css">
+<link rel="stylesheet" href="/site-shell.css">
+<link rel="stylesheet" href="/feature-search.css">
+    <script src="/settings-core.js"></script>
+    <script src="/hextech-theme.js"></script>
+    <script src="/window-chrome.js" defer></script>
+    <script src="/settings-ui.js" defer></script>
+<script src="/assets/ui-icons.js" defer></script>
+<script src="/site-shell.js" defer></script>
+<script src="/feature-search.js" defer></script>
+</head>
+<body class="cc-body lola-body lola-solo">
+  <header class="cc-top site-topbar">
+    <a class="cc-brand site-brand" href="/" aria-label="LOL Coach 首页">
+      <span class="brand-mark site-brand-mark" aria-hidden="true"><svg viewBox="0 0 512 512"><rect width="512" height="512" rx="116" fill="#000"/><rect x="16" y="16" width="480" height="480" rx="102" fill="none" stroke="#F4EFE4" stroke-opacity=".16" stroke-width="3"/><g fill="none" stroke="#F4EFE4" stroke-width="46" stroke-linejoin="round"><path d="M106 406V186Q106 106 186 106H277" stroke-linecap="butt"/><path d="M106 406L406 106" stroke-linecap="round"/><path d="M235 406H326Q406 406 406 326V106" stroke-linecap="butt"/></g><path d="M230 83L323 83L277 129L230 129Z" fill="#F4EFE4"/><path d="M235 383H300V429H189Z" fill="#F4EFE4"/><circle cx="106" cy="406" r="23" fill="#F4EFE4"/><circle cx="406" cy="106" r="23" fill="#F4EFE4"/><g fill="#F4EFE4"><path d="M120 406L120 282.87L129 282.87A28 28 0 0 0 176.8 302.67L183.8 309.67L136 357.47L120 406Z"/><path d="M392 106L392 229.13L383 229.13A28 28 0 0 0 335.2 209.33L328.2 202.33L376 154.53L392 106Z"/></g></svg></span>
+      <span class="site-brand-name">LOL Coach</span>
+    </a>
+    <nav class="tabs site-tabs" aria-label="主导航">
+      <a class="tab site-tab" id="tabLive" href="/?view=live" data-ui-icon="home"><span class="tab-num">01</span>主页</a>
+      <a class="tab tab-preview site-tab is-active" id="tabLolAssistant" href="/lol-assistant.html" aria-current="page" data-ui-icon="radar"><span class="tab-num">02</span>LOL 助手</a>
+      <a class="tab tab-preview site-tab" id="tabLolVod" href="/lol-vod.html" data-ui-icon="film"><span class="tab-num">03</span>VOD 复盘台</a>
+    </nav>
+    <div class="top-actions site-top-actions">
+      <button class="settings-icon-btn settings-entry" id="appSettingsBtn" type="button" title="设置：外观、常规、对局助手、语音、关于" aria-label="设置"><span class="settings-gear" aria-hidden="true" data-ui-icon="settings"></span></button>
+    </div>
+  </header>
+
+  <div class="cc-shell site-content">
+    <main class="cc-main site-main" id="laMain">
+      <div class="site-toolrail" aria-label="助手状态与快捷操作">
+        <div class="site-toolrail-pills">
+          <span class="cc-pill" id="laTopConnection"><span class="lola-dot" id="laTopDot"></span><span id="laTopConnectionText">连接中…</span></span>
+          <span class="cc-pill lola-overlay-pill" id="laOverlayPill"><span class="lola-dot" id="laOverlayDot"></span><span id="laOverlayState">LOL 悬浮窗：关</span></span>
+          <span class="cc-pill site-local-pill">本地只读 · 无云端账号</span>
+          <span class="cc-version">v3.0</span>
+        </div>
+        <div class="site-toolrail-actions">
+          <button class="cc-btn" type="button" id="laOverlayBtn" data-ui-icon="layers">打开 LOL 悬浮窗</button>
+          <button class="cc-btn cc-btn-ghost" type="button" id="laMinGameBtn" data-ui-icon="minus">只最小化游戏窗口</button>
+        </div>
+      </div>
+
+      <section class="lola-fx-card" id="laFloatSettings" aria-labelledby="laFloatTitle">
+        <div class="settings-pane-head settings-fx-head">
+          <h2 id="laFloatTitle">局内浮窗设置</h2>
+          <p>管理叠在游戏画面与英雄联盟客户端上的浮窗；开关只影响本机显示，不操作游戏、不读内存。</p>
+        </div>
+        <label class="settings-row settings-fx-master" for="setOverlayEnabled"><span class="settings-row-text"><b>局内悬浮层</b><small>和游戏窗口同大、点击穿透的透明浮层，五块内容都画在上面（桌面版 · 有公开对局数据时出现）。</small></span><input type="checkbox" class="settings-switch" id="setOverlayEnabled" role="switch" aria-label="局内悬浮层"></label>
+        <div class="settings-fx-section"><b>浮层里的五块内容</b><small id="fxGridHint">可单独关闭 · 总开关打开时生效</small></div>
+        <div class="settings-fx-list" id="fxGrid">
+          <label class="settings-row settings-fx-tile" for="setFxBrief"><span class="settings-fx-chip settings-fx-chip-brief" aria-hidden="true"><i></i>28%</span><span class="settings-row-text"><b>重点提醒</b><small>画面下方一行重点：血线、资源、回线、双招与装备；常驻简报也由它控制。</small></span><input type="checkbox" class="settings-switch" id="setFxBrief" role="switch" aria-label="重点提醒"></label>
+          <label class="settings-row settings-fx-tile" for="setFxTimers"><span class="settings-fx-chip settings-fx-chip-timers" aria-hidden="true">00:24</span><span class="settings-row-text"><b>对局计时</b><small>右上角常驻一列：回线、闪现与关键技能。</small></span><input type="checkbox" class="settings-switch" id="setFxTimers" role="switch" aria-label="对局计时"></label>
+          <label class="settings-row settings-fx-tile" for="setFxAlerts"><span class="settings-fx-chip settings-fx-chip-alert" aria-hidden="true"><i>◆</i>装备</span><span class="settings-row-text"><b>装备与真眼提醒</b><small>敌方购入关键装备或补控制守卫时，画面顶部提示 5 秒。</small></span><input type="checkbox" class="settings-switch" id="setFxAlerts" role="switch" aria-label="装备与真眼提醒"></label>
+          <label class="settings-row settings-fx-tile" for="setFxShop"><span class="settings-fx-chip settings-fx-chip-shop" aria-hidden="true"><i></i><i></i></span><span class="settings-row-text"><b>商店推荐</b><small>打开游戏商店时，右侧给主推荐与备选两件成装图标。</small></span><input type="checkbox" class="settings-switch" id="setFxShop" role="switch" aria-label="商店推荐"></label>
+          <label class="settings-row settings-fx-tile" for="setFxEconomy"><span class="settings-fx-chip settings-fx-chip-econ" aria-hidden="true">+1.2K</span><span class="settings-row-text"><b>Tab 经济估算</b><small>按住 Tab 才显示：各位置装备估值与差值，松开收起。</small></span><input type="checkbox" class="settings-switch" id="setFxEconomy" role="switch" aria-label="Tab 经济估算"></label>
+        </div>
+        <div class="settings-fx-section"><b>独立浮窗</b><small>不在这张透明浮层里，单独成窗</small></div>
+        <div class="lola-fx-rows">
+          <div class="settings-row settings-fx-row" id="fxBpRow"><span class="settings-fx-chip settings-fx-chip-bp" data-ui-icon="popout" aria-hidden="true"></span><span class="settings-row-text"><b>BP 实时教练浮窗</b><small>贴靠英雄联盟客户端左缘的窄浮窗，选人阶段手动打开。</small></span><button type="button" class="btn ghost settings-fx-btn" id="fxOpenBp" data-ui-icon="popout">打开 BP 浮窗</button></div>
+          <label class="settings-row settings-fx-row" id="fxLolRow" for="setLolOverlay"><span class="settings-fx-chip settings-fx-chip-lol" data-ui-icon="radar" aria-hidden="true"></span><span class="settings-row-text"><b>LOL 助手悬浮窗</b><small>对局中在画面顶部显示打团与出装提示；网页版不显示。</small></span><span class="settings-fx-badge" id="fxLolBadge">仅桌面版</span><input type="checkbox" class="settings-switch" id="setLolOverlay" role="switch" aria-label="LOL 助手悬浮窗" disabled></label>
+        </div>
+        <div class="settings-toast lola-fx-toast" id="laFxToast" role="status" aria-live="polite"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/lol-assistant.js"></script>
+  <script src="/floating-settings.js"></script>
+</body>
+</html>

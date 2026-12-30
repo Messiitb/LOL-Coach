@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOL Coach</title>
+<!-- 启动动画源：dist/logo-animation/LOL-Coach-logo-animation-transparent.mov（ProRes 4444 + Alpha）。
+     WebView2/Chromium 不能直接解码 ProRes 4444，这里播放由该 .mov 转码得到的透明 VP9 WebM。 -->
+<style>
+  :root { color-scheme: dark; }
+  html, body { width: 100%; height: 100%; margin: 0; background: transparent; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  .splash-stage { position: relative; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; background: transparent; }
+  /* 启动动画在独立的小透明窗口里播放：画面按窗口大小等比居中，不再铺满整个屏幕。 */
+  #splashVideo { display: block; width: 100vw; height: 100vh; object-fit: contain; background: transparent; pointer-events: none; user-select: none; -webkit-user-select: none; }
+  #splashFallback { display: none; width: 100vw; height: 100vh; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-select: none; }
+  body.is-fallback #splashVideo { display: none; }
+  body.is-fallback #splashFallback { display: block; }
+</style>
+</head>
+<body>
+<div class="splash-stage" aria-hidden="true">
+  <video id="splashVideo" src="./logo.webm" muted playsinline preload="auto" disablepictureinpicture disableremoteplayback></video>
+  <img id="splashFallback" src="./logo-poster.png" alt="">
+</div>
+<script src="./loading.js" defer></script>
+</body>
+</html>

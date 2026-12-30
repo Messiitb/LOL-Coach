@@ -1,0 +1,256 @@
+/* LOL 助手（内嵌适配自 wdzx-hub/lol-assistant-app）— 深蓝 / 白，与教练中心同一套界面语言。 */
+.lola-body {
+  --lola-accent: #a8d0ff;
+  --lola-line: rgba(157, 200, 255, .16);
+  --lola-line-strong: rgba(190, 220, 255, .3);
+  --lola-panel: rgba(8, 29, 56, .9);
+  --lola-dim: #8faac9;
+}
+
+.lola-dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--cc-dim); margin-right: 7px; vertical-align: 1px;
+}
+.lola-dot.is-on { background: var(--cc-good); box-shadow: 0 0 0 4px rgba(158, 227, 216, .1); }
+.lola-dot.is-warn { background: var(--cc-warm); box-shadow: 0 0 0 4px rgba(255, 199, 199, .08); }
+
+.lola-notice {
+  display: flex; gap: 10px; align-items: flex-start;
+  margin: 0 0 18px; padding: 12px 15px;
+  border: 1px solid var(--cc-line); border-radius: 13px;
+  color: var(--cc-muted); background: rgba(17, 48, 85, .56);
+  font-size: 12px; line-height: 1.75;
+}
+.lola-notice::before {
+  content: ""; flex: none; width: 6px; height: 6px; margin-top: 8px; border-radius: 50%;
+  background: var(--cc-accent);
+}
+.lola-notice.is-warn { border-color: rgba(255, 199, 199, .28); background: rgba(66, 43, 53, .24); }
+.lola-notice.is-warn::before { background: var(--cc-warm); }
+.lola-notice[hidden] { display: none; }
+
+.lola-summary-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+.lola-summary {
+  padding: 15px 18px; border: 1px solid var(--cc-line); border-radius: 16px;
+  background: linear-gradient(150deg, rgba(13, 43, 79, .88), rgba(7, 25, 48, .85));
+}
+.lola-summary small { display: block; color: var(--cc-dim); font-size: 11px; letter-spacing: .03em; }
+.lola-summary b { display: block; margin: 3px 0 4px; font-size: 27px; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.lola-summary span { display: block; color: var(--cc-muted); font-size: 11px; line-height: 1.55; }
+
+.lola-boards { display: grid; grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr); gap: 12px; align-items: start; }
+.lola-board-col { min-width: 0; }
+.lola-board-title { display: flex; align-items: center; gap: 9px; min-height: 32px; margin-bottom: 9px; }
+.lola-board-title h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: .02em; }
+.lola-board-title small { margin-left: auto; color: var(--cc-dim); font-size: 11px; }
+.lola-side-badge {
+  display: inline-flex; justify-content: center; align-items: center;
+  min-width: 38px; height: 23px; padding: 0 8px; border-radius: 7px;
+  font-size: 11px; font-weight: 700; letter-spacing: .06em;
+}
+.lola-side-badge.is-mine { color: #08203b; background: #d8ebff; }
+.lola-side-badge.is-enemy { color: var(--cc-warm); background: rgba(120, 59, 66, .22); border: 1px solid rgba(255, 199, 199, .24); }
+.lola-vs {
+  align-self: center; padding-top: 22px; color: var(--cc-dim); font-size: 11px;
+  font-weight: 700; letter-spacing: .1em; text-align: center;
+}
+
+.lola-player-list { display: flex; flex-direction: column; gap: 9px; }
+.lola-player {
+  min-width: 0; padding: 12px 14px; border: 1px solid var(--cc-line);
+  border-radius: 15px; background: var(--lola-panel);
+}
+.lola-player.is-local { border-color: var(--lola-line-strong); background: rgba(13, 42, 78, .94); }
+.lola-player.is-hidden, .lola-player.is-unknown { border-style: dashed; background: rgba(8, 25, 47, .65); }
+.lola-player-top { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.lola-pos {
+  flex: none; min-width: 34px; padding: 2px 6px; border: 1px solid var(--cc-line);
+  border-radius: 6px; color: var(--cc-dim); font-size: 10px; line-height: 1.55; text-align: center;
+}
+.lola-portrait {
+  flex: none; width: 36px; height: 36px; border-radius: 50%; overflow: hidden;
+  border: 1px solid var(--lola-line-strong); background: rgba(0, 10, 25, .45);
+  display: flex; align-items: center; justify-content: center; color: var(--cc-dim); font-size: 15px;
+}
+.lola-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.lola-player-name { min-width: 0; flex: 1; }
+.lola-player-name strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; }
+.lola-player-name strong em { color: var(--lola-accent); font-size: 10px; font-style: normal; margin-left: 4px; }
+.lola-player-name small { display: block; margin-top: 1px; color: var(--cc-dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lola-rating {
+  flex: none; display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 8px;
+  border: 1px solid var(--cc-line); border-radius: 8px; color: var(--cc-muted); font-size: 11px;
+}
+.lola-rating em { font-style: normal; }
+.lola-rating b { font-size: 15px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.lola-rating.tier-expert, .lola-rating.tier-booster { color: var(--lola-accent); border-color: var(--lola-line-strong); background: rgba(55, 110, 178, .18); }
+.lola-rating.tier-noob { color: var(--cc-warm); border-color: rgba(255, 199, 199, .25); background: rgba(100, 58, 66, .17); }
+.lola-rating.tier-hidden, .lola-rating.tier-unknown { color: var(--cc-dim); }
+.lola-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 9px 0 0; }
+.lola-stats span { display: inline-flex; align-items: baseline; gap: 4px; color: var(--cc-muted); font-size: 11px; }
+.lola-stats small { color: var(--cc-dim); font-size: 10px; }
+.lola-stats b { color: var(--cc-ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+.lola-stats em { color: var(--cc-dim); font-size: 10px; font-style: normal; }
+.lola-reason { margin: 8px 0 0; color: var(--cc-muted); font-size: 11px; line-height: 1.6; }
+.lola-player.is-hidden .lola-reason, .lola-player.is-unknown .lola-reason { color: var(--cc-dim); margin-top: 7px; }
+.lola-games { margin-top: 8px; border-top: 1px solid rgba(166, 207, 255, .09); padding-top: 7px; }
+.lola-games summary { cursor: pointer; color: var(--lola-accent); font-size: 11px; list-style: none; }
+.lola-games summary::-webkit-details-marker { display: none; }
+.lola-games summary::before { content: "▸ "; font-size: 10px; }
+.lola-games[open] summary::before { content: "▾ "; }
+.lola-games-list { list-style: none; margin: 7px 0 0; padding: 0; display: grid; gap: 3px; }
+.lola-game { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--cc-muted); font-size: 11px; line-height: 1.7; }
+.lola-game img { width: 19px; height: 19px; border-radius: 50%; object-fit: cover; flex: none; }
+.lola-game-res { flex: none; width: 16px; color: var(--cc-dim); font-size: 10px; }
+.lola-game.is-win .lola-game-res { color: var(--cc-good); }
+.lola-game.is-loss .lola-game-res { color: var(--cc-warm); }
+.lola-game-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lola-game-kda { flex: none; color: var(--cc-ink); font-variant-numeric: tabular-nums; }
+.lola-game-lane { flex: none; color: var(--cc-dim); font-size: 10px; }
+.lola-empty-card {
+  padding: 15px 16px; border: 1px dashed var(--cc-line); border-radius: 15px;
+  color: var(--cc-dim); background: rgba(8, 25, 47, .56); font-size: 12px; line-height: 1.7;
+}
+
+.lola-foot-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
+.lola-boundary { margin-left: auto; max-width: 680px; color: var(--cc-dim); font-size: 11px; line-height: 1.65; text-align: right; }
+
+.lola-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
+.lola-kpi-grid .cc-stat b { font-size: 25px; }
+.lola-kpi-grid .cc-stat b.is-pos { color: var(--cc-good); }
+.lola-kpi-grid .cc-stat b.is-neg { color: var(--cc-warm); }
+
+.lola-live-columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); gap: 14px; margin-bottom: 14px; }
+.lola-advice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.lola-card-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.lola-card-title h3 { margin: 0; font-size: 16px; font-weight: 650; }
+.lola-card-title span { color: var(--cc-dim); font-size: 10px; text-align: right; }
+.lola-two-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.lola-two-teams h4 { margin: 0 0 6px; color: var(--lola-accent); font-size: 11px; font-weight: 600; letter-spacing: .09em; }
+.lola-team-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; margin: 0 0 8px; }
+.lola-team-stats span { display: flex; justify-content: space-between; gap: 8px; color: var(--cc-dim); font-size: 11px; border-bottom: 1px solid rgba(166, 207, 255, .08); padding-bottom: 3px; }
+.lola-team-stats b { color: var(--cc-ink); font-variant-numeric: tabular-nums; }
+.lola-team-champs { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin: 0; }
+.lola-team-champs img { width: 25px; height: 25px; border-radius: 50%; border: 1px solid var(--cc-line); object-fit: cover; }
+.lola-team-champs span { color: var(--cc-dim); font-size: 10px; }
+
+.lola-item-list { display: flex; flex-direction: column; gap: 7px; }
+.lola-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 10px; border: 1px solid var(--cc-line); border-radius: 10px; background: rgba(8, 26, 50, .55); }
+.lola-item strong { display: block; font-size: 12px; font-weight: 600; }
+.lola-item small { display: block; color: var(--cc-dim); font-size: 10px; }
+.lola-item b { color: var(--lola-accent); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lola-muted { color: var(--cc-dim); font-size: 12px; line-height: 1.7; margin: 0; }
+.lola-advice-list { margin: 0; padding: 0 0 0 18px; color: var(--cc-muted); font-size: 13px; line-height: 1.85; }
+.lola-advice-list li { margin: 0 0 6px; padding-left: 2px; }
+.lola-advice-list li::marker { color: var(--lola-accent); }
+.lola-advice-list li:last-child { margin-bottom: 0; }
+
+.lola-adapter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-bottom: 16px; }
+.lola-adapter-card { padding: 20px 22px; }
+.lola-adapter-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.lola-adapter-name { display: flex; align-items: center; gap: 10px; }
+.lola-adapter-icon { width: 35px; height: 35px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #061d3a; background: #d9ecff; font-size: 16px; font-weight: 700; }
+.lola-adapter-name h2 { margin: 0; font-size: 20px; }
+.lola-adapter-name small { color: var(--cc-dim); font-size: 11px; }
+.lola-adapter-meta { display: flex; flex-wrap: wrap; gap: 7px; margin: 13px 0 9px; }
+.lola-chip { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--cc-line); border-radius: 99px; color: var(--cc-muted); font-size: 10px; }
+.lola-chip.is-good { color: var(--cc-good); border-color: rgba(158, 227, 216, .3); }
+.lola-adapter-desc { margin: 8px 0 0; color: var(--cc-muted); font-size: 12px; line-height: 1.75; }
+.lola-cap-list { display: flex; flex-wrap: wrap; gap: 5px; margin: 11px 0 0; padding: 0; list-style: none; }
+.lola-cap-list li { padding: 2px 8px; border-radius: 6px; background: rgba(85, 140, 200, .16); color: var(--lola-accent); font-size: 11px; }
+.lola-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+.lola-method-list { display: flex; flex-direction: column; gap: 7px; }
+.lola-method { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(166, 207, 255, .08); }
+.lola-method:last-child { border-bottom: 0; }
+.lola-method code { flex: none; color: var(--lola-accent); font-family: Consolas, "Cascadia Code", monospace; font-size: 11px; }
+.lola-method span { color: var(--cc-muted); font-size: 12px; line-height: 1.65; }
+.lola-boundary-list { margin: 0; padding: 0 0 0 17px; color: var(--cc-muted); font-size: 12px; line-height: 1.85; }
+.lola-boundary-list li::marker { color: var(--lola-accent); }
+.lola-attribution { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--cc-line); color: var(--cc-dim); font-size: 11px; line-height: 1.7; }
+.lola-attribution a { color: var(--lola-accent); text-decoration: none; }
+.lola-attribution a:hover { text-decoration: underline; }
+.lola-map-card .cc-table td { white-space: normal; line-height: 1.65; vertical-align: top; }
+.lola-map-card .cc-table { min-width: 620px; }
+.lola-map-card .cc-table td:nth-child(2) { color: var(--lola-accent); }
+
+@media (max-width: 1180px) {
+  .lola-summary-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lola-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lola-live-columns { grid-template-columns: 1fr; }
+  .lola-foot-row .lola-boundary { margin-left: 0; text-align: left; }
+}
+
+@media (max-width: 980px) {
+  .lola-boards { grid-template-columns: 1fr; }
+  .lola-vs { display: none; }
+  .lola-advice-grid, .lola-two-col { grid-template-columns: 1fr; }
+  .lola-board-title { margin-top: 6px; }
+}
+
+@media (max-width: 720px) {
+  .lola-summary-row, .lola-kpi-grid, .lola-two-teams { grid-template-columns: 1fr; }
+  .lola-adapter-grid { grid-template-columns: 1fr; }
+  .lola-player-top { gap: 7px; }
+  .lola-pos { min-width: 30px; font-size: 9px; }
+  .lola-portrait { width: 31px; height: 31px; }
+  .lola-rating { padding: 1px 6px; }
+  .lola-rating b { font-size: 13px; }
+  .lola-board-title small { font-size: 10px; }
+  .lola-boundary { max-width: none; }
+  .cc-map .cc-table { min-width: 560px; }
+}
+
+@media (max-width: 420px) {
+  .lola-player { padding: 10px 11px; }
+  .lola-summary { padding: 12px 14px; }
+  .lola-summary b { font-size: 24px; }
+  .lola-adapter-card { padding: 17px 15px; }
+}
+
+/* ---------- 局内浮窗设置（从设置弹窗「浮窗设置」迁入 LOL 助手页） ---------- */
+.lola-fx-card {
+  margin: 14px 0 0;
+  padding: 20px 22px 18px;
+  box-sizing: border-box;
+  border: 1px solid var(--hx-line);
+  border-radius: var(--site-card-r, 22px);
+  background:
+    radial-gradient(120% 160% at 0% 0%, var(--hx-gold-soft), transparent 46%),
+    var(--hx-panel);
+  box-shadow: var(--hx-shadow-card);
+  scroll-margin-top: calc(var(--site-top, 64px) + 16px);
+}
+.lola-fx-card .settings-pane-head { margin-bottom: 12px; }
+.lola-fx-card .settings-pane-head h2 {
+  margin: 0 0 5px;
+  color: var(--hx-ink);
+  font-family: var(--hx-font-text);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+.lola-fx-card .settings-fx-section { margin: 14px 2px 6px; }
+.lola-fx-card .settings-fx-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.lola-fx-card #fxGrid .settings-fx-tile { margin: 0; }
+.lola-fx-card #fxGrid .settings-fx-tile:last-child { grid-column: 1 / -1; }
+.lola-fx-card .settings-row.settings-fx-tile,
+.lola-fx-card .settings-row.settings-fx-row { padding: 9px 12px; }
+.lola-fx-rows { display: flex; flex-direction: column; gap: 6px; }
+.lola-fx-rows .settings-row.settings-fx-row { margin-bottom: 0; }
+#laFloatSettings .lola-fx-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  z-index: 60;
+  max-width: calc(100vw - 40px);
+}
+
+@media (max-width: 760px) {
+  .lola-fx-card { padding: 16px 14px 14px; }
+  .lola-fx-card .settings-fx-list { grid-template-columns: 1fr; }
+  .lola-fx-card #fxGrid .settings-fx-tile:last-child { grid-column: auto; }
+}

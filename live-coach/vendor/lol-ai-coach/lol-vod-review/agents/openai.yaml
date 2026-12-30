@@ -1,0 +1,4 @@
+interface:
+  display_name: "英雄联盟录像复盘教练"
+  short_description: "逐局截图复盘英雄联盟决策，追踪习惯变化，并安排下一局的训练重点"
+  default_prompt: "用 $lol-vod-review 复盘我上传的英雄联盟录像，找出最值得调整的一次决策，用游戏时间和截图解释，并更新我的训练进展。"

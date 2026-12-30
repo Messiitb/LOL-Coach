@@ -1,0 +1,28 @@
+{
+  "mode": "moments",
+  "source_span_ms": [
+    0,
+    7000
+  ],
+  "anchor_ms": {
+    "source": 1000,
+    "game": 1000
+  },
+  "frames": [
+    {
+      "requested_game_ms": 0,
+      "source_ms": 0,
+      "file": "game-00-00.png"
+    },
+    {
+      "requested_game_ms": 2000,
+      "source_ms": 2000,
+      "file": "game-00-02.png"
+    },
+    {
+      "requested_game_ms": 4000,
+      "source_ms": 4000,
+      "file": "game-00-04.png"
+    }
+  ]
+}
