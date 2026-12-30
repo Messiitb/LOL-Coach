@@ -23,7 +23,7 @@ namespace LoLCoach.Desktop
     internal static class Program
     {
         internal const string AppTitle = "LOL Coach";
-        internal const string ExpectedVersion = "3.2";
+        internal const string ExpectedVersion = "3.3";
         internal const string UpdateManifestUrl = "https://github.com/Messiitb/LOL-Coach/releases/latest/download/update.json";
         internal const string BaseUrl = "http://127.0.0.1:8768/";
         internal const string HudUrl = "http://127.0.0.1:8768/hud.html";
@@ -63,6 +63,10 @@ namespace LoLCoach.Desktop
                         MessageBox.Show(
                             "找不到 LOL Coach 所需的本机文件。\n\n请保持 D:\\LoL-ADC-Training 文件夹完整，并从桌面快捷方式启动。",
                             AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+                    if (UpdateManager.TryApplyPendingOnStartup(root))
+                    {
                         return;
                     }
                     Application.Run(new MainForm(root));
@@ -390,9 +394,15 @@ namespace LoLCoach.Desktop
 
         internal static bool Download(string url, string destPath, long expectedSize, Action<long, long> onProgress, out string error)
         {
+            return Download(url, destPath, expectedSize, onProgress, CancellationToken.None, out error);
+        }
+
+        internal static bool Download(string url, string destPath, long expectedSize, Action<long, long> onProgress, CancellationToken token, out string error)
+        {
             error = "";
             string normalized = NormalizeHttpUrl(url);
             if (normalized.Length == 0) { error = "更新清单缺少有效的安装包下载地址。"; return false; }
+            if (token.IsCancellationRequested) { error = ""; return false; }
             string part = destPath + ".part";
             try
             {
@@ -408,48 +418,104 @@ namespace LoLCoach.Desktop
                 req.KeepAlive = false;
                 req.Proxy = null;
                 req.UserAgent = "LOLCoach/" + Program.ExpectedVersion + " (+https://github.com/Messiitb/LOL-Coach)";
-                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
-                using (Stream input = resp.GetResponseStream())
-                using (FileStream output = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None))
+                using (token.Register(delegate { try { req.Abort(); } catch { } }))
                 {
-                    long total = resp.ContentLength > 0 ? resp.ContentLength : expectedSize;
-                    byte[] buffer = new byte[131072];
-                    long received = 0;
-                    DateTime lastReport = DateTime.MinValue;
-                    int n;
-                    while ((n = input.Read(buffer, 0, buffer.Length)) > 0)
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (Stream input = resp.GetResponseStream())
+                    using (FileStream output = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None))
                     {
-                        output.Write(buffer, 0, n);
-                        received += n;
-                        if (onProgress != null)
+                        long total = resp.ContentLength > 0 ? resp.ContentLength : expectedSize;
+                        byte[] buffer = new byte[131072];
+                        long received = 0;
+                        DateTime lastReport = DateTime.MinValue;
+                        int n;
+                        while ((n = ReadWithCancellation(input, buffer, token)) > 0)
                         {
-                            DateTime now = DateTime.UtcNow;
-                            if ((now - lastReport).TotalMilliseconds >= 250)
+                            if (token.IsCancellationRequested) throw new OperationCanceledException(token);
+                            output.Write(buffer, 0, n);
+                            received += n;
+                            if (onProgress != null)
                             {
-                                lastReport = now;
-                                onProgress(received, total);
+                                DateTime now = DateTime.UtcNow;
+                                if ((now - lastReport).TotalMilliseconds >= 250)
+                                {
+                                    lastReport = now;
+                                    onProgress(received, total);
+                                }
                             }
                         }
+                        if (token.IsCancellationRequested) throw new OperationCanceledException(token);
+                        if (onProgress != null) onProgress(received, total);
+                        if (expectedSize > 0 && received != expectedSize)
+                        {
+                            error = "下载的安装包大小与更新清单不一致（可能下载不完整），请重试。";
+                            output.Close();
+                            try { File.Delete(part); } catch { }
+                            return false;
+                        }
                     }
-                    if (onProgress != null) onProgress(received, total);
-                    if (expectedSize > 0 && received != expectedSize)
-                    {
-                        error = "下载的安装包大小与更新清单不一致（可能下载不完整），请重试。";
-                        output.Close();
-                        try { File.Delete(part); } catch { }
-                        return false;
-                    }
+                }
+                if (token.IsCancellationRequested)
+                {
+                    error = "";
+                    try { if (File.Exists(part)) File.Delete(part); } catch { }
+                    return false;
                 }
                 if (File.Exists(destPath)) File.Delete(destPath);
                 File.Move(part, destPath);
                 return true;
             }
+            catch (OperationCanceledException)
+            {
+                try { if (File.Exists(part)) File.Delete(part); } catch { }
+                error = "";
+                return false;
+            }
+            catch (WebException wex)
+            {
+                try { if (File.Exists(part)) File.Delete(part); } catch { }
+                if (token.IsCancellationRequested || wex.Status == WebExceptionStatus.RequestCanceled)
+                {
+                    error = "";
+                    return false;
+                }
+                error = "下载更新失败：" + DescribeNetError(wex);
+                return false;
+            }
             catch (Exception ex)
             {
                 try { if (File.Exists(part)) File.Delete(part); } catch { }
+                if (token.IsCancellationRequested)
+                {
+                    error = "";
+                    return false;
+                }
                 error = "下载更新失败：" + DescribeNetError(ex);
                 return false;
             }
+        }
+
+        private static int ReadWithCancellation(Stream input, byte[] buffer, CancellationToken token)
+        {
+            // 每 250ms 检查一次取消标记，同时在 token 取消时通过 HttpWebRequest.Abort 中断底层读取。
+            Task<int> read = input.ReadAsync(buffer, 0, buffer.Length, token);
+            while (!read.IsCompleted)
+            {
+                if (token.IsCancellationRequested)
+                {
+                    try { read.Wait(50); } catch { }
+                    throw new OperationCanceledException(token);
+                }
+                try
+                {
+                    if (read.Wait(250)) break;
+                }
+                catch (AggregateException)
+                {
+                    if (token.IsCancellationRequested) throw new OperationCanceledException(token);
+                }
+            }
+            return read.GetAwaiter().GetResult();
         }
 
         internal static bool VerifyFile(string path, long expectedSize, string expectedSha256, out string actualSha256, out string error)
@@ -561,6 +627,10 @@ namespace LoLCoach.Desktop
 $ErrorActionPreference = 'Continue'
 function Write-Log([string]$m) { try { Add-Content -LiteralPath $Log -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $m) -Encoding UTF8 } catch {} }
 Write-Log ('updater start pid=' + $AppPid + ' root=' + $Root + ' stage=' + $Stage)
+try {
+  $pending = Join-Path (Join-Path (Join-Path $Root 'live-coach-data') 'update') 'pending-update.json'
+  if (Test-Path -LiteralPath $pending) { Remove-Item -LiteralPath $pending -Force -ErrorAction SilentlyContinue }
+} catch {}
 $oldPid = 0
 try { $oldPid = [int]$AppPid } catch { $oldPid = 0 }
 if ($oldPid -gt 0) {
@@ -632,6 +702,208 @@ exit 0
                 error = "无法启动更新安装程序：" + ex.Message;
                 return false;
             }
+        }
+
+        internal sealed class DesktopUpdateSettings
+        {
+            internal bool AutoCheck = true;
+            internal string IgnoredVersion = "";
+            internal string LastCheckAt = "";
+            internal UpdateInfo LastResult = null;
+        }
+
+        private static readonly object SettingsLock = new object();
+
+        internal static string UpdateDir(string root)
+        {
+            return Path.Combine(root, "live-coach-data", "update");
+        }
+
+        internal static string SettingsPath(string root)
+        {
+            return Path.Combine(UpdateDir(root), "update-settings.json");
+        }
+
+        internal static string PendingPath(string root)
+        {
+            return Path.Combine(UpdateDir(root), "pending-update.json");
+        }
+
+        private static bool GetBoolValue(Dictionary<string, object> dict, string key, bool fallback)
+        {
+            object value;
+            if (dict == null || !dict.TryGetValue(key, out value) || value == null) return fallback;
+            try
+            {
+                if (value is bool) return (bool)value;
+                string text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+                bool parsed;
+                if (bool.TryParse(text.Trim(), out parsed)) return parsed;
+                if (text.Trim() == "1") return true;
+                if (text.Trim() == "0") return false;
+            }
+            catch { }
+            return fallback;
+        }
+
+        internal static DesktopUpdateSettings LoadSettings(string root)
+        {
+            DesktopUpdateSettings settings = new DesktopUpdateSettings();
+            lock (SettingsLock)
+            {
+                try
+                {
+                    string path = SettingsPath(root);
+                    if (!File.Exists(path)) return settings;
+                    JavaScriptSerializer ser = new JavaScriptSerializer();
+                    ser.MaxJsonLength = 4 * 1024 * 1024;
+                    Dictionary<string, object> dict = ser.DeserializeObject(File.ReadAllText(path, Encoding.UTF8)) as Dictionary<string, object>;
+                    if (dict == null) return settings;
+                    settings.AutoCheck = GetBoolValue(dict, "autoCheck", true);
+                    string ignored = GetStringValue(dict, "ignoredVersion").Trim();
+                    if (ignored.StartsWith("v", StringComparison.OrdinalIgnoreCase)) ignored = ignored.Substring(1);
+                    settings.IgnoredVersion = IsValidVersion(ignored) ? ignored : "";
+                    settings.LastCheckAt = GetStringValue(dict, "lastCheckAt").Trim();
+                    object lastResultRaw;
+                    dict.TryGetValue("lastResult", out lastResultRaw);
+                    Dictionary<string, object> lastResultDict = lastResultRaw as Dictionary<string, object>;
+                    if (lastResultDict != null)
+                    {
+                        string parseError;
+                        UpdateInfo info = ParseManifest(ser.Serialize(lastResultDict), out parseError);
+                        if (info != null && CompareVersions(info.Version, Program.ExpectedVersion) > 0) settings.LastResult = info;
+                    }
+                }
+                catch { }
+            }
+            return settings;
+        }
+
+        internal static bool SaveSettings(string root, DesktopUpdateSettings settings, out string error)
+        {
+            error = "";
+            try
+            {
+                lock (SettingsLock)
+                {
+                    string dir = UpdateDir(root);
+                    Directory.CreateDirectory(dir);
+                    Dictionary<string, object> dict = new Dictionary<string, object>();
+                    dict["autoCheck"] = settings.AutoCheck;
+                    dict["ignoredVersion"] = settings.IgnoredVersion ?? "";
+                    dict["lastCheckAt"] = settings.LastCheckAt ?? "";
+                    if (settings.LastResult != null)
+                    {
+                        Dictionary<string, object> info = new Dictionary<string, object>();
+                        info["version"] = settings.LastResult.Version;
+                        info["title"] = settings.LastResult.Title;
+                        info["notes"] = settings.LastResult.Notes.ToArray();
+                        info["url"] = settings.LastResult.Url;
+                        info["sha256"] = settings.LastResult.Sha256;
+                        info["pageUrl"] = settings.LastResult.PageUrl;
+                        info["publishedAt"] = settings.LastResult.PublishedAt;
+                        info["size"] = settings.LastResult.Size;
+                        dict["lastResult"] = info;
+                    }
+                    string json = new JavaScriptSerializer().Serialize(dict);
+                    string path = SettingsPath(root);
+                    string tmp = path + ".tmp";
+                    File.WriteAllText(tmp, json, new UTF8Encoding(false));
+                    if (File.Exists(path)) File.Delete(path);
+                    File.Move(tmp, path);
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        internal static bool SavePendingUpdate(string root, string version, string stageAppRoot, string zipPath, out string error)
+        {
+            error = "";
+            try
+            {
+                string dir = UpdateDir(root);
+                Directory.CreateDirectory(dir);
+                Dictionary<string, object> dict = new Dictionary<string, object>();
+                dict["version"] = version;
+                dict["stage"] = stageAppRoot;
+                dict["zip"] = zipPath;
+                dict["createdAt"] = DateTime.Now.ToString("o");
+                File.WriteAllText(PendingPath(root), new JavaScriptSerializer().Serialize(dict), new UTF8Encoding(false));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = "无法保存待安装更新记录：" + ex.Message;
+                return false;
+            }
+        }
+
+        private static bool IsUnderDirectory(string path, string dir)
+        {
+            try
+            {
+                string fullDir = Path.GetFullPath(dir).TrimEnd('\\') + "\\";
+                string fullPath = Path.GetFullPath(path);
+                return fullPath.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        internal static bool TryApplyPendingOnStartup(string root)
+        {
+            string pendingPath = PendingPath(root);
+            if (!File.Exists(pendingPath)) return false;
+            string updateDir = UpdateDir(root);
+            try
+            {
+                Dictionary<string, object> dict = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(pendingPath, Encoding.UTF8)) as Dictionary<string, object>;
+                if (dict == null) { try { File.Delete(pendingPath); } catch { } return false; }
+                string version = GetStringValue(dict, "version").Trim();
+                if (version.StartsWith("v", StringComparison.OrdinalIgnoreCase)) version = version.Substring(1);
+                string stage = GetStringValue(dict, "stage").Trim();
+                string zip = GetStringValue(dict, "zip").Trim();
+                bool valid = IsValidVersion(version)
+                    && CompareVersions(version, Program.ExpectedVersion) > 0
+                    && stage.Length > 0 && IsUnderDirectory(stage, updateDir)
+                    && File.Exists(Path.Combine(stage, "runtime\\node.exe"))
+                    && File.Exists(Path.Combine(stage, "live-coach\\server.mjs"))
+                    && zip.Length > 0 && IsUnderDirectory(zip, updateDir) && File.Exists(zip);
+                if (!valid)
+                {
+                    try { File.Delete(pendingPath); } catch { }
+                    return false;
+                }
+                string error;
+                bool launched = LaunchApply(root, stage, Process.GetCurrentProcess().Id, Application.ExecutablePath, zip, out error);
+                if (!launched) return false;
+                return true;
+            }
+            catch
+            {
+                try { File.Delete(pendingPath); } catch { }
+                return false;
+            }
+        }
+
+        internal static Dictionary<string, object> InfoPayload(UpdateInfo info)
+        {
+            Dictionary<string, object> d = new Dictionary<string, object>();
+            d["version"] = info.Version;
+            d["latestVersion"] = info.Version;
+            d["title"] = info.Title;
+            d["notes"] = info.Notes.ToArray();
+            d["size"] = info.Size;
+            d["url"] = info.Url;
+            d["pageUrl"] = info.PageUrl;
+            d["publishedAt"] = info.PublishedAt;
+            d["sha256"] = info.Sha256;
+            d["fileName"] = "LOL-Coach-v" + info.Version + "-win-x64.zip";
+            return d;
         }
 
         internal static void RunSelfTest(string[] args)
@@ -1070,6 +1342,16 @@ exit 0
         private bool _closeToTray = true;
         private string _themeMode = "light";
         private volatile bool _updateApplying;
+        private readonly string _updateDir;
+        private UpdateManager.DesktopUpdateSettings _updateSettings;
+        private CancellationTokenSource _updateCts;
+        private UpdateInfo _updateAvailable;
+        private UpdateInfo _readyInfo;
+        private string _readyAppRoot;
+        private string _readyZipPath;
+        private volatile bool _updateReady;
+        private bool _updateLaterAck;
+        private bool _autoCheckStarted;
 
         internal MainForm(string root)
         {
@@ -1079,6 +1361,9 @@ exit 0
             _workDir = Path.Combine(root, "live-coach");
             _dataDir = Path.Combine(root, "live-coach-data", "desktop-webview2");
             _logFile = Path.Combine(root, "live-coach-data", "desktop.log");
+            _updateDir = UpdateManager.UpdateDir(root);
+            _updateSettings = UpdateManager.LoadSettings(root);
+            _updateAvailable = _updateSettings.LastResult;
 
             SuspendLayout();
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -1169,6 +1454,7 @@ exit 0
             UpdateMaximizedBounds();
             RefreshShopHotkeys(true);
             if (_hotkeyTimer != null) _hotkeyTimer.Start();
+            StartAutoUpdateCheck();
             await InitializeUiAsync();
         }
 
@@ -1688,6 +1974,8 @@ exit 0
                     break;
                 case "desktop-ready":
                     SendHudState(_hudBriefOpen, null, true);
+                    SendShopState();
+                    SendUpdateState();
                     break;
                 case "overlay-show":
                     ShowOverlay();
@@ -1714,6 +2002,26 @@ exit 0
                 case "update-install":
                     RunUpdateInstall();
                     break;
+                case "update-cancel":
+                    RunUpdateCancel();
+                    break;
+                case "update-ignore":
+                    IgnoreUpdateVersion(null);
+                    break;
+                case "update-query":
+                    SendUpdateState();
+                    break;
+                case "update-restart":
+                    RunUpdateRestart();
+                    break;
+                case "update-later":
+                    RunUpdateLater();
+                    break;
+            }
+            if (message.StartsWith("update-auto-check:", StringComparison.Ordinal))
+            {
+                SetAutoUpdateCheck(message.EndsWith(":1") || message.EndsWith(":on"));
+                return;
             }
         }
 
@@ -2024,10 +2332,28 @@ exit 0
                 try
                 {
                     _overlay.PostState(_hudBriefOpen, _shopOpen, _econVisible, _lolOverlayOpen);
+                    // 计分板中轴经济徽章的几何依赖 game.cfg 的 HUD.GlobalScale / MirroredScoreboard；
+                    // 每次推状态（就绪、按住/松开 Tab、设置变化）都带上当前几何，页面按原生计分板行位置绘制。
+                    _overlay.PostGeometry(_overlay.Width, _overlay.Height, _gameConfigScale, _gameConfigMirrored);
                 }
                 catch (Exception ex) { Log("push overlay state failed: " + ex.Message); }
             }
             SendHudState(_hudBriefOpen, null, true);
+            SendShopState();
+        }
+
+        private void SendShopState()
+        {
+            // 把商店开关同步给主窗口：主窗口据此显示/隐藏「装备进度」推荐板块。
+            if (_webView == null || _webView.CoreWebView2 == null) return;
+            try
+            {
+                _webView.CoreWebView2.PostWebMessageAsString("shop-open:" + (_shopOpen ? "1" : "0"));
+            }
+            catch (Exception ex)
+            {
+                Log("post shop state failed: " + ex.Message);
+            }
         }
 
         private void SendLolOverlayState()
@@ -2195,6 +2521,7 @@ exit 0
             _shopOpen = false;
             _shopGameLinked = false;
             _econVisible = false;
+            SendShopState();
             GameOverlayForm hiding = _overlay;
             if (_lolOverlayOpen)
             {
@@ -2288,6 +2615,7 @@ exit 0
                 _econVisible = false;
                 _lolOverlayOpen = false;
                 CloseShop();
+                SendShopState();
                 Log("overlay closed");
             }
         }
@@ -2314,7 +2642,10 @@ exit 0
             if (_shopOpen && _shopGameLinked && (!inGame || (escDown && !_escWasDown)))
                 CloseShop();
             bool wantEconomy = inGame && tabDown && _overlay != null && !_overlay.IsDisposed;
-            if (wantEconomy != _econVisible)
+            // 按住 Tab 期间持续（2 秒节流 + mtime 缓存）重读 game.cfg；玩家在游戏里改了 HUD 缩放/镜像也能跟上。
+            bool hudChanged = false;
+            if (wantEconomy) hudChanged = RefreshGameHudSettings(false);
+            if (wantEconomy != _econVisible || (wantEconomy && hudChanged))
             {
                 _econVisible = wantEconomy;
                 PushOverlayState();
@@ -2340,11 +2671,11 @@ exit 0
             _escWasDown = escDown;
         }
 
-        /// <summary>读取游戏 game.cfg 的 HUD.GlobalScale / MirroredScoreboard（用于原生计分板命中几何），带 2 秒探测与 mtime 缓存。</summary>
-        private void RefreshGameHudSettings(bool force)
+        /// <summary>读取游戏 game.cfg 的 HUD.GlobalScale / MirroredScoreboard（用于原生计分板命中几何与经济徽章定位），带 2 秒探测与 mtime 缓存；返回设置值是否发生变化。</summary>
+        private bool RefreshGameHudSettings(bool force)
         {
             DateTime nowUtc = DateTime.UtcNow;
-            if (!force && nowUtc < _gameConfigNextProbeUtc) return;
+            if (!force && nowUtc < _gameConfigNextProbeUtc) return false;
             _gameConfigNextProbeUtc = nowUtc.AddSeconds(2);
             try
             {
@@ -2390,13 +2721,13 @@ exit 0
                 if (cfgPath == null)
                 {
                     Log("hud settings not found: game.cfg not located");
-                    return;
+                    return false;
                 }
                 DateTime stamp = File.GetLastWriteTimeUtc(cfgPath);
-                if (string.Equals(cfgPath, _gameConfigPath, StringComparison.OrdinalIgnoreCase) && stamp == _gameConfigStamp) return;
+                if (string.Equals(cfgPath, _gameConfigPath, StringComparison.OrdinalIgnoreCase) && stamp == _gameConfigStamp) return false;
                 string[] lines;
                 try { lines = File.ReadAllLines(cfgPath); }
-                catch (Exception ex) { Log("hud settings read failed: " + ex.Message); return; }
+                catch (Exception ex) { Log("hud settings read failed: " + ex.Message); return false; }
                 string section = "";
                 float scale = 0f;
                 bool mirrored = false;
@@ -2427,12 +2758,14 @@ exit 0
                 }
                 _gameConfigPath = cfgPath;
                 _gameConfigStamp = stamp;
+                bool changed = _gameConfigScale != scale || _gameConfigMirrored != mirrored;
                 _gameConfigScale = scale;
                 _gameConfigMirrored = mirrored;
                 Log("hud settings read: GlobalScale=" + scale.ToString(CultureInfo.InvariantCulture)
                     + " MirroredScoreboard=" + (mirrored ? "1" : "0") + " path=" + cfgPath);
+                return changed;
             }
-            catch (Exception ex) { Log("hud settings probe failed: " + ex.Message); }
+            catch (Exception ex) { Log("hud settings probe failed: " + ex.Message); return false; }
         }
 
         private sealed class ShopHotkeyBinding
@@ -2829,12 +3162,186 @@ exit 0
         private void FailUpdate(string message)
         {
             _updateApplying = false;
+            if (_updateCts != null) { try { _updateCts.Dispose(); } catch { } _updateCts = null; }
             Log("update failed: " + message);
             Dictionary<string, object> payload = new Dictionary<string, object>();
             payload["kind"] = "update-progress";
             payload["stage"] = "error";
             payload["message"] = message;
             SendUpdateJson(payload);
+        }
+
+        private bool LastAutoCheckToday()
+        {
+            string raw = _updateSettings != null ? _updateSettings.LastCheckAt : "";
+            if (string.IsNullOrEmpty(raw)) return false;
+            DateTime dt;
+            if (!DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out dt)) return false;
+            return dt.ToLocalTime().Date == DateTime.Today;
+        }
+
+        private void SaveUpdateSettingsQuiet()
+        {
+            string error;
+            if (!UpdateManager.SaveSettings(_root, _updateSettings, out error))
+                Log("save update settings failed: " + error);
+        }
+
+        private void PostUi(Action action)
+        {
+            if (action == null) return;
+            try
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                if (InvokeRequired) BeginInvoke(action); else action();
+            }
+            catch { }
+        }
+
+        private void StartAutoUpdateCheck()
+        {
+            if (_autoCheckStarted) return;
+            _autoCheckStarted = true;
+            Log("auto update check scheduled in 10s");
+            Task.Run(async delegate
+            {
+                try { await Task.Delay(10000); } catch { return; }
+                PostUi(new Action(delegate
+                {
+                    if (_closing) return;
+                    if (!_updateSettings.AutoCheck) { Log("auto update check skipped: disabled"); return; }
+                    if (LastAutoCheckToday()) { Log("auto update check skipped: already checked today"); return; }
+                    RunAutoUpdateCheck();
+                }));
+            });
+        }
+
+        private void RunAutoUpdateCheck()
+        {
+            if (_closing || _updateApplying) return;
+            if (!_updateSettings.AutoCheck) return;
+            if (LastAutoCheckToday()) return;
+            _updateSettings.LastCheckAt = DateTime.Now.ToString("o", CultureInfo.InvariantCulture);
+            SaveUpdateSettingsQuiet();
+            Log("auto update check started");
+            string manifestUrl = UpdateManager.ManifestUrl();
+            Task.Run(delegate
+            {
+                UpdateCheckOutcome outcome = UpdateManager.Check(manifestUrl);
+                PostUi(delegate { ApplyCheckOutcome(outcome, true); });
+            });
+        }
+
+        private Dictionary<string, object> BuildCheckPayload(UpdateCheckOutcome outcome, bool auto)
+        {
+            Dictionary<string, object> payload = new Dictionary<string, object>();
+            payload["kind"] = "update-result";
+            payload["ok"] = outcome.Ok;
+            payload["online"] = true;
+            payload["currentVersion"] = Program.ExpectedVersion;
+            payload["hasUpdate"] = outcome.Ok && outcome.HasUpdate;
+            payload["desktop"] = true;
+            payload["auto"] = auto;
+            payload["autoCheck"] = _updateSettings.AutoCheck;
+            payload["ignoredVersion"] = _updateSettings.IgnoredVersion ?? "";
+            payload["lastCheckAt"] = _updateSettings.LastCheckAt ?? "";
+            payload["ignored"] = false;
+            if (!outcome.Ok)
+            {
+                payload["latestVersion"] = "";
+                payload["message"] = "检查更新失败：" + outcome.Error;
+                payload["error"] = outcome.Error;
+                payload["code"] = outcome.ErrorCode;
+            }
+            else
+            {
+                UpdateInfo info = outcome.Info;
+                payload["latestVersion"] = info.Version;
+                payload["title"] = info.Title;
+                payload["notes"] = info.Notes.ToArray();
+                payload["size"] = info.Size;
+                payload["pageUrl"] = info.PageUrl;
+                payload["publishedAt"] = info.PublishedAt;
+                payload["url"] = info.Url;
+                payload["fileName"] = "LOL-Coach-v" + info.Version + "-win-x64.zip";
+                payload["ignored"] = string.Equals(_updateSettings.IgnoredVersion ?? "", info.Version, StringComparison.OrdinalIgnoreCase);
+                payload["message"] = outcome.HasUpdate
+                    ? ("发现新版本 v" + info.Version + "（当前 v" + Program.ExpectedVersion + "）")
+                    : ("当前已是最新版本 v" + Program.ExpectedVersion);
+            }
+            return payload;
+        }
+
+        private void ApplyCheckOutcome(UpdateCheckOutcome outcome, bool auto)
+        {
+            if (outcome.Ok)
+            {
+                if (outcome.HasUpdate)
+                {
+                    _updateAvailable = outcome.Info;
+                    _updateSettings.LastResult = outcome.Info;
+                }
+                else
+                {
+                    _updateAvailable = null;
+                    _updateSettings.LastResult = null;
+                }
+                SaveUpdateSettingsQuiet();
+            }
+            if (auto)
+            {
+                Log("auto update check " + (outcome.Ok
+                    ? ("ok latest=" + outcome.Info.Version + " hasUpdate=" + (outcome.HasUpdate ? "1" : "0"))
+                    : ("failed: " + outcome.Error)));
+                SendUpdateState();
+                return;
+            }
+            if (!outcome.Ok) Log("update check failed: " + outcome.Error);
+            else Log("update check ok: latest=" + outcome.Info.Version + " hasUpdate=" + (outcome.HasUpdate ? "1" : "0"));
+            SendUpdateJson(BuildCheckPayload(outcome, false));
+            SendUpdateState();
+        }
+
+        private void SendUpdateState()
+        {
+            PostUi(delegate
+            {
+                Dictionary<string, object> payload = new Dictionary<string, object>();
+                payload["kind"] = "update-state";
+                payload["currentVersion"] = Program.ExpectedVersion;
+                payload["autoCheck"] = _updateSettings.AutoCheck;
+                payload["ignoredVersion"] = _updateSettings.IgnoredVersion ?? "";
+                payload["lastCheckAt"] = _updateSettings.LastCheckAt ?? "";
+                payload["laterAck"] = _updateLaterAck;
+                bool hasNewer = _updateAvailable != null && UpdateManager.CompareVersions(_updateAvailable.Version, Program.ExpectedVersion) > 0;
+                payload["available"] = hasNewer ? UpdateManager.InfoPayload(_updateAvailable) : null;
+                bool ready = _updateReady && _readyInfo != null;
+                payload["ready"] = ready ? UpdateManager.InfoPayload(_readyInfo) : null;
+                SendUpdateJson(payload);
+            });
+        }
+
+        private void SetAutoUpdateCheck(bool on)
+        {
+            if (_updateSettings.AutoCheck != on)
+            {
+                _updateSettings.AutoCheck = on;
+                SaveUpdateSettingsQuiet();
+                Log("auto update check preference=" + (on ? "on" : "off"));
+            }
+            SendUpdateState();
+        }
+
+        private void IgnoreUpdateVersion(string version)
+        {
+            string v = version;
+            if (string.IsNullOrEmpty(v) && _updateAvailable != null) v = _updateAvailable.Version;
+            v = (v ?? "").Trim().TrimStart('v', 'V');
+            if (v.Length == 0) return;
+            _updateSettings.IgnoredVersion = v;
+            SaveUpdateSettingsQuiet();
+            Log("update version ignored: " + v);
+            SendUpdateState();
         }
 
         private void RunUpdateCheck()
@@ -2845,43 +3352,67 @@ exit 0
             Task.Run(delegate
             {
                 UpdateCheckOutcome outcome = UpdateManager.Check(manifestUrl);
-                Dictionary<string, object> payload = new Dictionary<string, object>();
-                payload["kind"] = "update-result";
-                payload["ok"] = outcome.Ok;
-                payload["online"] = true;
-                payload["currentVersion"] = Program.ExpectedVersion;
-                payload["hasUpdate"] = outcome.Ok && outcome.HasUpdate;
-                payload["desktop"] = true;
-                if (!outcome.Ok)
-                {
-                    payload["latestVersion"] = "";
-                    payload["message"] = "检查更新失败：" + outcome.Error;
-                    payload["error"] = outcome.Error;
-                    payload["code"] = outcome.ErrorCode;
-                    Log("update check failed: " + outcome.Error);
-                }
-                else
-                {
-                    UpdateInfo info = outcome.Info;
-                    payload["latestVersion"] = info.Version;
-                    payload["title"] = info.Title;
-                    payload["notes"] = info.Notes.ToArray();
-                    payload["size"] = info.Size;
-                    payload["pageUrl"] = info.PageUrl;
-                    payload["publishedAt"] = info.PublishedAt;
-                    payload["message"] = outcome.HasUpdate
-                        ? ("发现新版本 v" + info.Version + "（当前 v" + Program.ExpectedVersion + "）")
-                        : ("当前已是最新版本 v" + Program.ExpectedVersion);
-                    Log("update check ok: latest=" + info.Version + " hasUpdate=" + (outcome.HasUpdate ? "1" : "0"));
-                }
-                SendUpdateJson(payload);
+                PostUi(delegate { ApplyCheckOutcome(outcome, false); });
             });
+        }
+
+        private void RunUpdateCancel()
+        {
+            if (!_updateApplying || _updateReady) return;
+            CancellationTokenSource cts = _updateCts;
+            if (cts == null) return;
+            Log("update cancel requested");
+            try { cts.Cancel(); } catch { }
+        }
+
+        private void HandleUpdateCancelled()
+        {
+            _updateApplying = false;
+            if (_updateCts != null) { try { _updateCts.Dispose(); } catch { } _updateCts = null; }
+            Log("update download cancelled");
+            PostUi(delegate
+            {
+                SendUpdateState();
+                SendUpdateStage("cancelled", "已取消下载。", 0, 0, 0);
+            });
+        }
+
+        private void RunUpdateLater()
+        {
+            if (!_updateReady) return;
+            _updateLaterAck = true;
+            Log("update deferred to next startup");
+            SendUpdateStage("later", "已保存更新，下次启动软件时会自动完成安装并重启。", 100, _readyInfo.Size, _readyInfo.Size);
+        }
+
+        private void RunUpdateRestart()
+        {
+            if (_updateApplying || !_updateReady || _readyInfo == null) return;
+            _updateApplying = true;
+            Log("update restart requested");
+            SendUpdateStage("installing", "正在安装更新并重启软件…", 100, _readyInfo.Size, _readyInfo.Size);
+            string applyError = "";
+            bool launched = UpdateManager.LaunchApply(_root, _readyAppRoot, Process.GetCurrentProcess().Id, Application.ExecutablePath, _readyZipPath, out applyError);
+            if (!launched)
+            {
+                FailUpdate(applyError);
+                return;
+            }
+            try { Thread.Sleep(300); } catch { }
+            _exiting = true;
+            _updateApplying = false;
+            Log("update v" + _readyInfo.Version + " applying; exiting for restart");
+            try { Close(); } catch { try { Application.Exit(); } catch { } }
         }
 
         private void RunUpdateInstall()
         {
             if (_updateApplying) return;
+            if (_updateReady) { RunUpdateRestart(); return; }
             _updateApplying = true;
+            _updateLaterAck = false;
+            _updateCts = new CancellationTokenSource();
+            CancellationToken token = _updateCts.Token;
             Log("update install requested");
             Task.Run(delegate
             {
@@ -2906,55 +3437,72 @@ exit 0
                         FailUpdate("更新清单缺少 SHA256 校验值，无法验证安装包，已停止更新。");
                         return;
                     }
-                    string updateDir = Path.Combine(_root, "live-coach-data", "update");
-                    Directory.CreateDirectory(updateDir);
-                    string zipPath = Path.Combine(updateDir, "download-v" + info.Version + ".zip");
+                    if (token.IsCancellationRequested) { HandleUpdateCancelled(); return; }
+                    Directory.CreateDirectory(_updateDir);
+                    string zipPath = Path.Combine(_updateDir, "download-v" + info.Version + ".zip");
+                    PostUi(delegate
+                    {
+                        _updateAvailable = info;
+                        _updateSettings.LastResult = info;
+                        SaveUpdateSettingsQuiet();
+                    });
                     SendUpdateStage("downloading", "正在下载新版本 v" + info.Version + "…", 0, 0, info.Size);
                     Action<long, long> progress = delegate(long received, long total)
                     {
+                        if (token.IsCancellationRequested) return;
                         int pct = total > 0 ? (int)Math.Min(100, received * 100 / total) : -1;
                         SendUpdateStage("downloading", "正在下载新版本 v" + info.Version + "…", pct, received, total);
                     };
                     string downloadError = "";
-                    bool downloaded = UpdateManager.Download(info.Url, zipPath, info.Size, progress, out downloadError);
-                    if (!downloaded) { FailUpdate(downloadError); return; }
+                    bool downloaded = UpdateManager.Download(info.Url, zipPath, info.Size, progress, token, out downloadError);
+                    if (!downloaded)
+                    {
+                        if (token.IsCancellationRequested) { HandleUpdateCancelled(); return; }
+                        FailUpdate(downloadError);
+                        return;
+                    }
+                    if (token.IsCancellationRequested) { HandleUpdateCancelled(); return; }
                     SendUpdateStage("verifying", "下载完成，正在校验更新包（SHA256）…", 100, info.Size, info.Size);
                     string actualHash = "";
                     string verifyError = "";
                     bool verified = UpdateManager.VerifyFile(zipPath, info.Size, info.Sha256, out actualHash, out verifyError);
                     if (!verified) { FailUpdate(verifyError); return; }
+                    if (token.IsCancellationRequested) { HandleUpdateCancelled(); return; }
                     SendUpdateStage("extracting", "校验通过，正在解压更新包…", 100, info.Size, info.Size);
-                    string stagingDir = Path.Combine(updateDir, "staging-v" + info.Version);
+                    string stagingDir = Path.Combine(_updateDir, "staging-v" + info.Version);
                     string extractError = "";
                     string appRoot = UpdateManager.ExtractAndLocate(zipPath, stagingDir, out extractError);
                     if (appRoot == null) { FailUpdate(extractError); return; }
-                    string restartExe = Application.ExecutablePath;
-                    int pid = Process.GetCurrentProcess().Id;
-                    string applyError = "";
-                    bool launched = UpdateManager.LaunchApply(_root, appRoot, pid, restartExe, zipPath, out applyError);
-                    if (!launched) { FailUpdate(applyError); return; }
-                    Log("update v" + info.Version + " staged at " + appRoot + "; restarting via apply-update.ps1");
-                    SendUpdateStage("installing", "下载并校验完成，正在安装并重启软件…", 100, info.Size, info.Size);
-                    try { Thread.Sleep(500); } catch { }
-                    try
+                    if (token.IsCancellationRequested) { HandleUpdateCancelled(); return; }
+                    string markerError = "";
+                    if (!UpdateManager.SavePendingUpdate(_root, info.Version, appRoot, zipPath, out markerError))
                     {
-                        BeginInvoke(new Action(delegate
-                        {
-                            _exiting = true;
-                            _updateApplying = false;
-                            try { Close(); } catch { try { Application.Exit(); } catch { } }
-                        }));
+                        FailUpdate(markerError);
+                        return;
                     }
-                    catch
+                    _readyAppRoot = appRoot;
+                    _readyZipPath = zipPath;
+                    _readyInfo = info;
+                    _updateReady = true;
+                    _updateAvailable = info;
+                    _updateApplying = false;
+                    if (_updateCts != null) { try { _updateCts.Dispose(); } catch { } _updateCts = null; }
+                    Log("update v" + info.Version + " ready at " + appRoot);
+                    PostUi(delegate
                     {
-                        _exiting = true;
-                        _updateApplying = false;
-                        try { Close(); } catch { }
-                    }
+                        _updateLaterAck = false;
+                        SendUpdateState();
+                        SendUpdateStage("ready", "更新包已下载并校验完成，可以立即重启安装。", 100, info.Size, info.Size);
+                    });
+                }
+                catch (OperationCanceledException)
+                {
+                    HandleUpdateCancelled();
                 }
                 catch (Exception ex)
                 {
-                    FailUpdate("更新过程出错：" + ex.Message);
+                    if (token.IsCancellationRequested) HandleUpdateCancelled();
+                    else FailUpdate("更新过程出错：" + ex.Message);
                 }
             });
         }
@@ -3102,6 +3650,25 @@ exit 0
             catch (Exception ex)
             {
                 if (_log != null) _log("overlay post state failed: " + ex.Message);
+            }
+        }
+
+        /// <summary>把浮层几何（宽高、HUD.GlobalScale、MirroredScoreboard）发给页面，供 Tab 经济徽章对齐原生计分板。</summary>
+        internal void PostGeometry(int width, int height, float globalScale, bool mirrored)
+        {
+            if (_webView == null || _webView.CoreWebView2 == null) return;
+            try
+            {
+                string message = "overlay-geometry:"
+                    + width.ToString(CultureInfo.InvariantCulture) + ","
+                    + height.ToString(CultureInfo.InvariantCulture) + ","
+                    + globalScale.ToString("0.####", CultureInfo.InvariantCulture) + ","
+                    + (mirrored ? "1" : "0");
+                _webView.CoreWebView2.PostWebMessageAsString(message);
+            }
+            catch (Exception ex)
+            {
+                if (_log != null) _log("overlay post geometry failed: " + ex.Message);
             }
         }
 
@@ -3468,6 +4035,7 @@ exit 0
         private WebView2 _webView;
         private bool _initialized;
         private System.Windows.Forms.Timer _anchorTimer;
+        private int _contentHeight;
 
         internal BpCoachForm(CoreWebView2Environment env, string url)
         {
@@ -3478,7 +4046,7 @@ exit 0
             // 贴客户端左缘的窄浮窗：宽度按客户端左侧空位适配（1080p 常见 280px），高度跟随客户端。
             Width = 280;
             Height = 720;
-            MinimumSize = new Size(260, 480);
+            MinimumSize = new Size(260, 160);
             TopMost = true;
             ShowInTaskbar = false;
             MinimizeBox = false;
@@ -3515,12 +4083,14 @@ exit 0
             Rectangle wa = screen.WorkingArea;
             int gap = client.Left - wa.Left;
             // 常见 1920×1080 居中 1280×720 客户端：左侧空位 320，浮窗 280；否则保留至少 260。
+            // 高度适配页面内容：页面通过 bp-window-height:<CSS 像素> 消息回报自然高度；未回报前先跟随客户端高度。
             int width = Math.Min(280, Math.Max(260, gap - 8));
             int x = client.Left - width - 8;
             if (x < wa.Left) x = wa.Left;
             int top = Math.Max(wa.Top, client.Top);
-            int height = Math.Min(client.Height, wa.Bottom - top);
-            if (height < 480) height = Math.Min(480, wa.Bottom - wa.Top);
+            int maxHeight = Math.Max(160, wa.Bottom - top);
+            int desired = _contentHeight > 0 ? (int)Math.Round(_contentHeight * DeviceDpi / 96.0) : client.Height;
+            int height = Math.Min(maxHeight, Math.Max(160, desired));
             Rectangle target = new Rectangle(x, top, width, height);
             if (Bounds != target) Bounds = target;
         }
@@ -3563,6 +4133,18 @@ exit 0
                     if (message == "bp-window-close")
                     {
                         try { Close(); } catch { }
+                    }
+                    else if (message != null && message.StartsWith("bp-window-height:"))
+                    {
+                        int reported;
+                        if (int.TryParse(message.Substring("bp-window-height:".Length), out reported) && reported > 0)
+                        {
+                            if (_contentHeight != reported)
+                            {
+                                _contentHeight = reported;
+                                try { SnapToLeagueClient(); } catch { }
+                            }
+                        }
                     }
                 };
                 _webView.Source = new Uri(_url);

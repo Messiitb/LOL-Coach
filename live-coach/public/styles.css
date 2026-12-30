@@ -1507,20 +1507,6 @@ body.bp-standalone #bpView .btn.primary:hover { background: #fff; }
 body.bp-standalone #bpView .btn.ghost { border-color: rgba(255,255,255,.22); background: rgba(255,255,255,.05); color: #eaf3ff; }
 body.bp-standalone #bpView .btn.ghost:hover { border-color: rgba(255,255,255,.55); background: rgba(255,255,255,.09); }
 
-.bp-standalone-bar { display: none; }
-body.bp-standalone .bp-standalone-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  min-height: 58px; padding: 10px 24px; background: rgba(5, 22, 43, .97);
-  border-bottom: 1px solid rgba(196, 222, 250, .18);
-}
-.bpwin-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.bpwin-mark { width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.28); border-radius: 8px; color: #fff; background: rgba(255,255,255,.05); font-size: 12px; }
-.bpwin-brand strong { color: #fff; font-size: 16px; letter-spacing: .03em; }
-.bpwin-brand em { font-style: normal; font-size: 11px; color: #b7d7fb; border: 1px solid rgba(183,215,251,.3); border-radius: 999px; padding: 1px 8px; }
-.bpwin-actions { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.bpwin-note { color: #8da8c1; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bpwin-close { padding: 6px 12px; font-size: 12px; white-space: nowrap; }
-
 /* BP 页在独立窗内也采用深蓝白，避免金色只留在主窗口外面。 */
 body.bp-standalone #bpView {
   --gold: #eaf3ff;
@@ -1569,9 +1555,6 @@ body.bp-standalone #bpView .bp-rune-pill { border-color: rgba(255,255,255,.13); 
 
 @media (max-width: 720px) {
   body.bp-standalone #main { padding: 12px 12px 26px; }
-  .bp-standalone-bar { padding: 8px 12px; }
-  .bpwin-note { display: none; }
-  .bpwin-brand strong { font-size: 14px; }
   .bp-head-actions { max-width: none; justify-content: flex-start; }
 }
 
@@ -1640,39 +1623,43 @@ body.game-overlay-body { display: block !important; width: 100vw; height: 100vh;
 .game-overlay-body .go-brief.go-brief-good { border-left-color: #a9d2ff; }
 .game-overlay-body .go-brief.go-brief-good i { background: #a9d2ff; box-shadow: none; }
 
-/* 按住 Tab：实时经济估算 —— 左侧，贴住游戏计分板左缘；无暗幕，不压暗屏幕。
-   1080p 实测计分板约从 20vw（384px）开始、首行约 28.6vh；面板右缘留 8px 紧贴它。 */
+/* 按住 Tab：计分板中轴徽章（Seraphine 风格）——整层无背景、不压暗、不拦截鼠标；
+   顶部 3 枚（左队总额 / 差值 / 右队总额）+ 5 行差值，位置由 overlay.js 按原生计分板几何
+   （computeScoreboardGeometry）逐枚内联定位，边长随分辨率高度缩放，不用左侧经济小窗。 */
 .ov-econ-layer { position: absolute; inset: 0; z-index: 8; pointer-events: none; background: transparent; }
-.ov-econ-panel {
-  --ov-econ-w: clamp(236px, 14vw, 288px);
+.ov-econ-badge {
   position: absolute;
-  left: max(8px, calc(20vw - var(--ov-econ-w) - 8px));
-  top: clamp(216px, 26vh, 330px);
-  width: var(--ov-econ-w);
-  padding: 7px 9px 6px;
-  border: 1px solid rgba(170,211,248,.32);
-  border-radius: 10px;
-  background: rgba(4,20,41,.95);
-  box-shadow: 0 12px 30px rgba(0,0,0,.36);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid #627988;
+  border-radius: 2px;
+  background: rgba(3,16,22,.9608);
+  color: #e7cf89;
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-shadow: none;
+  font-variant-numeric: tabular-nums;
 }
-.ov-econ-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.ov-kicker { color: #a9c9ea; font-size: 8px; font-weight: 700; letter-spacing: .1em; }
-.ov-econ-head h2 { margin: 1px 0 0; color: #fff; font-size: 13px; line-height: 1.25; letter-spacing: .01em; }
-.ov-econ-head > small { margin-top: 3px; color: #9bb9d5; font-size: 7.5px; white-space: nowrap; }
-.ov-econ-total { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin: 5px 0 4px; padding: 4px 6px; border: 1px solid rgba(160,204,244,.16); border-radius: 6px; background: rgba(4,17,34,.55); color: #aecaec; font-size: 8px; }
-.ov-econ-total b { margin-left: 2px; color: #fff; font: 700 14px var(--num); letter-spacing: .01em; }
-.ov-econ-total em { flex: none; padding: 1.5px 5px; border-radius: 999px; border: 1px solid rgba(170,211,248,.25); color: #cfe6ff; font-style: normal; font-size: 8px; font-weight: 700; }
-.ov-econ-total em.is-down { border-color: rgba(255,197,197,.45); color: #ffc5c5; }
-.ov-econ-rows { display: flex; flex-direction: column; gap: 1px; }
-.ov-econ-row { display: grid; grid-template-columns: minmax(48px, 1fr) 42px 31px 42px 18px; align-items: center; gap: 2px; min-height: 21px; padding: 1.5px 0; border-top: 1px solid rgba(160,204,244,.1); }
-.ov-econ-role { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.ov-econ-role small { color: #aecaec; font-size: 9px; }
-.ov-econ-avatar { width: 17px; height: 17px; border-radius: 5px; object-fit: cover; border: 1px solid rgba(170,211,248,.22); background: #0b2d50; }
-.ov-econ-row > b { text-align: right; color: #fff; font: 700 10.5px var(--num); white-space: nowrap; }
-.ov-econ-row > em { text-align: center; color: #9bb9d5; font: 700 8px var(--num); font-style: normal; white-space: nowrap; }
-.ov-econ-row > em.is-up { color: #b7e4cd; }
-.ov-econ-row > em.is-down { color: #ffc5c5; }
-.ov-econ-note { margin: 4px 0 0; color: #8faecb; font-size: 7.5px; line-height: 1.45; }
+.ov-econ-badge.ov-econ-total { border-color: #a38d52; color: #e2ce8f; }
+.ov-econ-badge.is-lead, .ov-econ-arrow.is-lead { color: #94d7f2; }
+.ov-econ-badge.is-trail, .ov-econ-arrow.is-trail { color: #f19393; }
+.ov-econ-badge.is-even, .ov-econ-arrow.is-even { color: #e7cf89; }
+.ov-econ-badge.is-unknown, .ov-econ-arrow.is-unknown { color: #90a4af; }
+.ov-econ-arrow {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  pointer-events: none;
+  color: #e7cf89;
+  line-height: 0;
+}
+.ov-econ-arrow svg { display: block; width: 100%; height: 100%; }
 
 /* 原生计分板点击计时（按住 Tab 观察原生计分板上的点击，不绘制遮挡层、浮层始终鼠标穿透）。
    这里只保留左下角短暂、不可点击的状态提示；倒计时数值来自服务端对 gameData.gameTime 的计算。 */
@@ -1725,16 +1712,6 @@ body.game-overlay-body { display: block !important; width: 100vw; height: 100vh;
 body.bp-standalone { min-width: 0 !important; width: 100%; overflow-x: hidden; background: #04172c !important; }
 body.bp-standalone #main { max-width: none !important; padding: 8px 9px 16px !important; }
 body.bp-standalone #bpView { max-width: none !important; padding: 0 !important; }
-body.bp-standalone .bp-standalone-bar {
-  min-height: 42px; padding: 6px 9px; gap: 6px; background: rgba(4, 19, 38, .97);
-}
-body.bp-standalone .bpwin-brand { gap: 6px; }
-body.bp-standalone .bpwin-mark { width: 22px; height: 22px; border-radius: 6px; font-size: 10px; }
-body.bp-standalone .bpwin-brand strong { font-size: 13px; letter-spacing: .01em; white-space: nowrap; }
-body.bp-standalone .bpwin-brand em { display: none; }
-body.bp-standalone .bpwin-actions { gap: 6px; margin-left: auto; }
-body.bp-standalone .bpwin-close { padding: 4px 8px; font-size: 10.5px; border-radius: 7px; }
-body.bp-standalone .bpwin-note { display: none; }
 
 .bpc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; padding: 1px 1px 7px; }
 .bpc-head > div:first-child { min-width: 0; }
@@ -1813,7 +1790,6 @@ body.bp-standalone .bpwin-note { display: none; }
 
 @media (max-width: 360px) {
   body.bp-standalone #main { padding: 7px 7px 14px !important; }
-  body.bp-standalone .bp-standalone-bar { padding: 5px 7px; }
   .bpc-block { padding: 6px 6px 7px; border-radius: 9px; }
   .bpc-rec-item { padding: 3px 0; }
   .bpc-rec-line { font-size: 8px; }
@@ -1829,7 +1805,6 @@ body.bp-standalone .bpwin-note { display: none; }
 /* 常见 1280×720 客户端：高度与客户端对齐时尽量不出现滚动条（内容再精简约 15%）。 */
 @media (max-height: 760px) {
   body.bp-standalone #main { padding-top: 6px !important; padding-bottom: 10px !important; }
-  body.bp-standalone .bp-standalone-bar { min-height: 38px; padding-top: 4px; padding-bottom: 4px; }
   .bpc-head { padding-bottom: 4px; }
   .bpc-kicker { font-size: 8px; }
   .bpc-head strong { font-size: 14px; }
@@ -1925,3 +1900,51 @@ body.bp-standalone .bpwin-note { display: none; }
   .flash-clock-main { font-size: 21px; }
   .flash-row { grid-template-columns: minmax(0, 1fr) auto; }
 }
+
+/* ===== v2.19 装备进度推荐（Item Progression，参考 LoL-desktop-overlay 的 ITEM PROGRESSION + NEXT PURCHASE） ===== */
+.shop-progression { display: flex; flex-direction: column; gap: 8px; }
+.shop-prog-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.shop-prog-head b { color: var(--gold2); font-size: 12px; letter-spacing: .04em; }
+.shop-prog-head small { color: var(--muted); font-size: 10px; }
+.shop-prog-path { display: flex; flex-direction: column; gap: 5px; }
+.shop-prog-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid rgba(148,168,195,.14); border-radius: 9px; background: rgba(7,14,24,.3); }
+.shop-prog-row.is-owned { opacity: .78; border-color: rgba(79,193,176,.22); }
+.shop-prog-row.is-current { border-color: rgba(231,185,91,.42); background: rgba(231,185,91,.06); }
+.shop-prog-idx { flex: none; width: 15px; text-align: center; color: var(--dim); font: 600 10px var(--num); }
+.shop-prog-row.is-owned .shop-prog-idx { color: var(--teal); }
+.shop-prog-row > img { width: 28px; height: 28px; flex: none; border-radius: 6px; border: 1px solid rgba(255,255,255,.1); object-fit: contain; background: rgba(255,255,255,.04); }
+.shop-prog-row .shop-icon { width: 30px; height: 30px; padding: 2px; border-radius: 7px; }
+.shop-prog-row .shop-icon img { width: 24px; height: 24px; border-radius: 5px; }
+.shop-prog-name { flex: 1; min-width: 0; color: var(--text); font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shop-prog-row.is-owned .shop-prog-name { color: var(--muted); }
+.shop-prog-row > small { flex: none; color: var(--dim); font: 500 9.5px var(--num); }
+.shop-prog-next { margin-top: 2px; padding: 8px 9px 9px; border: 1px solid rgba(231,185,91,.22); border-radius: 11px; background: rgba(7,14,24,.43); }
+.shop-prog-next.is-ready { border-color: rgba(79,193,176,.44); background: rgba(79,193,176,.06); }
+.shop-prog-next-kicker { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; color: var(--muted); font-size: 9.5px; letter-spacing: .04em; }
+.shop-prog-next-kicker span { color: var(--dim); font-size: 8.5px; letter-spacing: .12em; }
+.shop-prog-next-main { display: flex; align-items: center; gap: 10px; }
+.shop-prog-next-main .shop-icon { width: 46px; height: 46px; padding: 3px; border-radius: 10px; }
+.shop-prog-next-main .shop-icon img { width: 38px; height: 38px; border-radius: 7px; }
+.shop-prog-next-main > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.shop-prog-next-main strong { color: #fff; font-size: 13px; line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shop-prog-next-main small { font-size: 10.5px; line-height: 1.5; }
+.shop-prog-next-main small.is-ready { color: var(--teal); font-weight: 600; }
+.shop-prog-next-main small.is-farm { color: #e59a8f; font-weight: 600; }
+.shop-prog-next-main small.shop-prog-target, .shop-prog-next-main small.shop-prog-gold { color: var(--muted); }
+.shop-prog-gold { margin-top: 6px; color: var(--dim); font-size: 10px; }
+.shop-prog-gold b { color: var(--gold2); font: 600 13px var(--num); }
+.shop-prog-done { padding: 9px; border: 1px solid rgba(79,193,176,.32); border-radius: 10px; background: rgba(79,193,176,.07); color: var(--teal); font-size: 11.5px; font-weight: 600; text-align: center; }
+.shop-prog-note { margin: 2px 0 0; color: var(--muted); font-size: 10px; line-height: 1.6; }
+
+/* 局内浮层与独立商店小窗的 Item Progression 造型 */
+.game-overlay-body .ov-shop .shop-progression { width: 252px; }
+.game-overlay-body .shop-prog-path { flex-direction: row; flex-wrap: nowrap; gap: 7px; justify-content: center; }
+.shop-path-cell { position: relative; display: inline-flex; flex: none; }
+.shop-prog-path .shop-path-icon { width: 44px; height: 44px; }
+.shop-path-icon.is-owned { border-color: rgba(79,193,176,.55) !important; }
+.shop-path-icon.is-todo { opacity: .56; }
+.shop-path-icon.is-todo img { filter: grayscale(.55); }
+.shop-path-icon.is-current { border-color: rgba(231,185,91,.78) !important; opacity: 1; }
+.shop-owned-mark { position: absolute; right: -4px; bottom: -4px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; background: #0c1524; border: 1px solid rgba(148,168,195,.35); color: var(--muted); font: 700 9px/1 var(--sans); font-style: normal; }
+.shop-path-icon.is-owned + .shop-owned-mark { color: var(--teal); border-color: rgba(79,193,176,.55); }
+.game-overlay-body .ov-shop .shop-prog-note { font-size: 9.5px; line-height: 1.5; text-align: center; }

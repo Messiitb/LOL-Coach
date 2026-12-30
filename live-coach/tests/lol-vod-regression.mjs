@@ -49,7 +49,7 @@ check('02 四区导航/四个面板/四区标题', ['frames', 'records', 'stats'
 check('03 主页面 03 VOD 入口，教练中心入口已移除', indexHtml.includes('id="tabLolVod"') && indexHtml.includes('href="/lol-vod.html"') && indexHtml.includes('03</span>VOD 复盘台') && !indexHtml.includes('tabCoachCenter'));
 
 // 04 版本 3.1 全链路
-check('04 版本 3.1 全链路同步', server.includes("const APP_VERSION = '3.2';") && indexHtml.includes('v3.2') && html.includes('v3.2') && desktop.includes('ExpectedVersion = "3.2"') && liveReadme.includes('版本：3.2') && rootReadme.includes('v3.2') && desktopReadme.includes('（v3.2）'));
+check('04 版本 3.1 全链路同步', server.includes("const APP_VERSION = '3.3';") && indexHtml.includes('v3.3') && html.includes('v3.3') && desktop.includes('ExpectedVersion = "3.3"') && liveReadme.includes('版本：3.3') && rootReadme.includes('v3.3') && desktopReadme.includes('（v3.3）'));
 
 // 05 原文方法文档未删减
 const vendorDocs = ['SKILL.md', 'references/video.md', 'references/coaching.md', 'references/records.md', 'references/reporting.md'].map((rel) => read(`vendor/lol-ai-coach/lol-vod-review/${rel}`));

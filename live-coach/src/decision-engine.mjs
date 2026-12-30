@@ -3,510 +3,23 @@
  * 只消费 Live Client Data 的公开字段、本地版本资料和玩家自己点按的计时；
  * 不读取游戏内存、不识别技能动画，也不把估算倒计时称作官方真实冷却。
  */
-import { LANE_LABELS } from './bp-lanes.mjs';
-
-const iconOf = id => id ? `/assets/build-icons/items/${id}.png` : '';
-const wholeGold = value => Math.max(0, Math.floor(Number(value) || 0));
-
-function remainingRecipe(id, counts, items) {
-  id = String(id);
-  const item = items[id];
-  if (!item) return null;
-  if ((counts.get(id) ?? 0) > 0) {
-    counts.set(id, counts.get(id) - 1);
-    return { id, name: item.name, icon: iconOf(id), price: wholeGold(item.gold), remain: 0, owned: true, children: [], parts: [] };
-  }
-  const children = (item.from ?? []).map(child => remainingRecipe(child, counts, items)).filter(Boolean);
-  const base = children.length ? wholeGold(item.base) : wholeGold(item.gold);
-  const remain = base + children.reduce((sum, child) => sum + child.remain, 0);
-  const parts = [];
-  for (const child of children) {
-    if (child.owned) continue;
-    if (child.children.length) parts.push(...child.parts);
-    else parts.push({ id: child.id, name: child.name, icon: child.icon, price: child.price });
-  }
-  return { id, name: item.name, icon: iconOf(id), price: wholeGold(item.gold), remain, owned: false, children, parts, base };
-}
-
-function purchaseEntry(raw, counts, items, gold, extra = {}) {
-  if (!raw?.id) return null;
-  const tree = remainingRecipe(raw.id, new Map(counts), items);
-  if (!tree) return null;
-  // 同一配方里重复的低价组件只列一次，并标出数量；实际扣金仍按完整配方计算。
-  const uniqueParts = [];
-  for (const p of tree.parts) {
-    const found = uniqueParts.find(x => x.id === p.id);
-    if (found) found.need += 1; else uniqueParts.push({ ...p, need: 1 });
-  }
-  return {
-    ...extra, id: String(raw.id), name: raw.name, icon: iconOf(raw.id),
-    price: wholeGold(raw.gold ?? items[raw.id]?.gold ?? tree.price),
-    remaining: tree.remain, canAfford: tree.remain <= gold && tree.remain >= 0,
-    missingGold: Math.max(0, tree.remain - gold),
-    fullPriceAffordable: tree.price <= gold,
-    alreadyOwned: (counts.get(String(raw.id)) ?? 0) > 0 && tree.remain === 0,
-    parts: uniqueParts,
-    ownedInRecipe: tree.children.filter(c => c.owned).map(c => ({ id: c.id, name: c.name, icon: c.icon, price: c.price })),
-    recipe: tree.children.map(c => ({ id: c.id, name: c.name, icon: c.icon, price: c.price, owned: c.owned, remain: c.remain })),
-    baseCost: tree.children.length ? tree.base : 0,
-    ...(extra.summary ? {} : {}),
-  };
-}
-
-/* ---------- 出装推荐：按对线英雄、敌方阵容与当前未花金币，只给下一件 / 下下件成装大件 ---------- */
-
-// 只推算成装大件：2000 金以上且不是任何装备子件的成装，加上成品鞋（基础草鞋 1001 不算）；散件和消耗品不推荐。
-// 当前 16.24.1 商店资料里没有“大件作为其他大件组件”的情况。
-const SHOP_MIN_BIG_GOLD = 2000;
-const SHOP_BOOT_BASE_ID = '1001';
-const SHOP_BOOT_MIN_GOLD = 800;
-const SHOP_PHYSICAL_ROLES = ['射手', '战士', '刺客'];
-const SHOP_DIVE_ROLES = ['刺客', '战士', '坦克'];
-const SHOP_DIVE_TAGS = ['GAP_CLOSE', 'DASH', 'PULL'];
-const SHOP_HEAL_TAGS = ['SUSTAIN'];
-const SHOP_GW_ITEMS = new Set(['3033', '3165', '6609']);
-const SHOP_ARMOR_PEN_ITEMS = new Set(['3036']);
-const SHOP_BURST_DEFENSE_ITEMS = new Set(['3026', '6673', '3157']);
-const SHOP_MAGIC_RESIST_ITEMS = new Set(['3156', '3091']);
-const SHOP_ADAPT_ITEMS = {
-  antiheal: { physical: '3033', magic: '3165' },
-  tank: { physical: '3036', magic: '3135' },
-  burst: { physical: '3026', magic: '3157' },
-  magic: { physical: '3156', magic: '3156' },
-};
-const SHOP_CORE_FIT = [92, 86, 80, 74, 70];
-// 偏离本局主流推荐出装后补入的通用射手备选池：只在已拥有非推荐成装大件时启用，基础分低于主流核心与阵容反制。
-const SHOP_ALT_ITEMS = [
-  { id: '3031', fit: 70, label: '通用射手备选 · 无尽之刃' },
-  { id: '3046', fit: 66, label: '通用射手备选 · 幻影之舞' },
-  { id: '3094', fit: 66, label: '通用射手备选 · 疾射火炮' },
-  { id: '3087', fit: 68, label: '攻击特效备选 · 斯塔缇克电刃' },
-  { id: '3153', fit: 68, label: '通用射手备选 · 破败王者之刃' },
-  { id: '3124', fit: 66, label: '攻击特效备选 · 鬼索的狂暴之刃' },
-  { id: '3302', fit: 70, label: '攻击特效备选 · 界弓' },
-  { id: '6676', fit: 68, label: '通用射手备选 · 收集者' },
-  { id: '3032', fit: 64, label: '通用射手备选 · 育恩塔尔荒野箭' },
-  { id: '3095', fit: 64, label: '通用射手备选 · 岚切' },
-  { id: '2512', fit: 62, label: '通用射手备选 · 猎魔人弩箭' },
-  { id: '6675', fit: 62, label: '通用射手备选 · 纳沃利烁刃' },
-  { id: '3508', fit: 64, label: '通用射手备选 · 夺萃之镰' },
-  { id: '6672', fit: 68, label: '攻击特效备选 · 海妖杀手' },
-  { id: '3091', fit: 64, label: '攻击特效备选 · 智慧末刃' },
-  { id: '6673', fit: 66, label: '通用射手备选 · 不朽盾弓' },
-  { id: '3072', fit: 64, label: '通用射手备选 · 饮血剑' },
-];
-
-function shopTraits(champ) {
-  const roles = Array.isArray(champ?.roles) ? champ.roles : [];
-  const tags = new Set();
-  for (const ability of Array.isArray(champ?.abilities) ? champ.abilities : []) {
-    for (const tag of Array.isArray(ability?.tags) ? ability.tags : []) tags.add(String(tag));
-  }
-  const hasRole = list => list.some(role => roles.includes(role));
-  return {
-    sustain: SHOP_HEAL_TAGS.some(tag => tags.has(tag)),
-    assassin: roles.includes('刺客'),
-    dive: hasRole(SHOP_DIVE_ROLES) && SHOP_DIVE_TAGS.some(tag => tags.has(tag)),
-    burst: tags.has('BURST'),
-    magic: roles.includes('法师'),
-    tanky: roles.includes('坦克') || roles.includes('战士'),
-    physical: hasRole(SHOP_PHYSICAL_ROLES),
-  };
-}
-
-function shopProfile(champs) {
-  const groups = { sustain: [], tanky: [], surge: [], magic: [], physical: [] };
-  const seen = new Set();
-  for (const champ of champs ?? []) {
-    if (!champ?.name || seen.has(String(champ.id ?? champ.name))) continue;
-    seen.add(String(champ.id ?? champ.name));
-    const t = shopTraits(champ);
-    if (t.sustain) groups.sustain.push(champ.name);
-    if (t.tanky) groups.tanky.push(champ.name);
-    if (t.assassin || t.burst || t.dive) groups.surge.push(champ.name);
-    if (t.magic) groups.magic.push(champ.name);
-    if (t.physical) groups.physical.push(champ.name);
-  }
-  return groups;
-}
-
-/** 对线英雄的特征会额外抬高对应反制大件的适配分（不改变“大件”范围）。 */
-function shopLaneBonus(itemId, laneProfile) {
-  let score = 0;
-  const reasons = [];
-  if (SHOP_GW_ITEMS.has(itemId) && laneProfile.sustain.length) {
-    score += 12;
-    reasons.push(`对线${laneProfile.sustain.join('、')}有回复，重伤压制`);
-  }
-  if (SHOP_ARMOR_PEN_ITEMS.has(itemId) && laneProfile.tanky.length) {
-    score += 10;
-    reasons.push(`对线${laneProfile.tanky.join('、')}偏肉，护甲穿透更划算`);
-  }
-  if (SHOP_BURST_DEFENSE_ITEMS.has(itemId) && laneProfile.surge.length) {
-    score += 10;
-    reasons.push(`对线${laneProfile.surge.join('、')}爆发/强开凶，先补保命装`);
-  }
-  if (SHOP_MAGIC_RESIST_ITEMS.has(itemId) && laneProfile.magic.length) {
-    score += 12;
-    reasons.push(`对线${laneProfile.magic.join('、')}是法术伤害，先补魔抗`);
-  }
-  return { score, reasons };
-}
-
-/** 金币对排序的影响：够钱立刻能成装最优先；差得少优先；离目标太远降权。 */
-function shopGoldBonus(remaining, gold) {
-  if (remaining <= gold) return 18;
-  const gap = remaining - gold;
-  if (gap <= 300) return 7;
-  if (gap <= 700) return 2;
-  if (gap >= 1400) return -5;
-  return 0;
-}
+import { buildItemProgression } from './item-progression.mjs';
+import { buildShopAdviceWithOpgg } from './shop-recommendation.mjs';
 
 /**
- * 按“对线英雄 + 敌方阵容 + 当前未花金币 + 已有组件 + 已拥有成品”推算接下来两件成装大件。
- * situation 可带 { laneKey, laneSource, laneOpponents:[champion], enemies:[champion], ownChampion }；
- * 不传时退回只看主流核心/阵容反制与金币（对线视为未公开）。
- * 返回值包含 nextTarget / secondTarget（picks 最多 2 项）：第一件为下一件成装大件，第二件在未拥有任何鞋子时推荐成品鞋，
- * 已拥有鞋子（含草鞋）时顺延为按买完第一件后重算路线的下一件大件；另附 starter（出门装参考）。不再输出散件或额外建议清单。
- * 每次调用都基于当前已拥有装备重新计算候选池与同类堆叠惩罚，因此每买一件大件后路线和下一步推荐都会更新。
+ * 装备进度推荐：
+ * - 有 OP.GG 出装（options.opggEntry）时，核心路线/候选池取自 OP.GG，并按敌方护甲估算对护甲穿透成装提权，
+ *   再用 LoL-desktop-overlay 的 Item Progression 逻辑算「下一件购买」（已拥有组件抵扣、够钱优先整件、不够钱先买组件）。
+ * - 没有 OP.GG 数据时回退到原来的静态快照路线推演。
  */
-export function buildShopAdvisor(own, rec, shop, situation = {}) {
-  const items = shop?.items ?? {};
-  const gold = wholeGold(own?.gold);
-  const counts = new Map();
-  for (const it of own?.items ?? []) {
-    const id = String(it.id ?? ''); if (!items[id]) continue;
-    counts.set(id, (counts.get(id) ?? 0) + Math.max(1, Number(it.count) || 1));
+export function buildShopAdvisor(own, rec, shopData, options = {}) {
+  if (options?.opggEntry) {
+    try {
+      const advice = buildShopAdviceWithOpgg(own, rec, shopData, options);
+      if (advice) return advice;
+    } catch { /* OP.GG 出装异常时回退到静态快照路线 */ }
   }
-  const laneKey = String(situation?.laneKey || '');
-  const laneOpponents = Array.isArray(situation?.laneOpponents) ? situation.laneOpponents.filter(Boolean) : [];
-  const laneNames = [...new Set(laneOpponents.map(c => c.name).filter(Boolean))];
-  const laneProfile = shopProfile(laneOpponents);
-  const laneSource = ['position', 'inferred', 'default', 'unknown'].includes(situation?.laneSource)
-    ? situation.laneSource : (laneNames.length ? 'provided' : 'unknown');
-  const laneKnown = laneNames.length > 0;
-  const lane = {
-    key: laneKey, label: LANE_LABELS[laneKey] || '', known: laneKnown, source: laneSource,
-    names: laneNames,
-    opponents: laneOpponents.map(c => ({ id: String(c.id ?? ''), name: c.name || '' })),
-    traits: { sustain: laneProfile.sustain, tanky: laneProfile.tanky, surge: laneProfile.surge, magic: laneProfile.magic },
-    note: laneKnown
-      ? (laneSource === 'inferred' ? `对线英雄按职业推定：${laneNames.join('、')}` : `对线英雄：${laneNames.join('、')}`)
-      : (laneKey
-        ? `${LANE_LABELS[laneKey] || ''}位置已确认，但对线英雄未公开；对线加成未启用，只按敌方阵容与金币推算`
-        : '我方位置未公开，对线英雄未知；对线加成未启用，只按敌方阵容与金币推算'),
-  };
-  if (!rec?.build) {
-    return { available: false, gold, picks: [], nextTarget: null, secondTarget: null, lane, starter: { items: [], totalGold: 0, text: '' }, note: '这位英雄暂时没有可用的排位出装样本。' };
-  }
-
-  const componentIds = new Set();
-  for (const [id, it] of Object.entries(items)) for (const child of it.from ?? []) componentIds.add(String(child));
-  const isBootItem = it => {
-    if (!it || it.purchasable === false) return false;
-    const tags = (it.tags ?? []).map(String);
-    return tags.includes('Boots') && String(it.id) !== SHOP_BOOT_BASE_ID && wholeGold(it.gold) >= SHOP_BOOT_MIN_GOLD;
-  };
-  const isBigItem = id => {
-    const it = items[String(id)];
-    if (!it || it.purchasable === false) return false;
-    if (isBootItem(it)) return true;
-    return wholeGold(it.gold) >= SHOP_MIN_BIG_GOLD && !componentIds.has(String(id));
-  };
-  const isBootId = id => isBootItem(items[String(id)]);
-
-  const build = rec.build;
-  const ownRoles = Array.isArray(situation?.ownChampion?.roles) ? situation.ownChampion.roles : [];
-  const physicalCarry = ownRoles.length ? ownRoles.some(r => SHOP_PHYSICAL_ROLES.includes(r)) : true;
-  const itemTags = id => new Set((items[String(id)]?.tags ?? []).map(String));
-  const ownedBig = [];
-  const ownedBoots = [];
-  for (const [id, count] of counts) {
-    if (!isBigItem(id)) continue;
-    const it = items[id];
-    const owned = { id, count, name: it.name || '', icon: iconOf(id), gold: wholeGold(it.gold), tags: itemTags(id) };
-    if (isBootId(id)) ownedBoots.push(owned); else ownedBig.push(owned);
-  }
-  const ownedBasicBoots = counts.get(SHOP_BOOT_BASE_ID) ?? 0;
-  // 只要已经拥有任意鞋子（含 300 金草鞋 1001），就不再推荐鞋子，第二件顺延为下一件推荐大件。
-  const hasOwnedBoots = ownedBoots.length > 0 || ownedBasicBoots > 0;
-  const slotCount = ownedBig.reduce((n, x) => n + x.count, 0) + ownedBoots.reduce((n, x) => n + x.count, 0) + (ownedBasicBoots > 0 ? 1 : 0);
-  // 出门装参考：按样本里的出门装组合汇总数量与参考总价。
-  const starterCounts = new Map();
-  for (const raw of build.starter ?? []) {
-    const id = String(raw?.id ?? '');
-    const it = id ? items[id] : null;
-    const name = raw?.name || it?.name || '';
-    if (!id && !name) continue;
-    const key = id || name;
-    let entry = starterCounts.get(key);
-    if (!entry) {
-      entry = { id, name, icon: iconOf(id), gold: wholeGold(it?.gold ?? raw?.gold), count: 0 };
-      starterCounts.set(key, entry);
-    }
-    entry.count += 1;
-  }
-  const starterItems = [...starterCounts.values()];
-  const starter = {
-    items: starterItems,
-    totalGold: starterItems.reduce((sum, x) => sum + x.gold * x.count, 0),
-    text: starterItems.map(x => `${x.name}${x.count > 1 ? ` ×${x.count}` : ''}`).join(' + '),
-  };
-  const candidates = new Map();
-  const addCandidate = (rawId, { fit, source, sourceLabel, baseReason, label = '', priority = '' }) => {
-    const id = String(rawId ?? '');
-    if (!id || !isBigItem(id)) return;
-    if (isBootId(id)) return; // 成品鞋单独进鞋类候选池，未拥有任何鞋子时才放在第二件推荐位
-    if ((counts.get(id) ?? 0) > 0) return; // 已经是成品的推荐项不会重复推荐
-    const item = items[id];
-    const laneHit = shopLaneBonus(id, laneProfile);
-    const totalFit = fit + laneHit.score;
-    const reasons = [...laneHit.reasons];
-    if (baseReason) reasons.push(baseReason);
-    let entry = candidates.get(id);
-    if (!entry) {
-      entry = {
-        id, name: item.name || '', icon: iconOf(id), price: wholeGold(item.gold),
-        fit: totalFit, source, sourceLabel, label, priority, reasons: [],
-      };
-      candidates.set(id, entry);
-    } else if (totalFit > entry.fit) {
-      entry.fit = totalFit;
-      entry.source = source; entry.sourceLabel = sourceLabel; entry.label = label; entry.priority = priority;
-    }
-    for (const reason of reasons) if (!entry.reasons.includes(reason)) entry.reasons.push(reason);
-  };
-
-  // 1) 主流核心：按原始件序给基础适配分，金币只在其上加减，不直接打乱核心路线。
-  (build.core ?? []).forEach((raw, index) => {
-    if (!raw?.id) return;
-    const fit = index < SHOP_CORE_FIT.length ? SHOP_CORE_FIT[index] : 70 - (index - SHOP_CORE_FIT.length + 1) * 3;
-    addCandidate(raw.id, { fit, source: 'core', sourceLabel: '主流核心', baseReason: `主流核心第 ${index + 1} 件` });
-  });
-
-  // 2) 敌方阵容反制（来自出装引擎的适应性装备）：高优先 +6。
-  (build.adaptive ?? []).forEach(raw => {
-    if (!raw?.id) return;
-    const high = raw.priority === 'high';
-    const label = String(raw.label ?? '').trim();
-    addCandidate(raw.id, {
-      fit: 68 + (high ? 6 : 0), source: 'adaptive', sourceLabel: '阵容反制',
-      baseReason: label ? `敌方阵容应对 · ${label}` : '敌方阵容应对', label, priority: raw.priority ?? 'medium',
-    });
-  });
-
-  // 3) 主流后续位：压缩推荐里只有名字/图标，按图标路径或名称回查商店 id。
-  const resolveItemId = raw => {
-    if (raw?.id && items[String(raw.id)]) return String(raw.id);
-    const fromIcon = /\/items\/(\d+)\.png/.exec(String(raw?.icon ?? ''));
-    if (fromIcon && items[fromIcon[1]]) return fromIcon[1];
-    const found = Object.values(items).find(it => it.name === raw?.name);
-    return found ? String(found.id) : '';
-  };
-  (build.followUps ?? []).forEach(raw => {
-    const id = resolveItemId(raw);
-    if (!id) return;
-    const label = String(raw.label ?? '').trim();
-    const rate = Number(raw.pickRate) || 0;
-    addCandidate(id, {
-      fit: 64, source: 'followUp', sourceLabel: '后续备选',
-      baseReason: label ? `主流后续位（${label}${rate > 0 ? ` · 选用率 ${Math.round(rate * 100)}%` : ''}）` : '主流后续备选',
-    });
-  });
-
-  // 4) 对线反制：即使全队阈值没触发对应局势件，对线英雄的回复/坦度/爆发/法系压力也会补进候选池。
-  const laneTrigger = {
-    antiheal: laneProfile.sustain.length > 0,
-    tank: laneProfile.tanky.length > 0,
-    burst: laneProfile.surge.length > 0,
-    magic: laneProfile.magic.length > 0,
-  };
-  const laneLabel = { antiheal: '重伤（压回复）', tank: '护甲穿透（打前排）', burst: '保命装（防爆发）', magic: '魔抗（防法系）' };
-  for (const key of ['antiheal', 'tank', 'burst', 'magic']) {
-    if (!laneTrigger[key]) continue;
-    const id = SHOP_ADAPT_ITEMS[key]?.[physicalCarry ? 'physical' : 'magic'];
-    if (!id || candidates.has(id)) continue;
-    addCandidate(id, { fit: 66, source: 'lane', sourceLabel: '对线反制', baseReason: `对线反制 · ${laneLabel[key]}`, label: laneLabel[key], priority: 'lane' });
-  }
-
-  // 4.5) 成品鞋候选：主流鞋优先，其次按敌方阵容给出的换鞋建议，最后补通用成品鞋兜底。
-  // 已拥有任何鞋子（含草鞋）时不会进入推荐，仅在未出鞋时使用。
-  const bootCandidates = new Map();
-  const addBootCandidate = (rawId, { fit, source, sourceLabel, baseReason, label = '', priority = '' }) => {
-    const id = String(rawId ?? '');
-    if (!id || !isBootId(id)) return;
-    if ((counts.get(id) ?? 0) > 0) return;
-    const item = items[id];
-    let entry = bootCandidates.get(id);
-    if (!entry) {
-      entry = { id, name: item.name || '', icon: iconOf(id), price: wholeGold(item.gold), fit, source, sourceLabel, label, priority, reasons: [], isBoot: true };
-      bootCandidates.set(id, entry);
-    } else if (fit > entry.fit) {
-      entry.fit = fit; entry.source = source; entry.sourceLabel = sourceLabel; entry.label = label; entry.priority = priority;
-    }
-    if (baseReason && !entry.reasons.includes(baseReason)) entry.reasons.push(baseReason);
-  };
-  if (build.boots?.id) addBootCandidate(build.boots.id, { fit: 92, source: 'boots', sourceLabel: '主流鞋', baseReason: '本局主流鞋推荐', label: '主流鞋' });
-  (build.bootAlternatives ?? []).forEach(b => {
-    const priority = String(b?.priority ?? 'medium');
-    addBootCandidate(b?.id, {
-      fit: priority === 'high' ? 96 : priority === 'medium' ? 86 : 80,
-      source: 'bootAlt', sourceLabel: '阵容鞋', priority,
-      baseReason: b?.label ? `敌方阵容应对 · ${b.label}` : '敌方阵容应对', label: b?.label ?? '',
-    });
-  });
-  for (const id of Object.keys(items)) {
-    if (isBootId(id) && !bootCandidates.has(id) && !(counts.get(id) > 0)) {
-      addBootCandidate(id, { fit: 60, source: 'boots', sourceLabel: '通用鞋', baseReason: '通用成品鞋备选' });
-    }
-  }
-
-  // 5) 已有大件与推荐路线的对照：不在本局推荐生态（核心/阵容反制/后续位/对线反制/本机样本参考）里的大件只用于内部重算判断。
-  const planIds = new Set([...candidates.keys(), ...bootCandidates.keys()]);
-  for (const raw of build.reference ?? []) {
-    const id = raw?.id && items[String(raw.id)] ? String(raw.id) : resolveItemId(raw);
-    if (id) planIds.add(id);
-  }
-  const offBig = ownedBig.filter(x => !planIds.has(x.id));
-  const deviationActive = offBig.length > 0;
-  if (slotCount >= 6) {
-    return {
-      available: true, gold, picks: [], nextTarget: null, secondTarget: null, lane, starter,
-      canPurchaseAdvice: own?.isDead
-        ? '阵亡期间可在商店购买；装备栏已满，先卖一件低效大件。'
-        : '装备栏已满；回城进入商店后先卖一件低效大件再补新装。',
-      note: `当前没有可推荐的大件：已拥有 ${slotCount} 件成装/装备（6 件装备栏已满），先卖出一件低效大件再重算。`,
-    };
-  }
-
-  // 6) 偏离主流后补入通用射手备选，避免核心/后续/反制都出完后无装备可推。
-  if (deviationActive && physicalCarry) {
-    for (const alt of SHOP_ALT_ITEMS) {
-      if (candidates.has(alt.id) || (counts.get(alt.id) ?? 0) > 0 || !isBigItem(alt.id)) continue;
-      addCandidate(alt.id, { fit: alt.fit, source: 'alternative', sourceLabel: '局势备选', baseReason: alt.label, label: '偏离主流后补位' });
-    }
-  }
-
-  // 7) 按已拥有成装避免重复堆同一类属性；偏离主流时再按已有暴击/攻击特效路线调整后续大件。
-  // 同类堆叠惩罚抽成函数：除了按真实已拥有成装算，也用于第二件推演“买完第一件后”的路线分。
-  const namesOf = list => [...new Set(list.map(x => x.name).filter(Boolean))].join('、');
-  const duplicateRoleDelta = (itemId, owned) => {
-    const tags = itemTags(itemId);
-    const adjustments = [];
-    let delta = 0;
-    const penOwned = owned.filter(x => x.tags.has('ArmorPenetration'));
-    if (tags.has('ArmorPenetration') && penOwned.length) {
-      delta -= penOwned.length >= 2 ? 18 : 12;
-      adjustments.push(`已有${namesOf(penOwned)}提供护甲穿透，轻语/穿透位通常只留一件，不重复堆`);
-    }
-    const gwOwned = owned.filter(x => SHOP_GW_ITEMS.has(x.id));
-    if (SHOP_GW_ITEMS.has(itemId) && gwOwned.length) {
-      delta -= 12;
-      adjustments.push(`已有${namesOf(gwOwned)}的重伤效果，不重复出重伤`);
-    }
-    const asOwned = owned.filter(x => x.tags.has('AttackSpeed'));
-    if (tags.has('AttackSpeed') && asOwned.length) {
-      delta -= asOwned.length >= 2 ? 10 : 4;
-      adjustments.push(`已有${namesOf(asOwned)}提供攻速，不重复叠纯攻速装，先补其他乘区`);
-    }
-    const lsOwned = owned.filter(x => x.tags.has('LifeSteal') || x.tags.has('SpellVamp'));
-    if ((tags.has('LifeSteal') || tags.has('SpellVamp')) && lsOwned.length) {
-      delta -= lsOwned.length >= 2 ? 14 : 8;
-      adjustments.push(`已有${namesOf(lsOwned)}提供生命偷取，不重复堆吸血`);
-    }
-    const mrOwned = owned.filter(x => x.tags.has('SpellBlock') || x.tags.has('MagicResist'));
-    if ((tags.has('SpellBlock') || tags.has('MagicResist')) && mrOwned.length) {
-      delta -= 10;
-      adjustments.push(`已有${namesOf(mrOwned)}提供魔抗，不重复叠魔抗装`);
-    }
-    return { delta, adjustments };
-  };
-  for (const c of candidates.values()) {
-    const tags = itemTags(c.id);
-    const dup = duplicateRoleDelta(c.id, ownedBig);
-    const adjustments = [...dup.adjustments];
-    let delta = dup.delta;
-    c.dupDelta = dup.delta;
-    if (deviationActive && physicalCarry) {
-      const critOwned = ownedBig.filter(x => x.tags.has('CriticalStrike'));
-      if (c.id === '3031' && critOwned.length) {
-        delta += 8;
-        adjustments.push(`已有${namesOf(critOwned)}堆暴击，补无尽之刃的暴击伤害更值`);
-      }
-      const onHitOwned = offBig.filter(x => x.tags.has('OnHit'));
-      if (tags.has('OnHit') && onHitOwned.length) {
-        delta += 6;
-        adjustments.push(`已有${namesOf(onHitOwned)}走攻击特效，${c.name}补攻击特效更顺`);
-      }
-    }
-    if (delta || adjustments.length) {
-      c.fit += delta;
-      c.reasons = [...adjustments, ...c.reasons];
-      c.adjustments = adjustments;
-    } else {
-      c.adjustments = [];
-    }
-  }
-
-  const pool = [...candidates.values()].map(c => {
-    const entry = purchaseEntry({ id: c.id, name: c.name, gold: items[c.id].gold }, counts, items, gold);
-    if (!entry || entry.alreadyOwned) return null;
-    return { ...c, entry };
-  }).filter(Boolean);
-  if (!pool.length) {
-    return {
-      available: true, gold, picks: [], nextTarget: null, secondTarget: null, lane, starter,
-      note: '当前没有可推荐的大件：核心与备选大件都已拥有，或本机资料缺少对应装备。',
-    };
-  }
-  const scoredFor = (c, g) => c.fit + shopGoldBonus(c.entry.remaining, g);
-  const next = [...pool].sort((a, b) => scoredFor(b, gold) - scoredFor(a, gold))[0];
-  // 第二件按“买完下一件后剩下的金币”重新评估可负担性；下一件现在还买不起时，按攒够它后从 0 开始算。
-  const goldAfter = next.entry.remaining <= gold ? Math.max(0, gold - next.entry.remaining) : 0;
-  // 第二件的大件候选按“买完第一件之后”的路线重算：把第一件视为已拥有，再算同类堆叠惩罚。
-  const simulatedOwnedAfterNext = [...ownedBig, { id: next.id, name: next.name, tags: itemTags(next.id) }];
-  const scoredAfterNext = c => scoredFor(c, goldAfter) + (duplicateRoleDelta(c.id, simulatedOwnedAfterNext).delta - (c.dupDelta ?? 0));
-  // 鞋子作为第二件：按买完下一件后的剩余金币计算合成差价与是否买得起。
-  const bootPool = [...bootCandidates.values()].map(c => {
-    const entry = purchaseEntry({ id: c.id, name: c.name, gold: items[c.id].gold }, counts, items, goldAfter);
-    if (!entry || entry.alreadyOwned) return null;
-    return { ...c, entry };
-  }).filter(Boolean);
-  const secondBig = [...pool].filter(c => c !== next).sort((a, b) => scoredAfterNext(b) - scoredAfterNext(a))[0] ?? null;
-  // 第二件推荐位：未拥有任何鞋子（含草鞋）时推荐鞋子；已拥有鞋子后顺延给按当前路线重算出的下一件大件。
-  const bootPick = !hasOwnedBoots && bootPool.length
-    ? [...bootPool].sort((a, b) => scoredFor(b, goldAfter) - scoredFor(a, goldAfter))[0]
-    : null;
-  const toPick = (c, rank, evalGold, kindLabel) => {
-    const e = c.entry;
-    const discount = Math.max(0, e.price - e.remaining);
-    const discountNote = discount > 0 ? `，已有组件抵 ${discount} 金` : '';
-    const actionable = rank === 'next' || c.isBoot;
-    const goldText = actionable
-      ? (e.canAfford ? `现在够钱合成（花 ${e.remaining} 金${discountNote}）` : `还差 ${e.missingGold} 金（合成价 ${e.remaining} 金${discountNote}）`)
-      : `参考价 ${e.price} 金${discount > 0 ? `（已有组件抵 ${discount} 金）` : ''}`;
-    return {
-      id: c.id, name: c.name, icon: c.icon, price: e.price, gold: e.price,
-      remaining: e.remaining, canAfford: e.canAfford, missingGold: e.missingGold, fullPriceAffordable: e.fullPriceAffordable,
-      rank, kindLabel: kindLabel || (rank === 'next' ? '下一件大件' : '下下件大件'),
-      isBoot: Boolean(c.isBoot),
-      source: c.source, sourceLabel: c.sourceLabel, label: c.label || '', priority: c.priority || '',
-      fit: c.fit, score: scoredFor(c, evalGold), adjusted: (c.adjustments ?? []).length > 0,
-      reason: c.reasons[0] || '', reasons: c.reasons, goldText,
-    };
-  };
-  const nextTarget = toPick(next, 'next', gold);
-  const secondTarget = bootPick
-    ? toPick(bootPick, 'second', goldAfter, '第二件 · 鞋子')
-    : (secondBig ? toPick(secondBig, 'second', goldAfter) : null);
-  return {
-    available: true, gold, nextTarget, secondTarget,
-    picks: [nextTarget, secondTarget].filter(Boolean),
-    lane, starter,
-    canPurchaseAdvice: own?.isDead ? '阵亡期间可在商店购买；买完再看下一件，不要为凑整件卖掉核心。' : '回城进入商店后再购买；活着在线上时不能直接买装备。',
-    note: '按对线英雄、敌方阵容、当前未花金币与已拥有装备动态推算：每买一件大件都会重新计算后续路线；第一件给下一件成装大件，第二件在未拥有鞋子时推荐成品鞋、已拥有鞋子（含草鞋）后顺延为下一件推荐大件；并附出门装参考。合成价已扣掉现有组件。实际购买以客户端为准。',
-  };
+  return buildItemProgression(own, rec, shopData);
 }
 
 /** 将官方只读的召唤师技能、威胁技能整理成可手动记冷却的观察名单。 */
@@ -563,9 +76,22 @@ export function buildNowPlan(snapshot, { timers = {}, marks = [], now = Date.now
   const deadEnemies = (snapshot.enemies ?? []).filter(e => e.isDead);
   const deadAllies = (snapshot.allies ?? []).filter(a => a.isDead);
   const liveMarks = (marks ?? []).filter(m => m.remainingSec > 0);
-  const target = shop?.nextTarget;
-  const nextText = target ? `主线下一件「${target.name}」还差 ${target.remaining} 金。` : '';
-  const buyText = target?.canAfford ? `你当前有 ${shop.gold} 未花金币，已经够出「${target.name}」。` : '';
+  // 装备进度：LoL-desktop-overlay 的 Item Progression Guide（核心路线 + 下一件购买）。
+  const nextBuy = shop?.next_recommended_buy ?? null;
+  const shopGold = Math.max(0, Math.floor(Number(shop?.currentGold ?? own.gold) || 0));
+  const target = nextBuy ? {
+    id: nextBuy.item_id, name: nextBuy.item_name, icon: nextBuy.icon ?? '',
+    remaining: Math.max(0, Math.floor(Number(nextBuy.gold_needed) || 0)),
+    missingGold: Math.max(0, Math.floor(Number(nextBuy.gold_needed) || 0)),
+    canAfford: (Number(nextBuy.gold_needed) || 0) <= 0,
+    isCompletedItem: Boolean(nextBuy.is_completed_item),
+  } : null;
+  const nextText = target ? (nextBuy.is_completed_item
+    ? `主线下一件「${target.name}」还差 ${target.remaining} 金。`
+    : `按装备进度下一件先买组件「${target.name}」，还差 ${target.remaining} 金。`) : '';
+  const buyText = target?.canAfford ? (nextBuy.is_completed_item
+    ? `你当前有 ${shopGold} 未花金币，已经够合成「${target.name}」。`
+    : `你当前有 ${shopGold} 未花金币，已经够买组件「${target.name}」。`) : '';
   const focus = snapshot.enemies?.[0];
   const focusTip = focus?.threat?.keyPoint || '先数清能直接碰到你的敌方英雄，再决定站位。';
   const activeMark = liveMarks[0];
@@ -591,7 +117,7 @@ export function buildNowPlan(snapshot, { timers = {}, marks = [], now = Date.now
     return mk(canBuy ? 'good' : 'warn', 'alert', '阵亡倒计时 · 先准备复活后的下一步',
       canBuy ? `趁复活买「${target.name}」，复活后别再走单人路线` : `还有 ${respawn} 秒复活：关闭没必要的对拼，先看小地图`,
       canBuy ? `阵亡期间可以打开商店。${buyText}${nextText}买完不要立刻一个人走河道，跟辅助/队友一起回到安全兵线。` : `复活后先判断：队友能不能接应、哪一路兵线安全。${nextText}${deadAllies.length ? '我方已有人阵亡，暂时别主动接少人的团。' : '不要为了一个人头闪现冲进没视野的野区。'}`,
-      [canBuy ? '商店：买下当前可合成的主线装备' : target ? `商店：先买得起的散件，差 ${target.remaining} 金的部分等安全回城再补` : '商店：优先买能立刻提升战力的组件', '复活：跟队友/辅助走，先看最近的安全兵线', `关键威胁仍是 ${focus?.name ?? '对面近身英雄'}：${focus?.threat?.topAbilities?.[0]?.name ?? '强开/突进'}`],
+      [canBuy ? '商店：买下当前可购买的下一件装备' : target ? `商店：先买得起的组件，差 ${target.remaining} 金的部分等安全回城再补` : '商店：优先买能立刻提升战力的组件', '复活：跟队友/辅助走，先看最近的安全兵线', `关键威胁仍是 ${focus?.name ?? '对面近身英雄'}：${focus?.threat?.topAbilities?.[0]?.name ?? '强开/突进'}`],
       own.scores?.deaths >= 0 ? '死亡会拉长复活时间；复活后最贵的是位置，不是复活后的第一刀。' : '');
   }
   if (gt >= 15 && hpPct <= 32) return mk('urgent', 'urgent', '现在先保命', `立刻脱离：生命只剩 ${hpPct}%`,
@@ -601,8 +127,8 @@ export function buildNowPlan(snapshot, { timers = {}, marks = [], now = Date.now
     `技能不全时你的换血强度会明显低于面板数值。清掉能安全补到的尾刀就准备回城。${target?.canAfford ? `回去顺手买「${target.name}」。` : ''}`,
     ['下一波只用普攻补能安全拿到的尾刀', '不要把最后一个技能同时用来清兵和开团', target?.canAfford ? `安全回城后：把未花金币变成「${target.name}」` : '回城补蓝后可更积极争线'], '蓝量下降到 12% 以下；没有假装知道你技能的实际冷却。');
   if (target?.canAfford && gt >= 45) return mk('good', 'alert', '商店机会', `够钱出「${target.name}」：把兵线变成购买机会`,
-    `${buyText}${own.gold >= target.remaining + 300 ? `买完还能剩约 ${shop.gold - target.remaining} 金。` : ''}先处理这波线到安全位置再回城；血量健康也不要顶着敌方消耗硬读条。`,
-    ['先把兵线推进/推到安全位置，不越塔贪线', own.isDead ? '打开商店购买' : '找安全位置按 B 回城，不要原地秒回', `买完后：看一眼下一目标还差多少金，别把刚出的成装换成没必要的散件`], `按对线英雄、敌方阵容与当前金币推算，还差 ${target.missingGold} 金即可补齐；下下件大件见“现在能出什么”。`);
+    `${buyText}${own.gold >= target.remaining + 300 ? `买完还能剩约 ${shopGold - target.remaining} 金。` : ''}先处理这波线到安全位置再回城；血量健康也不要顶着敌方消耗硬读条。`,
+    ['先把兵线推进/推到安全位置，不越塔贪线', own.isDead ? '打开商店购买' : '找安全位置按 B 回城，不要原地秒回', `买完后：核心路线进度会自动切到下一件，看一眼还差多少金`], `按 LoL-desktop-overlay 的 Item Progression 指南推算：还差 ${target.missingGold} 金即可补齐；买完这一件后进度会自动更新。`);
   if (activeMark) return mk('good', 'alert', '可用窗口', `${activeMark.championName} 的${activeMark.name}计时中：剩约 ${activeMark.remainingSec} 秒`,
     `这是按你点按的时间与基础冷却估算，不是读取敌方真实冷却。若画面里确实刚交过，这段时间他少一张“${activeMark.name}”；可以更主动争兵线/反打，但仍要用技能和血线说话，不要跳进队友接不到的位置。`,
     ['把这一个窗口只拿来多争一波兵线/反打', `对手${activeMark.name}冷却可能比估算更短：仍先看真人位置`, focus ? `同时继续提防 ${focus.name} 的其他威胁：${focus.threat?.topAbilities?.map(a => a.key + '·' + a.name).slice(0,2).join('、')}` : ''], activeMark.basis);
@@ -633,6 +159,6 @@ export function buildNowPlan(snapshot, { timers = {}, marks = [], now = Date.now
   let phase = early[0]; for (const item of early) if (gt >= item[0]) phase = item;
   const csHint = gt >= 300 && own.csPerMin > 0 && own.csPerMin < 6 ? `当前约 ${own.csPerMin.toFixed(1)} 刀/分，接下来两分钟先盯每波安全尾刀而不是冒险换血。` : '';
   return mk('info', 'steady', '现在最该做', phase[1], `${phase[2]} ${csHint} ${nextText}`.trim(),
-    ['先做这一条：' + phase[1].replace(/^现在[：：]?/, '').replace(/^现在只做一件事[：:]?/, ''), (target ? (target.canAfford ? `回城机会：商店买「${target.name}」` : `装备目标：攒够 ${target.remaining} 金补「${target.name}」；现在剩 ${shop?.gold ?? 0} 金`) : '商店暂无可靠主流出装样本') + (shop?.secondTarget ? `；${shop.secondTarget.isBoot ? '第二件鞋子' : '下下件大件'}「${shop.secondTarget.name}」` : ''), `最该防：${focus?.name ?? '对方威胁位'} ${focus?.threat?.topAbilities?.[0]?.key ?? ''}·${focus?.threat?.topAbilities?.[0]?.name ?? '关键起手'}`],
+    ['先做这一条：' + phase[1].replace(/^现在[：：]?/, '').replace(/^现在只做一件事[：:]?/, ''), (target ? (target.canAfford ? `回城机会：商店买「${target.name}」` : `装备目标：攒够 ${target.remaining} 金补「${target.name}」；现在剩 ${shopGold} 金`) : '暂无推荐出装路线'), `最该防：${focus?.name ?? '对方威胁位'} ${focus?.threat?.topAbilities?.[0]?.key ?? ''}·${focus?.threat?.topAbilities?.[0]?.name ?? '关键起手'}`],
     '由游戏时间、你的血蓝/金币/补刀和阵容标签得出的阶段行动；官方接口不提供兵线位置、视野和敌方英雄冷却，所以用“先确认”的可执行框架，不假装看得见你的屏幕。');
 }

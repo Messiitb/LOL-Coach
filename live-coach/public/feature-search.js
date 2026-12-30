@@ -1,6 +1,6 @@
 /* LOL Coach · 顶栏全局功能搜索
  * 在设置按钮旁注入搜索框，搜索并直达软件内所有可见功能：
- *   - 页面导航：主页 / LOL 助手 / VOD 复盘台
+ *   - 页面导航：主页 / LOL 助手 / VOD 复盘台 / 局内浮窗设置
  *   - 设置页签与每一个设置项（打开设置弹窗并高亮定位）
  *   - 语音包导入、试听与语音库管理
  *   - LOL 助手（状态查看、LOL 悬浮窗、只最小化游戏窗口）
@@ -16,7 +16,7 @@
   if (params.get('bpwin') === '1') return; // BP 独立浮窗不注入搜索框
 
   var PATH = location.pathname;
-  var PAGE = /lol-assistant\.html$/.test(PATH) ? 'assistant' : (/lol-vod\.html$/.test(PATH) ? 'vod' : 'home');
+  var PAGE = /lol-assistant\.html$/.test(PATH) ? 'assistant' : (/lol-vod\.html$/.test(PATH) ? 'vod' : (/clean\/index\.html$/.test(PATH) ? 'float' : 'home'));
 
   var GROUP_ORDER = ['页面导航', '设置', '浮窗与悬浮层', '语音', 'LOL 助手', 'VOD 复盘台'];
   var FEATURES = [];
@@ -187,15 +187,36 @@
     };
   }
 
-  // 局内浮窗设置已迁到 LOL 助手页的 #laFloatSettings：跨页深链过去后高亮对应行
+  // 局内浮窗设置已迁到顶部「04 局内浮窗设置」页（/clean/index.html 的 #laFloatSettings）：跨页深链过去后高亮对应行
+  function onFloat(fn) {
+    return function (f) {
+      if (PAGE !== 'float') {
+        location.href = '/clean/index.html?fs=' + encodeURIComponent(f.id);
+        return;
+      }
+      fn(f);
+    };
+  }
+
   function assistantFloat(selector) {
-    return onAssistant(null, function () {
+    return onFloat(function () {
       var panel = document.getElementById('laFloatSettings');
       if (!panel) { fsToast('未找到局内浮窗设置'); return; }
       var el = selector ? (panel.querySelector(selector) || document.querySelector(selector)) : panel;
       if (!el) { fsToast('未找到该浮窗设置'); return; }
       var row = (el.closest && el.closest('.settings-row')) || el;
       spotlightEl(row, null, 2800);
+    });
+  }
+
+  // 本区战绩已从纯净助手迁到 LOL 助手页的 #laHistory（子集）：跨页深链后定位到面板或其搜索表单
+  function assistantHistory(selector) {
+    return onAssistant(null, function () {
+      var panel = document.getElementById('laHistory');
+      if (!panel) { fsToast('未找到本区战绩'); return; }
+      var el = selector ? (panel.querySelector(selector) || document.getElementById(selector)) : panel;
+      if (!el) { fsToast('未找到该战绩区域'); return; }
+      spotlightEl(el, null, 2800);
     });
   }
 
@@ -231,13 +252,17 @@
     if (PAGE === 'home') scrollTopSmooth();
     else location.href = '/?view=live';
   });
-  add('page-assistant', '页面导航', 'LOL 助手', '客户端与悬浮窗状态、LOL 悬浮窗和只最小化游戏窗口', 'radar', 'lol zhushou assistant fuchuang zhuangtai', '前往', function () {
+  add('page-assistant', '页面导航', 'LOL 助手', '客户端与悬浮窗状态、LOL 悬浮窗和只最小化游戏窗口、本区战绩查询', 'radar', 'lol zhushou assistant fuchuang zhuangtai zhanji', '前往', function () {
     if (PAGE === 'assistant') scrollTopSmooth();
     else location.href = '/lol-assistant.html';
   });
   add('page-vod', '页面导航', 'VOD 复盘台', '录像与截图、逐局记录、统计与趋势、方法与提示词', 'film', 'vod fupan luyin jietu jilu tongji', '前往', function () {
     if (PAGE === 'vod') scrollTopSmooth();
     else location.href = '/lol-vod.html';
+  });
+  add('page-clean', '页面导航', '局内浮窗设置', '管理局内悬浮层、浮层里的五块内容与独立浮窗（BP 实时教练浮窗 / LOL 助手悬浮窗）', 'spark', 'junei fuchuang shezhi chunjing zhushou floating settings', '前往', function () {
+    if (PAGE === 'float') scrollTopSmooth();
+    else location.href = '/clean/index.html';
   });
 
   // 设置 · 外观
@@ -255,9 +280,9 @@
   add('settings-voice-alert', '设置', '语音提醒', '只播报高优先级提醒（血线、升级、资源刷新、回线、双招计时、敌方新装备）', 'bell', 'yuyin tixing voice alert shezhi', '设置', settingsOpen('assistant', { targets: ['#setVoiceEnabled'] }));
   add('settings-screen', '设置', '屏幕识读说明', '了解屏幕识读的开启方式与隐私边界', 'eye', 'pingmu shidu shibie screen shezhi', '设置', settingsOpen('assistant', { targets: ['#settingsPane-assistant .settings-row-info'] }));
 
-  // 设置 · 浮窗（已迁到「LOL 助手」页的「局内浮窗设置」面板）
-  add('settings-floating', '设置', '浮窗设置', '位于「LOL 助手」页的局内浮窗设置：局内悬浮层、五块浮层内容与独立浮窗', 'popout', 'fuchuang futuceng floating chuangkou shezhi', '前往', assistantFloat(null));
-  add('settings-overlay', '设置', '局内悬浮层', 'LOL 助手 → 局内浮窗设置：总开关（和游戏窗口同大、点击穿透的透明浮层）', 'layers', 'junei futuceng overlay shezhi', '定位', assistantFloat('#setOverlayEnabled'));
+  // 设置 · 浮窗（已迁到顶部「04 局内浮窗设置」页的 #laFloatSettings 面板）
+  add('settings-floating', '设置', '浮窗设置', '位于「局内浮窗设置」页：局内悬浮层、五块浮层内容与独立浮窗', 'popout', 'fuchuang futuceng floating chuangkou shezhi', '前往', assistantFloat(null));
+  add('settings-overlay', '设置', '局内悬浮层', '局内浮窗设置页：总开关（和游戏窗口同大、点击穿透的透明浮层）', 'layers', 'junei futuceng overlay shezhi', '定位', assistantFloat('#setOverlayEnabled'));
   add('settings-fx-brief', '设置', '重点提醒', '局内浮窗设置 · 浮层内容：血线、升级、资源刷新、回线、双招计时等', 'bell', 'zhongdian tixing brief futuceng', '定位', assistantFloat('#setFxBrief'));
   add('settings-fx-timers', '设置', '对局计时', '局内浮窗设置 · 浮层内容：回线、闪现与关键技能计时', 'activity', 'duiju jishi timers futuceng', '定位', assistantFloat('#setFxTimers'));
   add('settings-fx-alerts', '设置', '装备与真眼提醒', '局内浮窗设置 · 浮层内容：敌方新装备与真眼提醒', 'eye', 'zhuangbei zhenyan tixing alerts futuceng', '定位', assistantFloat('#setFxAlerts'));
@@ -296,6 +321,8 @@
     if (!bridge()) fsToast('只最小化游戏窗口仅在桌面版可用');
     spotlightEl(btn, null, 2000);
   }));
+  add('la-history', 'LOL 助手', '本区战绩', 'LOL 助手 → 本区战绩：查询本机客户端当前大区玩家的最近对局（只读本机客户端，不保存账号信息）', 'list', 'lol zhushou zhanji benqu zhanji history chaxun duiju', '前往', assistantHistory(null));
+  add('la-history-search', 'LOL 助手', '搜索召唤师战绩', 'LOL 助手 → 本区战绩：输入召唤师名称 / Riot ID 查询最近对局，或点「查自己」', 'list', 'zhanji chaxun sousuo loldashi name riot id', '定位', assistantHistory('#laHistoryForm'));
 
   // VOD 复盘台
   add('vod-frames', 'VOD 复盘台', '录像与截图', '上传本地视频、生成总览联系表与游戏时钟关键帧', 'film', 'luxiang jietu frames zonglan lianxibiao', '前往', onVod('frames', scrollTopSmooth));

@@ -50,9 +50,9 @@ check('导航完成再补加 glass-window（主窗与 BP 窗）', (desktop.match
 check('没有用 Form.Opacity 假透明（毛玻璃走 DWM）', !/Opacity\s*=/.test(desktop));
 check('desktop.log 记录到 acrylic 成功', fs.existsSync(logFile) && /window acrylic=True; hr=0/.test(read(logFile)));
 check('文档描述了透明毛玻璃窗口', liveReadme.includes('透明毛玻璃') && liveReadme.includes('window-glass.css') && liveReadme.includes('preview-v2.4-glass-window.png'));
-check('三份 README 版本/说明已同步 3.1', liveReadme.includes('版本：3.2') && rootReadme.includes('v3.2') && desktopReadme.includes('v3.2') && desktopReadme.includes('透明毛玻璃'));
+check('三份 README 版本/说明已同步 3.1', liveReadme.includes('版本：3.3') && rootReadme.includes('v3.3') && desktopReadme.includes('v3.3') && desktopReadme.includes('透明毛玻璃'));
 check('全屏证据截图存在且不是空白', fs.existsSync(screenshot) && fs.statSync(screenshot).size > 300000);
-check('服务端和三个主页面版本到 3.1', server.includes("const APP_VERSION = '3.2'") && pages['index.html'].includes('v3.2') && pages['lol-assistant.html'].includes('v3.2') && pages['lol-vod.html'].includes('v3.2'));
+check('服务端和三个主页面版本到 3.1', server.includes("const APP_VERSION = '3.3'") && pages['index.html'].includes('v3.3') && pages['lol-assistant.html'].includes('v3.3') && pages['lol-vod.html'].includes('v3.3'));
 check('文档写明验收边界', liveReadme.includes('实际全屏截图验证了主页面') && liveReadme.includes('BP 独立窗的透明调用走同一 C# 方法且已静态检查'));
 
 if (fail) { console.log(`FAIL WINDOW_GLASS_REGRESSION ${pass}/${pass + fail}`); process.exit(1); }

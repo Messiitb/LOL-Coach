@@ -5,6 +5,7 @@
 import { analyzeComposition } from '../vendor/engine.mjs';
 import { buildRecommendation } from '../vendor/loadout.mjs';
 import { compactRec } from './coach-core.mjs';
+import { buildOpggRecommendation } from './opgg-loadout.mjs';
 import { resolveMyLane } from './bp-lanes.mjs';
 import { buildSynergy, describeSupport } from './bp-synergy.mjs';
 import { skillOrderFor } from './coach-voice.mjs';
@@ -233,7 +234,7 @@ export function buildBpCoach(bp, ctx) {
   let analysis = null, rec = null;
   if (ownBase) {
     analysis = analyzeComposition(dataset, { myRole: roleKey, myId: ownBase.id, enemyIds, allyIds });
-    try { rec = compactRec(buildRecommendation(analysis, ctx.builds, roleKey)); } catch { rec = null; }
+    try { rec = compactRec(buildOpggRecommendation(analysis, roleKey, ctx) ?? buildRecommendation(analysis, ctx.builds, roleKey)); } catch { rec = null; }
   }
   // 双方阵容信号直接按已公开英雄计算：还没预选自己的英雄时，也能据此推荐人选。
   const enemyDive = countOver(enemyAll, DIVE);

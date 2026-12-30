@@ -51,33 +51,11 @@ html[data-theme="light"] body.bp-standalone {
   --bpf-shadow-accent: 0 10px 22px -12px rgba(27,79,214,.60);
 }
 
-/* 顶部条：深浅主题都保持深色条（与预览一致），关闭按钮在两种主题下都清晰可读 */
-body.bp-standalone .bp-standalone-bar {
-  background: var(--hx-top, #0B0B0C) !important;
-  border-bottom-color: var(--hx-top-line, rgba(255,255,255,.14)) !important;
-  color: var(--hx-top-ink, #FAFAF8) !important;
-}
-body.bp-standalone .bp-standalone-bar .bpwin-brand strong { color: var(--hx-top-ink, #FAFAF8) !important; }
-body.bp-standalone .bp-standalone-bar .bpwin-mark { color: var(--hx-top-gold, #FF4D55) !important; }
-body.bp-standalone .bp-standalone-bar .bpwin-close {
-  border-color: var(--hx-top-line, rgba(255,255,255,.14)) !important;
-  background: transparent !important;
-  color: var(--hx-top-ink, #FAFAF8) !important;
-}
-body.bp-standalone .bp-standalone-bar .bpwin-close:hover {
-  border-color: var(--hx-top-gold, #FF4D55) !important;
-  color: var(--hx-top-gold, #FF4D55) !important;
-}
-
-/* 窗口布局：顶部选项固定，内容区独立滚动 */
-html body.bp-standalone main#main.site-content { padding: 0 7px 8px !important; }
-body.bp-standalone #bpOutput { overflow: hidden; }
+/* 窗口布局：无顶部标题条；窗口高度适配内容，页面按内容自然撑开，超出屏幕时整页滚动 */
+html body.bp-standalone main#main.site-content { padding: 0 7px 6px !important; }
+body.bp-standalone #bpOutput { overflow: visible; }
 body.bp-standalone #bpOutput > .bpf-tabs { flex: none; }
-body.bp-standalone #bpOutput > .bpf-body {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-  padding: 0 1px 2px; scrollbar-width: none;
-}
-body.bp-standalone #bpOutput > .bpf-body::-webkit-scrollbar { width: 0; height: 0; display: none; }
+body.bp-standalone #bpOutput > .bpf-body { padding: 0 1px 1px; }
 
 /* ---- 顶部页面选项：胶囊分段按钮 ---- */
 .bpf-tabs {
@@ -105,9 +83,9 @@ body.bp-standalone #bpOutput > .bpf-body::-webkit-scrollbar { width: 0; height: 
 .bpf-tab-num { font-family: var(--bpf-num); font-size: 8.5px; font-weight: 700; letter-spacing: .02em; opacity: .60; }
 .bpf-tab.is-active .bpf-tab-num { opacity: .86; }
 
-.bpf-panel { animation: bpfPanelIn .18s ease both; }
+.bpf-panel.is-enter { animation: bpfPanelIn .18s ease both; }
 @keyframes bpfPanelIn { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .bpf-panel { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .bpf-panel.is-enter { animation: none; } }
 
 /* ---- 03 历史战绩：紧凑卡片，复用本机客户端已公开的单双排最近战绩 ---- */
 .bpf-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 2px 5px; }
@@ -177,18 +155,10 @@ body.bp-standalone #bpOutput > .bpf-body::-webkit-scrollbar { width: 0; height: 
 .bpf-pcard-blank.is-xs { display: inline-block; width: 18px; height: 18px; border: 1px solid var(--bpf-line-soft); border-radius: 50%; background: var(--bpf-panel-2); }
 .bpf-foot { margin: 2px 2px 0; color: var(--bpf-dim); font-size: 8px; line-height: 1.45; }
 
-/* ---- 面板内布局（BCP 浮窗化后所有页面内容都包在 .bpf-panel 里） ---- */
-body.bp-standalone #bpOutput .bpf-panel { display: flex; flex-direction: column; min-height: 100%; }
-body.bp-standalone #bpOutput .bpf-panel > .bpc-head,
-body.bp-standalone #bpOutput .bpf-panel > .bpc-bans,
-body.bp-standalone #bpOutput .bpf-panel > .bpc-own,
-body.bp-standalone #bpOutput .bpf-panel > .bpc-note,
-body.bp-standalone #bpOutput .bpf-panel > .bpc-foot { flex: none; }
-body.bp-standalone #bpOutput .bpf-panel > .bpc-recs { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
-body.bp-standalone #bpOutput .bpc-recs > .bpc-rec-list { flex: 1 1 auto; display: grid; grid-auto-rows: 1fr; gap: 4px; }
-body.bp-standalone #bpOutput .bpf-panel > .bpc-wait { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }
-body.bp-standalone #bpOutput .bpf-panel > .bpc-guide { flex: 1 1 auto; }
-body.bp-standalone #bpOutput .bpf-panel > .bpc-guide .bpc-build { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-around; }
+/* ---- 面板内布局（BCP 浮窗化后所有页面内容都包在 .bpf-panel 里）：按内容自然高度排布 ---- */
+body.bp-standalone #bpOutput .bpf-panel { display: flex; flex-direction: column; }
+body.bp-standalone #bpOutput .bpf-panel > .bpc-recs { display: flex; flex-direction: column; }
+body.bp-standalone #bpOutput .bpc-recs > .bpc-rec-list { display: grid; gap: 4px; }
 
 /* ---- 等待 / 空状态卡：浮窗形态 ---- */
 body.bp-standalone .bpc-wait { padding: 22px 14px; border: 1px solid var(--bpf-line); border-radius: 16px; background: var(--bpf-surface); box-shadow: var(--bpf-shadow-card); text-align: center; }
@@ -285,3 +255,119 @@ body.bp-standalone .bpf-tag { flex: none; display: inline-flex; align-items: cen
 body.bp-standalone .bpf-tag.is-you { border-color: var(--bpf-gold-line); background: var(--bpf-gold-soft); color: var(--bpf-gold-bright); }
 body.bp-standalone .bpf-tag.is-inferred { border-color: var(--bpf-line-softer); background: transparent; color: var(--bpf-dim); }
 body.bp-standalone .bpf-vs { color: var(--bpf-dim); font-family: var(--bpf-num); font-size: 8px; font-weight: 700; letter-spacing: .02em; text-align: center; }
+
+/* ---- 03 对局看板：纯净助手「对局看板」布局，LOL Coach / BP 浮窗视觉语言（我方 4 + 敌方 5） ---- */
+body.bp-standalone .cb-block { margin: 0 0 5px; padding: 7px 8px 8px; border: 1px solid var(--bpf-line); border-radius: 14px; background: var(--bpf-surface-2); box-shadow: var(--bpf-shadow-soft); }
+body.bp-standalone .cb-block-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+body.bp-standalone .cb-block-head h3 { margin: 0; display: flex; align-items: center; gap: 5px; color: var(--bpf-ink); font-family: var(--bpf-text); font-size: 12px; font-weight: 800; letter-spacing: -.02em; line-height: 1.3; white-space: nowrap; }
+body.bp-standalone .cb-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--bpf-gold); box-shadow: 0 0 0 2px var(--bpf-gold-soft); }
+body.bp-standalone .cb-dot.is-enemy { background: var(--bpf-muted); box-shadow: 0 0 0 2px rgba(255,255,255,.06); }
+html[data-theme="light"] body.bp-standalone .cb-dot.is-enemy { box-shadow: 0 0 0 2px rgba(18,18,18,.08); }
+body.bp-standalone .cb-block-head small { color: var(--bpf-muted); font-size: 8px; line-height: 1.35; white-space: nowrap; }
+body.bp-standalone .cb-cards { display: flex; flex-direction: column; gap: 4px; }
+body.bp-standalone .cb-card { padding: 6px 7px; border: 1px solid var(--bpf-line-softer); border-radius: 12px; background: var(--bpf-surface-2); display: flex; flex-direction: column; gap: 4px; }
+body.bp-standalone .cb-card-head { display: flex; align-items: center; gap: 6px; }
+body.bp-standalone .cb-avatar { flex: none; width: 30px; height: 30px; border: 1px solid var(--bpf-line-soft); border-radius: 50%; object-fit: cover; background: var(--bpf-panel-2); }
+body.bp-standalone span.cb-avatar { display: block; }
+body.bp-standalone .cb-id { min-width: 0; flex: 1; }
+body.bp-standalone .cb-name { display: flex; align-items: center; gap: 4px; line-height: 1.3; }
+body.bp-standalone .cb-name strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bpf-ink); font-size: 10.5px; font-weight: 700; }
+body.bp-standalone .cb-name strong.is-anon { color: var(--bpf-ink-2); }
+body.bp-standalone .cb-rank { margin-top: 1px; color: var(--bpf-muted); font-size: 8.2px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.bp-standalone .cb-rank b { color: var(--bpf-gold-bright); font-weight: 700; }
+body.bp-standalone .cb-rank em { font-style: normal; color: var(--bpf-ink-2); }
+body.bp-standalone .cb-tag { display: inline-flex; align-items: center; height: 16px; padding: 0 5px; border: 1px solid var(--bpf-line-soft); border-radius: 999px; background: var(--bpf-surface-2); color: var(--bpf-muted); font-size: 7.8px; font-weight: 600; font-style: normal; line-height: 1; white-space: nowrap; }
+body.bp-standalone .cb-tag.is-role, body.bp-standalone .cb-tag.is-gold { border-color: var(--bpf-gold-line); background: var(--bpf-gold-soft); color: var(--bpf-gold-bright); }
+body.bp-standalone .cb-tag.is-teal { border-color: color-mix(in srgb, var(--bpf-teal) 35%, transparent); background: color-mix(in srgb, var(--bpf-teal) 10%, transparent); color: var(--bpf-teal); }
+body.bp-standalone .cb-stats { display: grid; grid-template-columns: repeat(3, 1fr); align-items: stretch; padding: 5px 4px; border: 1px solid var(--bpf-line-softer); border-radius: 10px; background: color-mix(in srgb, var(--bpf-panel) 55%, transparent); }
+body.bp-standalone .cb-stats > div { min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 0 2px; border-left: 1px solid var(--bpf-line-softer); line-height: 1.15; }
+body.bp-standalone .cb-stats > div:first-child { border-left: 0; }
+body.bp-standalone .cb-stats strong { color: var(--bpf-ink); font-family: var(--bpf-num); font-size: 15px; font-weight: 700; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
+body.bp-standalone .cb-stats strong.is-rate { color: var(--bpf-gold); }
+body.bp-standalone .cb-stats strong.is-txt { font-family: var(--bpf-text); font-size: 11.5px; padding-top: 1.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+body.bp-standalone .cb-stats span { display: block; margin-top: 1px; color: var(--bpf-muted); font-size: 8px; font-weight: 600; line-height: 1.3; }
+body.bp-standalone .cb-stats small { display: block; margin-top: 1px; color: var(--bpf-dim); font-size: 7.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+body.bp-standalone .cb-stats small em { font-style: normal; font-weight: 700; }
+body.bp-standalone .cb-stats small em.is-win { color: var(--bpf-teal); }
+body.bp-standalone .cb-stats small em.is-loss { color: var(--bpf-red); }
+body.bp-standalone .cb-tags { display: flex; flex-wrap: wrap; gap: 3px; }
+body.bp-standalone .cb-games { list-style: none; margin: 0; padding: 0; max-height: 84px; overflow-y: auto; scrollbar-width: none; }
+body.bp-standalone .cb-games::-webkit-scrollbar { width: 0; height: 0; display: none; }
+body.bp-standalone .cb-games li { display: grid; grid-template-columns: 18px 22px minmax(0, 1fr) auto; align-items: center; gap: 5px; min-height: 20px; padding: 1px 0; border-top: 1px solid var(--bpf-line-softer); font-size: 9.4px; }
+body.bp-standalone .cb-games li:first-child { border-top: 0; }
+body.bp-standalone .cb-games img { width: 18px; height: 18px; border: 1px solid var(--bpf-line-soft); border-radius: 50%; object-fit: cover; display: block; }
+body.bp-standalone .cb-games .bpf-pcard-blank { display: inline-block; width: 18px; height: 18px; border: 1px solid var(--bpf-line-soft); border-radius: 50%; background: var(--bpf-panel-2); }
+body.bp-standalone .cb-res { display: inline-flex; align-items: center; justify-content: center; height: 15px; padding: 0 5px; border: 1px solid var(--bpf-line-soft); border-radius: 999px; font-size: 8.2px; font-weight: 700; font-style: normal; line-height: 1; }
+body.bp-standalone .cb-res.is-win { color: var(--bpf-teal); border-color: color-mix(in srgb, var(--bpf-teal) 38%, transparent); background: color-mix(in srgb, var(--bpf-teal) 12%, transparent); }
+body.bp-standalone .cb-res.is-loss { color: var(--bpf-red); border-color: color-mix(in srgb, var(--bpf-red) 38%, transparent); background: color-mix(in srgb, var(--bpf-red) 12%, transparent); }
+body.bp-standalone .cb-queue { color: var(--bpf-muted); font-size: 8px; white-space: nowrap; }
+body.bp-standalone .cb-kda { color: var(--bpf-ink); font-family: var(--bpf-num); font-size: 9.6px; font-weight: 600; font-variant-numeric: tabular-nums; }
+body.bp-standalone .cb-empty { padding: 6px 7px; border: 1px solid var(--bpf-line-softer); border-radius: 10px; background: var(--bpf-surface-2); color: var(--bpf-dim); font-size: 8.4px; line-height: 1.45; text-align: center; }
+
+/* ---- 精简方案（A）：推荐BP / 对位分路 / 锁定后攻略页压成单行、去掉次要说明；对局看板页保持完整样式 ---- */
+body.bp-standalone .bpf-tabs { margin: 3px 0 4px; padding: 2px; }
+body.bp-standalone .bpf-tab { min-height: 25px; font-size: 10.5px; }
+body.bp-standalone .bpf-tab-num { font-size: 8px; }
+
+/* 01 推荐BP（未锁定） */
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-head { padding: 2px 2px 4px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-head strong { font-size: 14.5px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-kicker { font-size: 8px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-block { padding: 5px 6px 6px; margin-bottom: 4px; border-radius: 12px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-block-head { margin-bottom: 3px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-block-head h3 { font-size: 11.5px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-block-head small { margin-left: auto; color: var(--bpf-muted); }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-ban-item { padding: 2px 5px; gap: 5px; border-radius: 9px; min-height: 26px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-ban-item + .bpc-ban-item { margin-top: 2px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-ban-item > img { width: 22px; height: 22px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-cand-rank { font-size: 9px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-rec-top strong { font-size: 10.5px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-tag { height: 15px; font-size: 7.4px; padding: 0 4px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-rec-item { padding: 3px 5px; gap: 5px; border-radius: 9px; align-items: center; flex: 0 0 auto; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-recs { flex: 0 0 auto; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-recs > .bpc-rec-list { flex: 0 0 auto; grid-auto-rows: auto; gap: 3px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-rec-item + .bpc-rec-item { margin-top: 0; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-rec-item > img { width: 25px; height: 25px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-line { margin-top: 0; font-size: 8.6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-line b { font-size: 8.2px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-own { padding: 4px 6px 5px; margin-top: 3px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-hero { padding: 3px 5px; border-radius: 9px; gap: 6px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-hero > img { width: 24px; height: 24px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-hero small { font-size: 7.4px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-hero strong { font-size: 11.5px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-own .bpc-build { margin-top: 3px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-own .bpc-buildline { padding: 1px 0; font-size: 8.2px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-own .bpc-buildline > span { width: 22px; font-size: 7.4px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-own .bpc-buildline img { width: 13px; height: 13px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-foot { display: none; }
+
+/* 01 推荐BP（锁定后的攻略简要）：只保留主行（加点 / 符文 / 双招 / 出装），去掉副说明与调整条目 */
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-guide { flex: 0 0 auto; padding: 5px 6px 6px; border-radius: 12px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-guide .bpc-hero { padding: 3px 5px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-guide .bpc-hero > img { width: 26px; height: 26px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-guide .bpc-guide-lane { margin-top: 4px; padding-top: 4px; font-size: 8.6px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-guide .bpc-guide-opp img { width: 18px; height: 18px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-guide .bpc-guide-main { font-size: 9.4px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-guide .bpc-guide-sub { display: none; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-guide .bpc-guide-tweak,
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-guide .bpc-guide-tip { display: none; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-guide .bpc-build { flex: 0 0 auto; display: block; gap: 0; margin-top: 3px; padding-top: 3px; justify-content: flex-start; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-guide .bpc-buildline { padding: 1.5px 0; font-size: 8.6px; line-height: 1.4; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-guide .bpc-buildline > span { font-size: 7.2px; width: 20px; }
+body.bp-standalone #bpOutput[data-bpf-page="rec"] .bpc-guide .bpc-buildline img { width: 12px; height: 12px; }
+
+/* 02 对位分路：每路压成单行 44px，隐藏表头/说明/你/推定小标 */
+body.bp-standalone #bpOutput[data-bpf-page="lanes"] .bpf-head { padding: 2px 2px 4px; }
+body.bp-standalone #bpOutput[data-bpf-page="lanes"] .bpf-head strong { font-size: 14px; }
+body.bp-standalone #bpOutput[data-bpf-page="lanes"] .bpf-kicker { font-size: 8px; }
+body.bp-standalone #bpOutput[data-bpf-page="lanes"] .bpf-head .bpf-meta { font-size: 7.8px; }
+body.bp-standalone #bpOutput[data-bpf-page="lanes"] .bpf-foot { display: none; }
+body.bp-standalone #bpOutput[data-bpf-page="lanes"] .bpf-lane-colhead { display: none; }
+body.bp-standalone #bpOutput[data-bpf-page="lanes"] .bpf-lane-list { padding: 5px; gap: 4px; border-radius: 12px; flex: 0 0 auto; }
+body.bp-standalone #bpOutput[data-bpf-page="lanes"] .bpf-lane-row { flex: 0 0 auto; min-height: 44px; padding: 4px 6px; border-radius: 9px; grid-template-columns: 24px 1fr 12px 1fr; gap: 4px; }
+body.bp-standalone #bpOutput[data-bpf-page="lanes"] .bpf-lane-name { font-size: 8px; }
+body.bp-standalone #bpOutput[data-bpf-page="lanes"] .bpf-person > img { width: 24px; height: 24px; }
+body.bp-standalone #bpOutput[data-bpf-page="lanes"] .bpf-person b { font-size: 9.4px; }
+body.bp-standalone #bpOutput[data-bpf-page="lanes"] .bpf-person .bpf-tag { display: none; }
+body.bp-standalone #bpOutput[data-bpf-page="lanes"] .bpf-person { min-height: 28px; padding: 2px 3px; border-radius: 8px; }
+body.bp-standalone #bpOutput[data-bpf-page="lanes"] .bpf-vs { font-size: 7.5px; }

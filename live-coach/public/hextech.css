@@ -2144,15 +2144,6 @@ body.bp-standalone {
   color: var(--hx-ink);
 }
 
-body.bp-standalone .bp-standalone-bar {
-  border-bottom: 1px solid var(--hx-line);
-  background: var(--hx-panel) !important;
-}
-
-body.bp-standalone .bpwin-brand strong {
-  color: var(--hx-ink);
-}
-
 .bpc-head strong {
   color: var(--hx-ink);
   font-family: var(--hx-font-display);
@@ -3564,80 +3555,7 @@ body.cc-body .cc-top .cc-btn.cc-btn-ghost:hover {
 }
 
 /* ============ I BP 独立窗口 ============ */
-/* BP 独立窗口顶条 */
-.bp-standalone-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 44px;
-  padding: 0 24px;
-  border-bottom: 1px solid var(--hx-top-line);
-  background: var(--hx-top);
-  color: var(--hx-top-ink);
-  font-size: 12px;
-}
-
-.bp-standalone-bar[hidden] {
-  display: none;
-}
-
-.bpwin-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-
-.bpwin-mark {
-  color: var(--hx-top-gold);
-  font-size: 11px;
-}
-
-.bpwin-brand strong {
-  font-family: var(--hx-font-display);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: .06em;
-  color: var(--hx-top-ink);
-}
-
-.bpwin-brand em {
-  padding-left: 9px;
-  border-left: 1px solid var(--hx-top-line);
-  color: var(--hx-top-muted);
-  font-style: normal;
-  font-size: 10.5px;
-  letter-spacing: .06em;
-}
-
-.bpwin-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.bpwin-note {
-  color: var(--hx-top-muted);
-  font-size: 11px;
-}
-
-.bp-standalone-bar .bpwin-close {
-  min-height: 26px;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--hx-top-line);
-  border-radius: 2px;
-  background: transparent;
-  color: var(--hx-top-ink);
-  font-size: 11px;
-}
-
-.bp-standalone-bar .bpwin-close:hover {
-  border-color: var(--hx-top-gold);
-  color: var(--hx-top-gold);
-  background: color-mix(in srgb, var(--hx-gold) 12%, transparent);
-}
+/* 顶部「BP 实时教练 / 独立窗口 / 关闭窗口」标题条已删除：BP 浮窗只剩页签与内容，窗口高度由内容决定 */
 
 /* ============ J 局内悬浮层 / 记分板 / 装备推荐 ============ */
 body.game-overlay-body,
@@ -6459,8 +6377,7 @@ body.shop-body {
 .game-overlay-body .ov-timers,
 .game-overlay-body .ov-shop,
 .game-overlay-body .ov-lol-tip,
-.game-overlay-body .ov-alert,
-.game-overlay-body .ov-econ-panel {
+.game-overlay-body .ov-alert {
   border: 1px solid var(--hx-line) !important;
   border-radius: var(--hx-r-lg) !important;
   background: var(--ov3-surface) !important;
@@ -6535,8 +6452,7 @@ body.shop-body {
   background: var(--hx-panel-2);
   object-fit: cover;
 }
-.game-overlay-body .ov-timer-avatar.ov-avatar-fallback,
-.game-overlay-body .ov-econ-avatar.ov-avatar-fallback {
+.game-overlay-body .ov-timer-avatar.ov-avatar-fallback {
   display: inline-grid;
   place-items: center;
   color: var(--hx-gold);
@@ -6671,141 +6587,30 @@ body.shop-body {
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--hx-warm) 16%, transparent) !important;
 }
 
-/* ---------- 左侧：Tab 经济估算 ---------- */
-.game-overlay-body .ov-econ-panel {
-  --ov-econ-w: clamp(244px, 17vw, 312px);
-  left: max(8px, calc(20vw - var(--ov-econ-w) - 8px));
-  top: clamp(216px, 26vh, 330px);
-  width: var(--ov-econ-w);
-  padding: 15px 15px 13px;
-}
-.game-overlay-body .ov-econ-head { align-items: flex-start; gap: 10px; }
-.game-overlay-body .ov-kicker {
-  color: var(--hx-gold);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: .14em;
-  line-height: 1.5;
-  text-transform: uppercase;
-}
-.game-overlay-body .ov-econ-head h2 {
-  margin: 3px 0 0;
-  color: var(--hx-ink);
-  font-family: var(--hx-font-text);
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: -.02em;
-  line-height: 1.25;
-}
-.game-overlay-body .ov-econ-head > small {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  height: 22px;
-  margin-top: 0;
-  padding: 0 8px;
-  border: 1px solid var(--ov3-line-soft);
-  border-radius: var(--hx-r-pill);
-  background: var(--ov3-surface-2);
-  color: var(--hx-muted);
-  font-size: 9px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.game-overlay-body .ov-econ-total {
-  gap: 4px;
-  margin: 11px 0 9px;
-  padding: 8px 10px;
-  border: 1px solid var(--ov3-line-soft);
-  border-radius: var(--hx-r-md);
-  background: var(--ov3-surface-2);
-  color: var(--hx-muted);
-  font-size: 9.5px;
-  font-weight: 600;
-}
-.game-overlay-body .ov-econ-total > span { min-width: 0; white-space: nowrap; }
-.game-overlay-body .ov-econ-total b {
-  margin-left: 2px;
-  color: var(--hx-ink);
-  font-family: var(--hx-font-num);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: .01em;
-}
-.game-overlay-body .ov-econ-total em {
-  flex: none;
-  padding: 2px 6px;
-  border: 1px solid var(--hx-gold-line);
-  border-radius: var(--hx-r-pill);
-  background: var(--hx-gold-soft);
-  color: var(--hx-gold);
-  font-size: 8px;
-  font-weight: 700;
-  font-style: normal;
+/* ---------- 计分板中轴：Tab 装备价值差徽章（Seraphine 风格；旧左侧经济小窗已移除） ---------- */
+.game-overlay-body .ov-econ-badge {
+  border: 1px solid #627988;
+  border-radius: 2px;
+  background: rgba(3, 16, 22, .9608);
+  color: #e7cf89;
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-weight: 400;
   letter-spacing: 0;
-  white-space: nowrap;
+  text-shadow: none;
+  font-variant-numeric: tabular-nums;
 }
-.game-overlay-body .ov-econ-total em.is-up {
-  border-color: color-mix(in srgb, var(--hx-green) 36%, transparent);
-  background: color-mix(in srgb, var(--hx-green) 12%, transparent);
-  color: var(--hx-green);
+.game-overlay-body .ov-econ-badge.ov-econ-total {
+  border-color: #a38d52;
+  color: #e2ce8f;
 }
-.game-overlay-body .ov-econ-total em.is-down {
-  border-color: color-mix(in srgb, var(--hx-red) 36%, transparent);
-  background: color-mix(in srgb, var(--hx-red) 12%, transparent);
-  color: var(--hx-red);
-}
-.game-overlay-body .ov-econ-rows {
-  gap: 0;
-  padding: 4px 9px;
-  border: 1px solid var(--ov3-line-soft);
-  border-radius: var(--hx-r-md);
-  background: var(--ov3-surface-2);
-}
-.game-overlay-body .ov-econ-row {
-  grid-template-columns: minmax(44px, 1fr) 39px 31px 39px 20px;
-  gap: 4px;
-  min-height: 30px;
-  padding: 4px 0;
-  border-top: 1px solid var(--ov3-line-softer);
-}
-.game-overlay-body .ov-econ-row:first-child { border-top: 0; }
-.game-overlay-body .ov-econ-role { gap: 5px; }
-.game-overlay-body .ov-econ-role small { color: var(--hx-muted); font-size: 9.5px; font-weight: 600; letter-spacing: 0; }
-.game-overlay-body .ov-econ-avatar {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  border: 1px solid var(--ov3-line-soft);
-  border-radius: 50%;
-  background: var(--hx-panel-2);
-  object-fit: cover;
-}
-.game-overlay-body .ov-econ-row > b {
-  color: var(--hx-ink);
-  font-family: var(--hx-font-num);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0;
-}
-.game-overlay-body .ov-econ-row > em {
-  color: var(--hx-muted);
-  font-family: var(--hx-font-num);
-  font-size: 9px;
-  font-weight: 700;
-  font-style: normal;
-  letter-spacing: 0;
-}
-.game-overlay-body .ov-econ-row > em.is-up { color: var(--hx-green); }
-.game-overlay-body .ov-econ-row > em.is-down { color: var(--hx-red); }
-.game-overlay-body .ov-econ-note {
-  margin: 9px 1px 0;
-  color: var(--hx-muted);
-  font-size: 9.5px;
-  line-height: 1.65;
-  letter-spacing: 0;
-}
-
+.game-overlay-body .ov-econ-badge.is-lead,
+.game-overlay-body .ov-econ-arrow.is-lead { color: #94d7f2; }
+.game-overlay-body .ov-econ-badge.is-trail,
+.game-overlay-body .ov-econ-arrow.is-trail { color: #f19393; }
+.game-overlay-body .ov-econ-badge.is-even,
+.game-overlay-body .ov-econ-arrow.is-even { color: #e7cf89; }
+.game-overlay-body .ov-econ-badge.is-unknown,
+.game-overlay-body .ov-econ-arrow.is-unknown { color: #90a4af; }
 /* ---------- 顶部 LOL 助手提示：与主界面卡片同一结构 ---------- */
 .game-overlay-body .ov-lol-tip { padding: 14px 16px; }
 .game-overlay-body .ov-lol-head { gap: 9px; }
@@ -7114,3 +6919,240 @@ body.hud-pip-body .hud-pip-empty p { margin: 8px 0 0; color: var(--hx-muted); fo
   .game-overlay-body .ov-right { top: 12px; right: 12px; width: 268px; }
   .game-overlay-body .ov-timers { width: 222px; padding: 9px 9px 8px; }
 }
+
+/* ---------- 双招冷却追踪（B+：lol-cd-tracker 风格局内浮层 5 路单行条 + 圆盘环形进度） ---------- */
+.ov-trk-lane {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 27px;
+  padding: 0 5px;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--ov3-line-soft);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hx-ink) 2%, transparent);
+}
+.ov-trk-lane.is-dead { opacity: .55; }
+.ov-trk-badge {
+  flex: none;
+  width: 23px;
+  padding: 2px 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--lc, var(--hx-gold)) 12%, transparent);
+  color: var(--lc, var(--hx-gold));
+  font-family: var(--hx-font-text);
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  line-height: 1;
+  text-align: center;
+}
+.ov-trk-avatar {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--ov3-line-soft);
+  border-radius: 50%;
+  background: var(--hx-panel-2);
+  object-fit: cover;
+}
+.ov-trk-avatar.ov-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8px;
+  color: var(--hx-muted);
+  background: var(--hx-bg);
+}
+.ov-trk-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--hx-ink);
+  font-family: var(--hx-font-text);
+  font-size: 10px;
+  line-height: 14px;
+}
+.ov-trk-haste { flex: none; margin-right: 1px; color: var(--hx-warm); font-size: 8px; font-weight: 700; line-height: 1; }
+.ov-trk-slots { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.ov-trk-slot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  --ring-c: rgba(255, 255, 255, .10);
+}
+.ov-trk-disc {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 2.5px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: conic-gradient(var(--ring-c) calc(var(--p, 0) * 1%), rgba(255, 255, 255, .07) 0);
+}
+.ov-trk-disc img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(0, 0, 0, .55);
+}
+.ov-trk-emoji { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; font-size: 11px; line-height: 1; }
+.ov-trk-clock {
+  font-family: var(--hx-font-num);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--hx-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ov-trk-slot.is-cooling { --ring-c: var(--hx-warm); }
+.ov-trk-slot.is-cooling .ov-trk-clock { color: var(--hx-ink); }
+.ov-trk-slot.is-urgent { --ring-c: var(--hx-red); }
+.ov-trk-slot.is-urgent .ov-trk-disc { animation: ovTrkPulse 1.15s ease-in-out infinite; }
+.ov-trk-slot.is-urgent .ov-trk-clock { color: #FF8A8E; font-family: var(--hx-font-text); font-size: 10px; }
+.ov-trk-slot.is-ready { --ring-c: var(--hx-green); }
+.ov-trk-slot.is-ready .ov-trk-clock { color: var(--hx-green); font-family: var(--hx-font-text); font-size: 11px; }
+.ov-trk-slot.is-ready .ov-trk-disc img { opacity: .55; }
+.ov-trk-slot.is-idle { --ring-c: rgba(255, 255, 255, .10); }
+.ov-trk-slot.is-idle .ov-trk-disc img { opacity: .7; }
+.ov-trk-slot.is-idle .ov-trk-clock { font-family: var(--hx-font-text); font-size: 8.5px; color: var(--hx-muted); }
+@keyframes ovTrkPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 90, 96, 0); }
+  50% { box-shadow: 0 0 0 2px rgba(255, 90, 96, .18); }
+}
+
+/* ---------- 双招冷却追踪：主窗口面板 ---------- */
+.flash-tracker {
+  margin: 18px auto 0;
+  max-width: 1120px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--hx-line);
+  border-radius: 6px;
+  background: var(--hx-panel);
+}
+.ft-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
+.ft-head h2 { margin: 0 0 4px; font-size: 15px; color: var(--hx-ink); }
+.ft-head h2 small { margin-left: 6px; font-size: 10px; font-weight: 400; color: var(--hx-dim); letter-spacing: .02em; }
+.ft-head p { margin: 0; max-width: 720px; color: var(--hx-muted); font-size: 11px; line-height: 1.65; }
+.ft-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ft-scale { display: inline-flex; align-items: center; gap: 6px; color: var(--hx-muted); font-size: 11px; }
+.ft-scale input { width: 110px; accent-color: var(--hx-gold); }
+.ft-scale span { min-width: 36px; color: var(--hx-ink); font-variant-numeric: tabular-nums; }
+.ft-msg { min-height: 16px; margin: 6px 0 2px; color: var(--hx-green); font-size: 11px; line-height: 1.5; }
+.ft-msg.is-error { color: var(--hx-red); }
+.ft-lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(196px, 1fr)); gap: 8px; transform-origin: top left; }
+.ft-lane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px 9px;
+  border: 1px solid var(--hx-line);
+  border-radius: 4px;
+  background: var(--hx-panel-2);
+}
+.ft-lane-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ft-badge {
+  flex: none;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: var(--hx-red-soft);
+  color: var(--hx-gold-bright);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+.ft-avatar { flex: none; width: 24px; height: 24px; border-radius: 50%; object-fit: cover; border: 1px solid var(--hx-line-strong); }
+.ft-avatar.ft-avatar-empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--hx-panel-3);
+  color: var(--hx-muted);
+  font-size: 11px;
+}
+.ft-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ft-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hx-ink); font-size: 12px; font-weight: 600; line-height: 1.3; }
+.ft-name small { color: var(--hx-dim); font-size: 9.5px; line-height: 1.3; }
+.ft-haste { flex: none; color: var(--hx-dim); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ft-haste.is-on { color: var(--hx-warm); }
+.ft-slots { display: flex; flex-direction: column; gap: 4px; }
+.ft-slot-row { display: flex; align-items: center; gap: 5px; }
+.ft-spell-select {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 2px;
+  border: 1px solid var(--hx-line);
+  border-radius: 2px;
+  background: var(--hx-panel-3);
+  color: var(--hx-ink-2);
+  font-size: 10px;
+}
+.ft-spell-select:disabled { opacity: .85; color: var(--hx-muted); }
+.ft-slot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 86px;
+  height: 24px;
+  padding: 0 5px 0 2px;
+  border: 1px solid var(--hx-line);
+  border-radius: 3px;
+  background: var(--hx-panel-3);
+  color: var(--hx-muted);
+  cursor: pointer;
+  font: inherit;
+}
+.ft-slot img { width: 20px; height: 20px; border-radius: 2px; object-fit: cover; flex: none; }
+.ft-emoji { width: 20px; text-align: center; font-size: 13px; line-height: 20px; flex: none; }
+.ft-slot b { font-family: inherit; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; color: var(--hx-ink-2); }
+.ft-slot:hover { border-color: var(--hx-line-strong); }
+.ft-slot.is-cooling { border-color: color-mix(in srgb, var(--hx-warm) 50%, transparent); background: var(--hx-warm-soft); }
+.ft-slot.is-cooling b { color: var(--hx-ink); }
+.ft-slot.is-urgent { border-color: var(--hx-red); background: var(--hx-red-soft); }
+.ft-slot.is-urgent b { color: var(--hx-red); }
+.ft-slot.is-ready { border-color: color-mix(in srgb, var(--hx-green) 50%, transparent); background: var(--hx-green-soft); }
+.ft-slot.is-ready b { color: var(--hx-green); }
+.ft-slot.is-idle { opacity: .82; }
+.ft-haste-controls { display: flex; gap: 5px; }
+.ft-haste-btn {
+  flex: 1;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid var(--hx-line);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--hx-muted);
+  font-family: inherit;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.ft-haste-btn:hover { border-color: var(--hx-line-strong); color: var(--hx-ink); }
+.ft-haste-btn.is-on { border-color: color-mix(in srgb, var(--hx-warm) 55%, transparent); background: var(--hx-warm-soft); color: var(--hx-warm); }
+@media (max-width: 640px) {
+  .ft-head { flex-direction: column; }
+  .ft-lanes { grid-template-columns: 1fr; }
+}
+
+/* ===== v2.19 装备进度推荐（Item Progression）：主浮层与独立商店小窗统一深色卡片 ===== */
+.game-overlay-body .ov-shop .shop-progression,
+body.shop-body .shop-progression { color: var(--hx-ink); font-family: var(--hx-font-text); }
+.game-overlay-body .ov-shop .shop-prog-row,
+body.shop-body .shop-prog-row { border-radius: 12px; }
+.game-overlay-body .ov-shop .shop-prog-next,
+body.shop-body .shop-prog-next { border-radius: 14px; }
+body.shop-body .shop-shell.shop-progression { gap: 8px; }
+.game-overlay-body .ov-shop .shop-prog-note,
+body.shop-body .shop-prog-note { color: var(--hx-muted, #9fb3c8); font-family: var(--hx-font-text); }

@@ -1,0 +1,310 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>LOL Coach · 更新提醒 UI 预览</title>
+<link rel="stylesheet" href="hextech.css">
+<link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="assets/ui-icons.css">
+<style>
+  html, body { margin: 0; padding: 0; width: 1400px; height: 900px; overflow: hidden; background: #070708; }
+  body { font-family: var(--hx-font-text, "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif); color: #F4F4F2; }
+  .scene { position: relative; width: 1400px; height: 900px; overflow: hidden; display: none; }
+  .scene.is-on { display: block; }
+  .scene-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .scene-about .scene-bg { filter: blur(7px) brightness(.5) saturate(.9); transform: scale(1.02); }
+  body.tall, body.tall .scene, body.tall .scene-bg { height: 1040px; }
+
+  /* 设置齿轮上的红点 */
+  .gear-dot {
+    position: absolute; left: 1354px; top: 25px; width: 9px; height: 9px; border-radius: 50%;
+    background: #FF4D55; border: 2px solid #0b0b0d; box-shadow: 0 0 0 3px rgba(255,77,85,.30), 0 0 12px rgba(255,77,85,.85);
+    z-index: 5;
+  }
+
+  /* 首页顶部的更新横幅 */
+  .update-banner {
+    position: absolute; left: 50%; top: 78px; transform: translateX(-50%);
+    width: 940px; height: 54px; box-sizing: border-box;
+    display: flex; align-items: center; gap: 12px;
+    padding: 0 10px 0 16px;
+    background: linear-gradient(90deg, rgba(230,0,18,.16), rgba(14,14,16,.96) 42%, rgba(14,14,16,.96));
+    border: 1px solid rgba(255,77,85,.42); border-left: 3px solid #FF4D55; border-radius: 8px;
+    box-shadow: 0 10px 28px rgba(0,0,0,.45);
+    z-index: 4;
+  }
+  .update-banner-ico {
+    flex: none; width: 30px; height: 30px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: rgba(230,0,18,.22); color: #FF7A80; border: 1px solid rgba(255,77,85,.4);
+  }
+  .update-banner-ico svg { width: 16px; height: 16px; display: block; }
+  .update-banner-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+  .update-banner-text b { font-size: 14px; font-weight: 700; color: #fff; letter-spacing: .02em; }
+  .update-banner-text b em { font-style: normal; color: #FF7A80; }
+  .update-banner-text span { font-size: 11.5px; color: #9d9da2; }
+  .update-banner-actions { flex: none; display: flex; align-items: center; gap: 6px; }
+  .ub-link {
+    border: 0; background: transparent; color: #c9c9cd; font: inherit; font-size: 11.5px;
+    padding: 6px 8px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+  }
+  .ub-link:hover { color: #FF7A80; }
+  .ub-primary {
+    border: 0; border-radius: 6px; padding: 8px 16px; cursor: pointer;
+    font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .03em;
+    color: #fff; background: #E60012; box-shadow: 0 6px 16px rgba(230,0,18,.35);
+  }
+  .ub-ghost {
+    border: 1px solid rgba(255,255,255,.18); border-radius: 6px; padding: 7px 12px; cursor: pointer;
+    font: inherit; font-size: 11.5px; color: #d8d8d5; background: rgba(255,255,255,.03);
+  }
+  .ub-close {
+    border: 0; background: transparent; color: #8b8b90; width: 26px; height: 26px; border-radius: 6px;
+    font-size: 15px; line-height: 1; cursor: pointer;
+  }
+
+  /* 关于页里的更新区 */
+  .settings-update-actions { margin-top: 0; flex: none; display: flex; align-items: center; gap: 8px; }
+  .settings-update-row .btn.update-cta {
+    border-color: #E60012; background: #E60012; color: #fff; font-weight: 700;
+    min-width: 104px; padding: 6px 16px;
+  }
+  .settings-modal .btn.update-cta:hover { border-color: #FF7A80; background: #C9000F; color: #fff; }
+  .settings-update-row .btn.update-cta[disabled] { opacity: .65; cursor: default; background: #E60012; border-color: #E60012; color: #fff; }
+  .settings-update-row .settings-row-text b { display: inline-flex; align-items: center; gap: 8px; }
+  .new-pill {
+    display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .06em;
+    color: #fff; background: #E60012; border-radius: 3px; padding: 1px 6px; vertical-align: 1px;
+  }
+  .settings-autocheck-row { border-bottom: 1px solid var(--hx-line); padding: 12px 0; }
+  .settings-autocheck-row .settings-row-text small { margin-top: 2px; }
+  .settings-update-meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 6px; color: var(--hx-muted); font-size: 11.5px; }
+  .settings-update-meta-row i { width: 3px; height: 3px; background: var(--hx-muted); opacity: .6; display: inline-block; transform: rotate(45deg); }
+  .settings-update-result p { margin: 0 0 8px; }
+  .settings-update-result p:last-child { margin-bottom: 0; }
+  .settings-update-result .ready-ok { color: #7EE0A1; font-weight: 600; }
+  .settings-update-progress { margin: -4px 0 14px; }
+  .progress-size { display: flex; justify-content: space-between; margin-top: 6px; color: var(--hx-muted); font-size: 11.5px; }
+  .progress-size b { color: var(--hx-ink-2); font-weight: 600; }
+  .btn-row { display: flex; gap: 8px; margin-top: 10px; }
+  .update-note { margin: 8px 0 0; color: var(--hx-muted); font-size: 11px; line-height: 1.7; }
+  .settings-modal .btn.primary-red {
+    border-color: #E60012; background: #E60012; color: #fff; font-weight: 700; min-width: 104px;
+  }
+  .settings-modal .btn.primary-red:hover { border-color: #FF7A80; background: #C9000F; color: #fff; }
+
+  .scene-about .settings-modal { max-height: none; }
+  /* 预览角标 */
+  .preview-tag {
+    position: absolute; left: 24px; top: 16px; z-index: 20;
+    font-size: 10.5px; letter-spacing: .08em; color: #FF7A80;
+    background: rgba(0,0,0,.55); border: 1px solid rgba(255,77,85,.35); border-radius: 4px; padding: 3px 8px;
+  }
+  .scene-about .preview-tag { top: 18px; }
+</style>
+</head>
+<body>
+
+<!-- ============ 场景 1：首页（启动后自动检查发现新版本） ============ -->
+<div class="scene scene-home" id="scene-home">
+  <img class="scene-bg" src="current-home.png" alt="首页">
+  <div class="gear-dot" title="设置里有新版本"></div>
+  <div class="update-banner" role="status">
+    <span class="update-banner-ico" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg>
+    </span>
+    <div class="update-banner-text">
+      <b>发现新版本 <em>v3.3</em></b>
+      <span>当前 v3.2 · 更新包约 194.6 MB · 更新后自动重启</span>
+    </div>
+    <div class="update-banner-actions">
+      <button class="ub-link" type="button">更新内容</button>
+      <button class="ub-primary" type="button">立即更新</button>
+      <button class="ub-ghost" type="button">忽略此版本</button>
+      <button class="ub-close" type="button" aria-label="关闭提示">×</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 场景 2：设置 → 关于我们（发现新版本） ============ -->
+<div class="scene scene-about" id="scene-about">
+  <img class="scene-bg" src="current-home.png" alt="">
+  <div class="settings-backdrop">
+    <div class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <header class="settings-head"><div><div class="settings-eyebrow">SETTINGS · LOL Coach</div><h2 id="settingsTitle">设置</h2></div><button class="settings-close" type="button" aria-label="关闭设置" data-ui-icon="close"></button></header>
+      <div class="settings-layout">
+        <nav class="settings-tabs" role="tablist" aria-label="设置分类">
+          <button type="button" class="settings-tab" role="tab"><span class="settings-tab-ico" data-ui-icon="contrast" aria-hidden="true"></span><span>外观设置</span></button>
+          <button type="button" class="settings-tab" role="tab"><span class="settings-tab-ico" data-ui-icon="sliders" aria-hidden="true"></span><span>常规设置</span></button>
+          <button type="button" class="settings-tab" role="tab"><span class="settings-tab-ico" data-ui-icon="layers" aria-hidden="true"></span><span>对局助手设置</span></button>
+          <button type="button" class="settings-tab" role="tab"><span class="settings-tab-ico" data-ui-icon="volume" aria-hidden="true"></span><span>语音设置</span></button>
+          <button type="button" class="settings-tab is-active" role="tab" aria-selected="true"><span class="settings-tab-ico" data-ui-icon="info" aria-hidden="true"></span><span>关于我们</span></button>
+        </nav>
+        <div class="settings-body">
+          <section class="settings-pane is-active">
+            <div class="settings-pane-head"><h3>关于我们</h3><p>LOL Coach · 本机只读的 ADC 对局教练</p></div>
+            <div class="settings-about"><div class="settings-about-mark" data-ui-icon="info" aria-hidden="true"></div><div><b>LOL Coach <span>v3.2</span></b><small>只读公开数据 · 数据与语音都在这台电脑上处理</small></div></div>
+
+            <div class="settings-row settings-update-row is-available" id="settingsUpdateRow">
+              <span class="settings-row-text">
+                <b>软件更新 <span class="new-pill">有新版</span></b>
+                <small id="settingsUpdateStatus" role="status" aria-live="polite">发现新版本 <b style="color:#FF7A80">v3.3</b>（当前 v3.2）· 上次自动检查：今天 10:21</small>
+              </span>
+              <span class="settings-update-actions">
+                <button type="button" class="btn ghost settings-update-btn" id="settingsIgnoreBtn">忽略此版本</button>
+                <button type="button" class="btn update-cta settings-update-btn" data-ui-icon="download">立即更新</button>
+              </span>
+            </div>
+
+            <div class="settings-update-result" id="settingsUpdateResult">
+              <div class="settings-update-title">LOL Coach v3.3 更新内容</div>
+              <ul class="settings-update-notes">
+                <li>启动后自动检查新版本，发现更新时在首页和设置图标上提醒</li>
+                <li>应用内一键下载更新包，校验后自动重启并完成更新</li>
+                <li>修复若干已知问题并优化界面体验</li>
+              </ul>
+              <div class="settings-update-meta-row"><span>Windows x64 完整包</span><i></i><span>约 194.6 MB</span><i></i><span>发布于 2026-12-30</span><i></i><span>下载完成后自动重启安装</span></div>
+              <div class="settings-update-actions">
+                <a class="settings-update-link" href="#">查看完整更新日志</a>
+              </div>
+            </div>
+
+            <div class="settings-row settings-autocheck-row">
+              <span class="settings-row-text">
+                <b>启动时自动检查更新</b>
+                <small>打开软件时在后台检查 GitHub 最新版本，每天最多 1 次；只读取版本清单，不上传任何数据。关闭后仍可用「检查更新」手动检查。</small>
+              </span>
+              <input type="checkbox" class="settings-switch" checked role="switch" aria-label="启动时自动检查更新">
+            </div>
+
+            <p class="settings-about-text">从 BP、对线到复盘，只读取官方接口公开给玩家的本机数据与本机资料；不读内存、不读战争迷雾、不读取真实敌方冷却，不发送游戏指令、不碰键鼠。冷却计时、回线时间与经济参考值都是估算。</p>
+            <ul class="settings-facts"><li>离线语音包「御姐教练」120 句，可在「语音设置」启用、停用或逐句管理</li><li>版本号 v3.2</li><li>设置、复盘与语音文件只保存在这台电脑</li></ul>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 场景 3：设置 → 关于我们（正在下载更新） ============ -->
+<div class="scene scene-about" id="scene-installing">
+  <img class="scene-bg" src="current-home.png" alt="">
+  <div class="settings-backdrop">
+    <div class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle3">
+      <header class="settings-head"><div><div class="settings-eyebrow">SETTINGS · LOL Coach</div><h2 id="settingsTitle3">设置</h2></div><button class="settings-close" type="button" aria-label="关闭设置" data-ui-icon="close"></button></header>
+      <div class="settings-layout">
+        <nav class="settings-tabs" role="tablist" aria-label="设置分类">
+          <button type="button" class="settings-tab" role="tab"><span class="settings-tab-ico" data-ui-icon="contrast" aria-hidden="true"></span><span>外观设置</span></button>
+          <button type="button" class="settings-tab" role="tab"><span class="settings-tab-ico" data-ui-icon="sliders" aria-hidden="true"></span><span>常规设置</span></button>
+          <button type="button" class="settings-tab" role="tab"><span class="settings-tab-ico" data-ui-icon="layers" aria-hidden="true"></span><span>对局助手设置</span></button>
+          <button type="button" class="settings-tab" role="tab"><span class="settings-tab-ico" data-ui-icon="volume" aria-hidden="true"></span><span>语音设置</span></button>
+          <button type="button" class="settings-tab is-active" role="tab" aria-selected="true"><span class="settings-tab-ico" data-ui-icon="info" aria-hidden="true"></span><span>关于我们</span></button>
+        </nav>
+        <div class="settings-body">
+          <section class="settings-pane is-active">
+            <div class="settings-pane-head"><h3>关于我们</h3><p>LOL Coach · 本机只读的 ADC 对局教练</p></div>
+            <div class="settings-about"><div class="settings-about-mark" data-ui-icon="info" aria-hidden="true"></div><div><b>LOL Coach <span>v3.2</span></b><small>只读公开数据 · 数据与语音都在这台电脑上处理</small></div></div>
+
+            <div class="settings-row settings-update-row is-available" id="settingsUpdateRow2">
+              <span class="settings-row-text">
+                <b>软件更新</b>
+                <small id="settingsUpdateStatus2" role="status" aria-live="polite">正在下载 <b style="color:#FF7A80">v3.3</b> 更新包… 68%</small>
+              </span>
+              <span class="settings-update-actions">
+                <button type="button" class="btn ghost settings-update-btn" disabled>取消下载</button>
+                <button type="button" class="btn update-cta settings-update-btn" disabled>更新中…</button>
+              </span>
+            </div>
+
+            <div class="settings-update-progress" id="settingsUpdateProgress2">
+              <div class="settings-update-bar" id="settingsUpdateBar2" role="progressbar" aria-label="更新进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="68"><span style="width:68%"></span></div>
+              <div class="progress-size"><span>正在下载 LOL-Coach-v3.3-win-x64.zip</span><span><b>132.4 MB</b> / 194.6 MB · 约 40 秒</span></div>
+              <p class="update-note">下载在后台进行，当前版本可以继续使用；下载并校验完成后会提示你重启完成安装。</p>
+            </div>
+
+            <div class="settings-row settings-autocheck-row">
+              <span class="settings-row-text">
+                <b>启动时自动检查更新</b>
+                <small>打开软件时在后台检查 GitHub 最新版本，每天最多 1 次；只读取版本清单，不上传任何数据。关闭后仍可用「检查更新」手动检查。</small>
+              </span>
+              <input type="checkbox" class="settings-switch" checked role="switch" aria-label="启动时自动检查更新">
+            </div>
+
+            <p class="settings-about-text">从 BP、对线到复盘，只读取官方接口公开给玩家的本机数据与本机资料；不读内存、不读战争迷雾、不读取真实敌方冷却，不发送游戏指令、不碰键鼠。冷却计时、回线时间与经济参考值都是估算。</p>
+            <ul class="settings-facts"><li>离线语音包「御姐教练」120 句，可在「语音设置」启用、停用或逐句管理</li><li>版本号 v3.2</li><li>设置、复盘与语音文件只保存在这台电脑</li></ul>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 场景 4：设置 → 关于我们（更新已就绪，等待重启） ============ -->
+<div class="scene scene-about" id="scene-ready">
+  <img class="scene-bg" src="current-home.png" alt="">
+  <div class="settings-backdrop">
+    <div class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle4">
+      <header class="settings-head"><div><div class="settings-eyebrow">SETTINGS · LOL Coach</div><h2 id="settingsTitle4">设置</h2></div><button class="settings-close" type="button" aria-label="关闭设置" data-ui-icon="close"></button></header>
+      <div class="settings-layout">
+        <nav class="settings-tabs" role="tablist" aria-label="设置分类">
+          <button type="button" class="settings-tab" role="tab"><span class="settings-tab-ico" data-ui-icon="contrast" aria-hidden="true"></span><span>外观设置</span></button>
+          <button type="button" class="settings-tab" role="tab"><span class="settings-tab-ico" data-ui-icon="sliders" aria-hidden="true"></span><span>常规设置</span></button>
+          <button type="button" class="settings-tab" role="tab"><span class="settings-tab-ico" data-ui-icon="layers" aria-hidden="true"></span><span>对局助手设置</span></button>
+          <button type="button" class="settings-tab" role="tab"><span class="settings-tab-ico" data-ui-icon="volume" aria-hidden="true"></span><span>语音设置</span></button>
+          <button type="button" class="settings-tab is-active" role="tab" aria-selected="true"><span class="settings-tab-ico" data-ui-icon="info" aria-hidden="true"></span><span>关于我们</span></button>
+        </nav>
+        <div class="settings-body">
+          <section class="settings-pane is-active">
+            <div class="settings-pane-head"><h3>关于我们</h3><p>LOL Coach · 本机只读的 ADC 对局教练</p></div>
+            <div class="settings-about"><div class="settings-about-mark" data-ui-icon="info" aria-hidden="true"></div><div><b>LOL Coach <span>v3.2</span></b><small>只读公开数据 · 数据与语音都在这台电脑上处理</small></div></div>
+
+            <div class="settings-row settings-update-row is-available" id="settingsUpdateRow3">
+              <span class="settings-row-text">
+                <b>软件更新 <span class="new-pill">待重启</span></b>
+                <small id="settingsUpdateStatus3" role="status" aria-live="polite">更新已就绪：<b style="color:#FF7A80">v3.3</b> 已下载并校验通过，重启后完成安装</small>
+              </span>
+              <span class="settings-update-actions">
+                <button type="button" class="btn ghost settings-update-btn">稍后</button>
+                <button type="button" class="btn update-cta settings-update-btn" data-ui-icon="refresh">立即重启</button>
+              </span>
+            </div>
+
+            <div class="settings-update-result" id="settingsUpdateResult3">
+              <div class="settings-update-title">LOL Coach v3.3 更新包已准备就绪 <span class="ready-ok">✓ 校验通过</span></div>
+              <p>点击「立即重启」后会自动关闭当前版本、替换程序文件并重新打开 LOL Coach，预计 5–10 秒；你的设置、复盘记录与语音文件都会保留，不会重新下载语音包。</p>
+              <div class="settings-update-progress" style="margin:8px 0 6px">
+                <div class="settings-update-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span style="width:100%"></span></div>
+                <div class="progress-size"><span>已下载 LOL-Coach-v3.3-win-x64.zip</span><span><b>194.6 MB</b> · 已校验</span></div>
+              </div>
+              <div class="settings-update-meta-row"><span>Windows x64 完整包</span><i></i><span>更新日志已包含在安装包中</span><i></i><span>选择「稍后」可继续使用 v3.2，下次启动时再重启完成更新</span></div>
+            </div>
+
+            <div class="settings-row settings-autocheck-row">
+              <span class="settings-row-text">
+                <b>启动时自动检查更新</b>
+                <small>打开软件时在后台检查 GitHub 最新版本，每天最多 1 次；只读取版本清单，不上传任何数据。关闭后仍可用「检查更新」手动检查。</small>
+              </span>
+              <input type="checkbox" class="settings-switch" checked role="switch" aria-label="启动时自动检查更新">
+            </div>
+
+            <p class="settings-about-text">从 BP、对线到复盘，只读取官方接口公开给玩家的本机数据与本机资料；不读内存、不读战争迷雾、不读取真实敌方冷却，不发送游戏指令、不碰键鼠。冷却计时、回线时间与经济参考值都是估算。</p>
+            <ul class="settings-facts"><li>离线语音包「御姐教练」120 句，可在「语音设置」启用、停用或逐句管理</li><li>版本号 v3.2</li><li>设置、复盘与语音文件只保存在这台电脑</li></ul>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var scene = q.get('scene') || 'home';
+    var el = document.getElementById('scene-' + scene) || document.getElementById('scene-home');
+    el.classList.add('is-on');
+    if (scene !== 'home') document.body.classList.add('tall');
+  })();
+</script>
+<script src="assets/ui-icons.js"></script>
+</body>
+</html>

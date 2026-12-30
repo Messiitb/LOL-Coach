@@ -2,7 +2,7 @@
    一张 1920×1080 的透明、点击穿透浮层承载所有局内 HUD：
    - 顶部居中：装备与真眼提醒（短时出现）
    - 右上：对局计时（回线 / 闪现估算；v2.18 修订起不再显示小龙/男爵资源计时）
-   - 按住 Tab：贴计分板左侧的实时经济估算小窗（松开即收，不压暗屏幕）
+   - 按住 Tab：计分板中轴线上的装备价值差徽章（Seraphine 风格；松开即收，不压暗屏幕、不遮挡窗口）
    - 按你的游戏商店键（或演示预览按钮）：商店推荐图标
    - 屏幕下方 80%：原来的一行重点提醒
    按住 Tab：不显示任何遮挡游戏计分板的窗口，浮层始终鼠标穿透；
@@ -12,6 +12,8 @@ import { chooseOverlayBrief } from './overlay-core.mjs';
 import {
   buildNativeScoreboardModel, nativeScoreboardAction, nativeScoreboardRequestBody, parseScoreboardClickMessage,
 } from './native-scoreboard.mjs';
+import { buildTrackerModel, loadTrackerConfig } from './flash-tracker-core.mjs';
+import { buildEconomyBadges, parseOverlayGeometryMessage } from './economy-badges.mjs';
 
 const root = document.getElementById('gameOverlayRoot');
 const bridge = (window.chrome && window.chrome.webview) ? window.chrome.webview : null;
@@ -24,6 +26,8 @@ let lastHtml = '';
 let errors = 0;
 let shopVisible = false;
 let economyHeld = false;
+// 桌面壳推送的 HUD 设置（game.cfg 的 HUD.GlobalScale / MirroredScoreboard）；徽章行位置按原生计分板几何计算。
+const overlayHud = { globalScale: 0.05, mirrored: true };
 let briefVisible = true;
 let lolVisible = false;
 let lolPayload = null;
@@ -63,28 +67,51 @@ function isActive(state) {
 }
 
 /* ---------- 对局计时：右上角竖列 ---------- */
-function timerRows(a, flash) {
+const TRACKER_LANE_COLORS = { TOP: '#C8A063', JUNGLE: '#58B98A', MIDDLE: '#7E9BFF', BOTTOM: '#FF7A80', UTILITY: '#B08CFF' };
+/** 圆盘环形进度：冷却中按剩余/总冷却，就绪满环，空闲空环。 */
+function trackerSpellPercent(sp) {
+  if (sp.status === 'ready') return 100;
+  if (sp.status !== 'cooling') return 0;
+  const total = Number(sp.timerCooldownSec) || Number(sp.cooldownSec) || 1;
+  return Math.max(2, Math.min(100, Math.round((Number(sp.remainingSec) || 0) / total * 100)));
+}
+/** B+ 单行 5 路双招条：分路徽 + 敌方头像/名字 + ⚡急速 + 两个圆盘技能槽（conic 环形进度 + 倒计时）。 */
+function trackerLaneHtml(lane) {
+  const title = `${lane.label}${lane.name ? ` · ${lane.name}` : ''} · 双招冷却（基于游戏时钟估算）`;
+  const laneColor = TRACKER_LANE_COLORS[lane.lane] || '#C8A063';
+  const slots = lane.spells.map(sp => {
+    const cls = sp.status === 'cooling' ? ' is-cooling' : sp.status === 'ready' ? ' is-ready' : ' is-idle';
+    const urgentCls = sp.status === 'cooling' && sp.urgent ? ' is-urgent' : '';
+    const stateText = sp.status === 'cooling' ? `剩余 ${sp.clock}` : sp.status === 'ready' ? '已转好' : `基础冷却 ${sp.cooldownSec} 秒`;
+    const tip = `${lane.name || lane.label} ${sp.spellName} · ${stateText}${sp.haste ? ` · 急速 ${sp.haste}%` : ''}`;
+    const icon = sp.icon
+      ? `<img src="${esc(iconSrc(sp.icon))}" alt="" draggable="false">`
+      : `<span class="ov-trk-emoji" aria-hidden="true">${esc(sp.emoji || '?')}</span>`;
+    return `<span class="ov-trk-slot${cls}${urgentCls}" title="${esc(tip)}" style="--p:${trackerSpellPercent(sp)}"><span class="ov-trk-disc">${icon}</span><b class="ov-trk-clock">${esc(sp.clock)}</b></span>`;
+  }).join('');
+  return `<div class="ov-trk-lane${lane.alive ? '' : ' is-dead'}" style="--lc:${laneColor}" title="${esc(title)}"><span class="ov-trk-badge">${esc(lane.badge)}</span>${avatarHtml(lane.portrait, lane.name || lane.label, 'ov-trk-avatar')}<span class="ov-trk-name">${esc(lane.name || lane.label)}</span>${lane.haste ? `<span class="ov-trk-haste">⚡${lane.haste}</span>` : ''}<span class="ov-trk-slots">${slots}</span></div>`;
+}
+
+function timerRows(a, flash, snapshot) {
   const board = a.timerBoard || {};
   const rows = [];
-  // 玩家/计分板/聊天播报上报的敌方召唤师技能冷却估算：与既有「对局计时」同列显示，不再新增窗口；到期后 5 秒由服务端收起。
-  const reported = Array.isArray(flash?.timers) ? flash.timers.slice().sort((x, y) => (Number(x.readyAtGameTime) || 0) - (Number(y.readyAtGameTime) || 0) || x.expiresAt - y.expiresAt) : [];
-  for (const t of reported) {
-    const name = t.championName || '敌方英雄';
-    const lane = t.laneLabel || '分路未知';
-    const spell = t.spellName || t.spellKey || '闪现';
-    const sourceLabel = t.sourceLabel || (t.source === 'scoreboard' ? '计分板上报' : (t.source === 'voice' ? '语音上报' : (t.source === 'chat' ? '聊天播报' : '玩家上报')));
-    const ready = Boolean(t.ready);
-    const urgent = !ready && Boolean(t.urgent);
-    const clock = ready ? 'UP · 预计可用' : (t.remainingText || '00:00');
-    const cls = `ov-timer-row is-flash is-report${urgent ? ' is-urgent' : ''}${ready ? ' is-ready' : ''}`;
-    const title = `${name}（${lane}）${spell} · ${sourceLabel}后的预计可用时间估算（不是自动检测，未计入未知符文/装备急速）`;
-    rows.push(`<div class="${cls}" title="${esc(title)}">${avatarHtml(t.portrait, name, 'ov-timer-avatar')}<div class="ov-timer-txt"><small>${esc(name)} · ${esc(lane)} · ${esc(spell)}·估算</small><b>${esc(clock)}</b></div></div>`);
+  // B+：5 路双招单行条（圆盘图标 + 倒计时），已取代原先零散的闪现上报行；下方只保留回线行与关键技能行。
+  let storage = null;
+  try { storage = window.localStorage; } catch { /* 无法访问 localStorage 时用默认配置 */ }
+  const tracker = buildTrackerModel({ config: loadTrackerConfig(storage), snapshot, flash });
+  const shownSlotKeys = new Set();
+  for (const lane of tracker.lanes) {
+    rows.push(trackerLaneHtml(lane));
+    for (const sp of lane.spells) {
+      if (sp.status !== 'idle' && lane.enemyId) shownSlotKeys.add(`${lane.enemyId}|${sp.spellKey}`);
+    }
   }
   // 回线：只在对线敌方复活后才出现，从复活那一刻起按分路固定秒数递减；阵亡期间不显示任何倒计时。
   for (const r of Array.isArray(board.returns) ? board.returns : []) {
     rows.push(`<div class="ov-timer-row is-respawn" title="${esc(r.name || '对线敌人')} 回线估算（复活后步行回线 ${esc(r.returnSec ?? '')} 秒）">${avatarHtml(r.portrait, r.name, 'ov-timer-avatar')}<div class="ov-timer-txt"><small>${esc(r.name || '对线敌人')}${r.level ? ` · Lv.${esc(r.level)}` : ''} · 回线</small><b>${esc(r.clockText || '—')}</b></div></div>`);
   }
   for (const r of Array.isArray(board.summoners) ? board.summoners : []) {
+    if (shownSlotKeys.has(`${r.championId}|${r.name}`)) continue;
     const spell = r.icon ? `<img class="ov-spell-ico" src="${esc(iconSrc(r.icon))}" alt="" draggable="false">` : '';
     rows.push(`<div class="ov-timer-row is-flash" title="${esc(r.championName || '对手')} ${esc(r.name || '闪现')} 估算冷却（聊天播报自动计时或手动报点）">${avatarHtml(r.portrait, r.championName || r.name, 'ov-timer-avatar')}${spell}<div class="ov-timer-txt"><small>${esc(r.championName || '对手')} · ${esc(r.name || '闪现')}</small><b>${esc(r.clockText || '—')}</b></div></div>`);
   }
@@ -110,56 +137,72 @@ function itemAlertHtml(a) {
   return `<div class="ov-alert" role="status"><span class="ov-alert-mark" aria-hidden="true">◆</span><div><small>装备与真眼提醒 · 5 秒后收起</small><strong>${esc(text)}</strong></div></div>`;
 }
 
-/* ---------- 商店推荐：按你的游戏商店键才出现，只给两件成装图标（第一件大件；未出鞋时第二件为鞋子，已出鞋含草鞋时顺延为下一件大件） ---------- */
+/* ---------- 商店推荐：按你的游戏商店键才出现，显示核心装备进度与下一件购买（Item Progression，参考 LoL-desktop-overlay） ---------- */
 function shopTiles(snap) {
-  const shop = (snap && snap.shop) || {}; if (!shop.available) return '';
-  const picks = Array.isArray(shop.picks) ? shop.picks.filter(Boolean).slice(0, 2) : [shop.nextTarget, shop.secondTarget].filter(Boolean).slice(0, 2);
-  const seen = new Set(); const tiles = [];
-  picks.forEach((item, i) => {
-    const key = String((item && (item.id ?? item.name ?? item.icon)) || ''); if (!key || seen.has(key)) return;
-    seen.add(key);
-    const name = String((item && item.name) || '装备');
-    const first = i === 0;
-    const secondPrefix = item.isBoot ? '鞋子：' : '下下件：';
-    const label = first ? ((item.canAfford ? '可合成：' : '下一件：') + name) : (secondPrefix + name);
-    const cls = ['shop-icon', first ? 'is-target' : 'is-suggest', first ? 'is-next' : 'is-second'];
-    if (item.canAfford && (first || item.isBoot)) cls.push('is-buy');
-    const src = iconSrc(item && item.icon);
-    const img = src ? `<img src="${esc(src)}" alt="${esc(label)}" draggable="false">` : '<span class="shop-no-icon" aria-hidden="true"></span>';
-    tiles.push(`<span class="${esc(cls.join(' '))}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${img}</span>`);
-  });
-  return tiles.length ? `<section class="ov-shop" aria-label="商店推荐"><div class="shop-shell shop-icons" role="group" aria-label="装备推荐">${tiles.join('')}</div></section>` : '';
-}
-
-/* ---------- Tab 经济对比：按住显示，左侧贴近计分板的小窗，无全屏暗幕 ---------- */
-function economyHtml(a) {
-  const e = a && a.economy; if (!e || !Array.isArray(e.rows)) return '';
-  // 优先展示 economy.live 的实时经济估算；旧快照没有 live 时回退到装备参考值，
-  // 避免回放旧数据时整块浮窗消失。
-  const liveMode = Boolean(e.live && Number.isFinite(Number(e.live.allyTotal)) && Number.isFinite(Number(e.live.enemyTotal)));
-  const allyTotal = liveMode ? e.live.allyTotal : e.allyTotal;
-  const enemyTotal = liveMode ? e.live.enemyTotal : e.enemyTotal;
-  const diff = Math.round(Number(liveMode ? e.live.diff : e.diff) || 0);
-  const rows = e.rows.map(r => {
-    const allyValue = liveMode ? r.allyLiveValue : r.allyValue;
-    const enemyValue = liveMode ? r.enemyLiveValue : r.enemyValue;
-    const d = Math.round(Number(liveMode ? r.liveDiff : r.diff) || 0);
-    const cls = d > 0 ? 'is-up' : d < 0 ? 'is-down' : 'is-even';
-    return `<div class="ov-econ-row" aria-label="${esc(r.label)}：我方 ${esc(r.ally ? r.ally.name : '—')} ${fmtGold(allyValue)}G，敌方 ${esc(r.enemy ? r.enemy.name : '—')} ${fmtGold(enemyValue)}G，${esc(diffText(d))}">
-      <span class="ov-econ-role"><small>${esc(r.label)}</small>${avatarHtml(r.ally && r.ally.portrait, r.ally && r.ally.name, 'ov-econ-avatar')}</span>
-      <b>${fmtGold(allyValue)}</b><em class="${cls}">${esc(diffSign(d))}</em><b>${fmtGold(enemyValue)}</b>${avatarHtml(r.enemy && r.enemy.portrait, r.enemy && r.enemy.name, 'ov-econ-avatar')}
-    </div>`;
+  const shop = (snap && snap.shop) || {}; if (!shop.available || shop.complete) return '';
+  const path = Array.isArray(shop.build_path) ? shop.build_path : [];
+  const next = shop.next_recommended_buy || null;
+  const gold = Math.round(Number(shop.currentGold ?? snap?.own?.gold) || 0);
+  const targetId = String(next?.target_id ?? shop.target?.id ?? '');
+  const affordable = next ? Number(next.gold_needed) <= 0 : false;
+  const tile = (it, cls, label) => {
+    const src = iconSrc(it && it.icon || '');
+    const img = src ? `<img src="${esc(src)}" alt="" draggable="false">` : '<span class="shop-no-icon" aria-hidden="true"></span>';
+    return `<span class="shop-icon ${esc(cls)}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${img}</span>`;
+  };
+  const rows = path.map(it => {
+    const name = String(it.name || '装备');
+    const label = `${name} · ${it.owned ? '已拥有' : '未拥有'}`;
+    const cls = `shop-path-icon${it.owned ? ' is-owned' : ' is-todo'}${String(it.id) === targetId ? ' is-current' : ''}`;
+    return `<span class="shop-path-cell" title="${esc(label)}">${tile(it, cls, label)}<i class="shop-owned-mark" aria-hidden="true">${it.owned ? '✔' : '○'}</i></span>`;
   }).join('');
-  const title = liveMode ? '实时经济估算' : '装备金币对比';
-  const note = liveMode ? e.live.note : e.note;
-  return `<div class="ov-econ-layer" role="dialog" aria-label="Tab 实时经济对比">
-    <section class="ov-econ-panel">
-      <div class="ov-econ-head"><div><span class="ov-kicker">TAB · 按住显示</span><h2>${esc(title)}</h2></div><small>松开 Tab 收起</small></div>
-      <div class="ov-econ-total"><span>我方 <b>${fmtGold(allyTotal)}G</b></span><em class="${diff >= 0 ? 'is-up' : 'is-down'}">${diff >= 0 ? '领先' : '落后'} ${fmtGold(Math.abs(diff))}G</em><span>敌方 <b>${fmtGold(enemyTotal)}G</b></span></div>
-      <div class="ov-econ-rows">${rows}</div>
-      <p class="ov-econ-note">${esc(note)}${e.inferred ? ' 部分位置按职业推断，以游戏内实际分路为准。' : ''}</p>
-    </section>
-  </div>`;
+  let nextHtml = '';
+  if (next) {
+    const name = String(next.item_name || '装备');
+    const status = affordable ? (next.is_completed_item ? '可合成整件' : '可买下组件') : `还差 ${Math.max(0, Math.round(Number(next.gold_needed) || 0))} 金`;
+    const label = `下一件购买：${name}（${status}）`;
+    const cls = `is-target is-next${affordable ? ' is-buy' : ''}`;
+    nextHtml = `<div class="shop-prog-next${affordable ? ' is-ready' : ''}"><div class="shop-prog-next-kicker">下一件购买 <span>NEXT PURCHASE</span></div><div class="shop-prog-next-main">${tile(next, cls, label)}<div><strong>${esc(name)}</strong><small class="${affordable ? 'is-ready' : 'is-farm'}">${esc(status)}</small><small class="shop-prog-gold">当前金币 ${esc(gold)}</small></div></div></div>`;
+  }
+  if (!rows && !nextHtml) return '';
+  const sit = shop.situation || null;
+  const sitText = sit && sit.estimated ? `敌方护甲估算 均 ${sit.averageArmor} · 最高 ${sit.maxArmor}${sit.armorPressure ? ' · 护甲压力' : ''}${(sit.promoted || []).length ? ` · 提前 ${sit.promoted.join('、')}` : ''}` : '';
+  const sitHtml = sitText ? `<div class="shop-prog-note">${esc(sitText)}</div>` : '';
+  return `<section class="ov-shop" aria-label="商店推荐"><div class="shop-shell shop-progression"><div class="shop-prog-head"><b>装备进度</b><small>${esc(shop.championName || '')}${shop.championName ? ' · ' : ''}${esc(gold)} 金</small></div><div class="shop-prog-path" role="group" aria-label="核心出装路线">${rows}</div>${nextHtml}${sitHtml}</div></section>`;
+}
+/* ---------- Tab 经济对比：Seraphine 风格计分板中轴徽章（按住显示，松开收起；不压暗屏幕） ---------- */
+function economyBadgeHtml(b) {
+  const left = b.x - b.width / 2;
+  const top = b.y - b.height / 2;
+  const meaning = b.kind === 'total'
+    ? `${b.side === 'ally' ? '我方' : '敌方'}总装备价值 ${b.text === '—' ? '未知' : b.text + 'G'}`
+    : b.tone === 'unknown' ? '装备价值差未知'
+      : b.tone === 'even' ? '装备价值持平 0G'
+        : `我方${b.tone === 'lead' ? '领先' : '落后'} ${b.text}G`;
+  const label = b.ariaLabel || (b.kind === 'total' ? meaning : `团队${meaning}`);
+  const style = `left:${left.toFixed(2)}px;top:${top.toFixed(2)}px;width:${b.width.toFixed(2)}px;height:${b.height.toFixed(2)}px;font-size:${b.fontSize}px`;
+  return `<span class="ov-econ-badge ov-econ-${esc(b.kind)} is-${esc(b.tone)}" style="${style}" title="${esc(label)}" aria-label="${esc(label)}">${esc(b.text)}</span>`;
+}
+function economyArrowHtml(b, scale) {
+  if (!b.arrow) return '';
+  const w = 20 * scale;
+  const h = 12 * scale;
+  const left = b.x - w / 2;
+  const top = b.y + 10 * scale;
+  const points = b.arrow > 0 ? '16,6 7,2 7,10' : '4,6 13,2 13,10';
+  return `<span class="ov-econ-arrow is-${esc(b.tone)}" style="left:${left.toFixed(2)}px;top:${top.toFixed(2)}px;width:${w.toFixed(2)}px;height:${h.toFixed(2)}px" aria-hidden="true"><svg viewBox="0 0 20 12" width="${w.toFixed(2)}" height="${h.toFixed(2)}" focusable="false"><polygon points="${points}" fill="currentColor"></polygon></svg></span>`;
+}
+function economyHtml(a, own) {
+  const e = a && a.economy; if (!e || !Array.isArray(e.rows)) return '';
+  // 行位置用与原生计分板点击命中完全相同的几何（computeScoreboardGeometry），
+  // 页面像素用当前 CSS 视口尺寸；HUD 设置（GlobalScale / MirroredScoreboard）来自桌面壳。
+  const model = buildEconomyBadges(e, {
+    width: window.innerWidth, height: window.innerHeight,
+    globalScale: overlayHud.globalScale, mirrored: overlayHud.mirrored,
+  }, own && own.team);
+  if (!model) return '';
+  const arrows = model.badges.map(b => economyArrowHtml(b, model.scale)).join('');
+  return `<div class="ov-econ-layer" role="group" aria-label="Tab 实时经济对比（计分板中轴徽章）" data-mode="${esc(model.mode)}" data-own-side="${model.ownOnLeft ? 'left' : 'right'}">${arrows}${model.badges.map(economyBadgeHtml).join('')}</div>`;
 }
 
 /* ---------- 原生计分板点击计时：不绘制遮挡层，只处理桌面端观察到的点击 ---------- */
@@ -253,13 +296,13 @@ function buildView(state) {
     }
     const rightBits = [];
     if (!S || S.getOvTimersEnabled()) {
-      const timers = timerRows(a, state.flash);
+      const timers = timerRows(a, state.flash, state.snapshot);
       if (timers) rightBits.push(timers);
     }
     if (shopVisible && (!S || S.getOvShopEnabled())) { const shop = shopTiles(state.snapshot); if (shop) rightBits.push(shop); }
     if (rightBits.length) bits.push(`<div class="ov-right">${rightBits.join('')}</div>`);
     if (!S || S.getOvAlertsEnabled()) bits.push(itemAlertHtml(a));
-    if (economyHeld && (!S || S.getOvEconomyEnabled())) bits.push(economyHtml(a));
+    if (economyHeld && (!S || S.getOvEconomyEnabled())) bits.push(economyHtml(a, own));
   }
   if (sbNotice) bits.push(`<div class="ov-sb-toast" role="status">${esc(sbNotice)}</div>`);
   if (lolVisible) {
@@ -306,6 +349,13 @@ function handleBridgeMessage(event) {
   else if (message === 'overlay-lol:1') { lolVisible = true; if (!lolPayload) refreshLol(); }
   else if (message === 'overlay-lol:0') lolVisible = false;
   else {
+    const geometry = parseOverlayGeometryMessage(message);
+    if (geometry) {
+      overlayHud.globalScale = geometry.globalScale;
+      overlayHud.mirrored = geometry.mirrored;
+      rerender();
+      return;
+    }
     const click = parseScoreboardClickMessage(message);
     if (click) { handleScoreboardClick(click); return; }
     return;
@@ -318,6 +368,7 @@ if (bridge && typeof bridge.addEventListener === 'function') {
 }
 // 在「LOL 助手 → 局内浮窗设置」里切换浮窗开关后，同源 localStorage 的 storage 事件会通知到这里重绘。
 if (S && typeof S.onChange === 'function') S.onChange(() => rerender());
+window.addEventListener('resize', () => rerender());
 
 async function tick() {
   try {

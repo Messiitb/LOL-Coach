@@ -312,7 +312,7 @@ eq({ order: guide.skill.order, main: guide.skill.main, names: guide.skill.names.
 eq(guide.lane.opponents.map(c => c.name), ['凯特琳', '蕾欧娜'], '攻略按对线英雄（下路 + 辅助）给出');
 ok(guide.laneTips.length === 2 && guide.laneTips.some(t => t.name === '蕾欧娜' && t.text.includes('破晓之盾')) && guide.laneTips.some(t => t.name === '凯特琳' && t.text.includes('90口径绳网')), '攻略附带两名对线英雄的对线要点');
 ok(guide.tweaks.some(t => t.kind === 'rune' && t.text.includes('坚决') && t.text.includes('骸骨镀层')) && guide.tweaks.some(t => t.kind === 'spell' && t.text.includes('净化')), '对线控制足时给出符文（坚决）与双招（净化）调整');
-ok(guide.tweaks.some(t => t.text.includes('铁板靴')) && guide.tweaks.some(t => t.text.includes('水银之靴')) && guide.tweaks.some(t => t.text.includes('守护天使')), '按对线英雄伤害类型给出鞋子备选与防强杀调整');
+ok(guide.build?.boots?.id === '3111' && guide.tweaks.some(t => t.text.includes('铁板靴')) && guide.tweaks.some(t => t.text.includes('守护天使')) && !guide.tweaks.some(t => t.text.includes('可选 水银之靴')), '对线物理+控制时主推水银之靴（不再重复备选水银靴），并按物理压力与强杀给出铁板靴、守护天使备选');
 ok(guide.basis.includes('已锁定 金克丝') && guide.basis.includes('凯特琳、蕾欧娜'), '攻略依据写明已锁定英雄与对线对象');
 const noLaneLockedBp = normalizeChampSelect(fixture({
   myTeam: lockedTeam,

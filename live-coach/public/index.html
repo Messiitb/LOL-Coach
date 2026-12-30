@@ -24,10 +24,6 @@
 </head>
 <body>
   <div class="bg-aurora" aria-hidden="true"></div>
-  <div class="bp-standalone-bar" id="bpStandaloneBar" hidden>
-    <div class="bpwin-brand"><span class="bpwin-mark" aria-hidden="true">◆</span><strong>BP 实时教练</strong><em>独立窗口</em></div>
-    <div class="bpwin-actions"><span class="bpwin-note">只读客户端公开信息 · 自动跟随选人</span><button class="btn ghost bpwin-close" type="button" id="bpWinCloseBtn" data-ui-icon="close">关闭窗口</button></div>
-  </div>
   <header class="topbar site-topbar">
     <a class="brand site-brand" href="/" id="brandHome" aria-label="LOL Coach 首页">
       <span class="brand-mark site-brand-mark" aria-hidden="true"><svg viewBox="0 0 512 512"><rect width="512" height="512" rx="116" fill="#000"/><rect x="16" y="16" width="480" height="480" rx="102" fill="none" stroke="#F4EFE4" stroke-opacity=".16" stroke-width="3"/><g fill="none" stroke="#F4EFE4" stroke-width="46" stroke-linejoin="round"><path d="M106 406V186Q106 106 186 106H277" stroke-linecap="butt"/><path d="M106 406L406 106" stroke-linecap="round"/><path d="M235 406H326Q406 406 406 326V106" stroke-linecap="butt"/></g><path d="M230 83L323 83L277 129L230 129Z" fill="#F4EFE4"/><path d="M235 383H300V429H189Z" fill="#F4EFE4"/><circle cx="106" cy="406" r="23" fill="#F4EFE4"/><circle cx="406" cy="106" r="23" fill="#F4EFE4"/><g fill="#F4EFE4"><path d="M120 406L120 282.87L129 282.87A28 28 0 0 0 176.8 302.67L183.8 309.67L136 357.47L120 406Z"/><path d="M392 106L392 229.13L383 229.13A28 28 0 0 0 335.2 209.33L328.2 202.33L376 154.53L392 106Z"/></g></svg></span>
@@ -37,6 +33,7 @@
       <button class="tab site-tab is-active" data-view="live" id="tabLive" type="button" data-ui-icon="home"><span class="tab-num">01</span>主页</button>
       <a class="tab tab-preview site-tab" id="tabLolAssistant" href="/lol-assistant.html" data-ui-icon="radar"><span class="tab-num">02</span>LOL 助手</a>
       <a class="tab tab-preview site-tab" id="tabLolVod" href="/lol-vod.html" data-ui-icon="film"><span class="tab-num">03</span>VOD 复盘台</a>
+      <a class="tab tab-preview site-tab" id="tabClean" href="/clean/index.html" data-ui-icon="spark"><span class="tab-num">04</span>局内浮窗设置</a>
     </nav>
     <div class="top-actions site-top-actions">
       <button class="voice-btn settings-icon-btn" id="voiceLabBtn" type="button" title="设置：外观、常规、对局助手、浮窗、语音、关于" aria-label="设置"><span class="settings-gear" data-ui-icon="settings" aria-hidden="true"></span></button>
@@ -44,6 +41,16 @@
   </header>
 
   <main id="main" class="site-content">
+    <div class="update-banner" id="updateBanner" role="status" aria-live="polite" hidden>
+      <span class="update-banner-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M4 19h16"/></svg></span>
+      <span class="update-banner-text"><b>发现新版本 <em id="updateBannerVersion"></em></b><span id="updateBannerSub"></span></span>
+      <span class="update-banner-actions">
+        <button type="button" class="ub-link" id="updateBannerNotesBtn">更新内容</button>
+        <button type="button" class="ub-primary" id="updateBannerInstallBtn">立即更新</button>
+        <button type="button" class="ub-ghost" id="updateBannerIgnoreBtn">忽略此版本</button>
+        <button type="button" class="ub-close" id="updateBannerCloseBtn" aria-label="关闭更新提示" title="关闭更新提示">×</button>
+      </span>
+    </div>
     <section class="view" id="bpView" data-view-panel="bp" hidden>
       <div id="bpOutput" aria-live="polite"></div>
     </section>
@@ -54,7 +61,7 @@
   </main>
 
   <footer class="site-foot" hidden>
-      <span>LOL Coach <b>v3.2</b></span><i></i><span>英雄数据 Riot Data Dragon 16.24.1</span><i></i><span>启发式训练参考，非胜率、段位或医疗建议</span>
+      <span>LOL Coach <b>v3.3</b></span><i></i><span>英雄数据 Riot Data Dragon 16.24.1</span><i></i><span>启发式训练参考，非胜率、段位或医疗建议</span>
   </footer>
 
   <div id="legacyDom" hidden>

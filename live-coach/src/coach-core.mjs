@@ -4,6 +4,7 @@
  */
 import { analyzeComposition, TAG_META } from '../vendor/engine.mjs';
 import { buildRecommendation } from '../vendor/loadout.mjs';
+import { buildOpggRecommendation } from './opgg-loadout.mjs';
 import { extractScreenSignals, extractCastAnnouncements, cleanOcrLines, compactForMatch } from '../public/screen-core.mjs';
 import { buildShopAdvisor, buildEnemyWatch, estimatedCooldown, buildNowPlan } from './decision-engine.mjs';
 import { POSITION_TO_LANE, MY_LANE_SCOPE } from './bp-lanes.mjs';
@@ -154,7 +155,14 @@ export function compactRec(rec) {
   const items = list => (list ?? []).filter(Boolean).map(x => ({ id: String(x.id ?? x.item?.id ?? ''), name: x.name ?? x.item?.name ?? '', icon: x.icon?.replace(/^\.\//, '/') ?? x.item?.icon?.replace(/^\.\//, '/') ?? '', gold: clampNum(x.gold ?? x.item?.gold, 0) }));
   const runes = rec.runes ?? {};
   return {
+    championName: rec.champion?.name ?? '',
     patch: rec.patch ?? '', lowSample: Boolean(rec.lowSample), sample: rec.sample ? { play: rec.sample.play, pickRate: rec.sample.pickRate, label: rec.sample.label } : null,
+    role: rec.role ?? '',
+    archetypes: (rec.archetypes ?? []).map(a => ({
+      id: a.id, name: a.name, primary: Boolean(a.primary),
+      core: (a.core ?? []).map(String), pool: (a.pool ?? []).map(String),
+      boots: a.boots ?? {}, def: a.def ?? null,
+    })),
     summonerSpells: rec.summonerSpells?.list?.length ? {
       list: rec.summonerSpells.list.map(s => ({ id: String(s.id ?? ''), name: s.name ?? '', icon: s.icon?.replace(/^\.\//, '/') ?? '' })),
       play: clampNum(rec.summonerSpells.play, 0), win: clampNum(rec.summonerSpells.win, 0), pickRate: clampNum(rec.summonerSpells.pickRate, 0),
@@ -171,6 +179,10 @@ export function compactRec(rec) {
     // Keep the browser and live view on one flat shape: the source loadout
     // already returns arrays, and boots as an item (not an {item} wrapper).
     build: {
+      engine: rec.build?.engine ?? null,
+      planId: rec.build?.planId ?? '',
+      planName: rec.build?.planName ?? '',
+      bootReason: rec.build?.boots?.reason ?? '',
       starter: items(rec.build?.starter?.items),
       boots: rec.build?.boots?.item ? { name: rec.build.boots.item.name, icon: rec.build.boots.item.icon?.replace(/^\.\//, '/'), gold: clampNum(rec.build.boots.item.gold), id: String(rec.build.boots.item.id) } : null,
       core: items(rec.build?.core?.items), corePickRate: clampNum(rec.build?.core?.pickRate),
@@ -193,7 +205,7 @@ export function buildPrep(ctx, { ownId, laneIds = [], enemyIds = [], allyIds = [
   // 引擎的 allyIds 是五个位置索引数组；教练只使用阵容名单，因此按顺序填入未占用位置。
   const result = analyzeComposition(ctx.dataset, { myRole: 'adc', myId: own.id, enemyIds: rosterEnemies, allyIds: rosterAllies });
   let rec = null;
-  try { rec = buildRecommendation(result, ctx.builds, 'adc'); } catch { rec = null; }
+  try { rec = buildOpggRecommendation(result, 'adc', ctx) ?? buildRecommendation(result, ctx.builds, 'adc'); } catch { rec = null; }
   const byChampId = new Map(result.enemies.map(e => [e.champion.id, e]));
   const laneCards = lane.map(id => byChampId.get(id)).filter(Boolean);
   const focusCards = laneCards.length ? laneCards : result.enemies.slice(0, 2);
@@ -333,7 +345,7 @@ export function normalizeLiveSnapshot(raw, ctx, { mode = 'live', nowMs = Date.no
         const card = cardMap.get(e.championId);
         e.threat = { level: card.level.label, tone: card.level.tone, keyPoint: card.keyPoint, summary: card.summary, archetypes: card.archetypes.map(a => a.label), topAbilities: card.threats.slice(0, 3).map(t => ({ key: t.key, name: t.name, tags: t.tags.map(x => x.label), tip: t.tips?.[0] ?? '', severity: t.severity, cdText: t.cdText, cd: Array.isArray(t.cd) ? t.cd.map(Number).filter(Number.isFinite) : [] })) };
       }
-      try { rec = buildRecommendation(result, ctx.builds, 'adc'); } catch { rec = null; }
+      try { rec = buildOpggRecommendation(result, 'adc', ctx) ?? buildRecommendation(result, ctx.builds, 'adc'); } catch { rec = null; }
       // 官方接口在部分模式给出 position，有时只有本地化称号。有位置时直接取敌方下路；
       // 缺位置时才按职业标签粗筛，不能把无分路的匹配度说成官方分路。
       const positioned = enemiesRaw.filter(p => ['BOTTOM', 'UTILITY'].includes(String(p.position || '').toUpperCase())).map(p => findChampion(ctx, p)).filter(Boolean);
@@ -342,8 +354,13 @@ export function normalizeLiveSnapshot(raw, ctx, { mode = 'live', nowMs = Date.no
     } catch (e) { error = `本地规则分析暂时没有完成：${e.message}`; }
   }
   const compact = compactRec(rec);
-  const laneSituation = buildLaneSituation(own, ownChamp, enemiesRaw, ctx);
-  const shop = buildShopAdvisor(own, compact, ctx.shop, laneSituation);
+  // 装备进度推荐：OP.GG 出装（核心路线 + 后续装）为候选池，结合敌方护甲估算修正，再按 Item Progression 逻辑给出下一件购买。
+  const opggEntry = ownChamp && ctx?.opggBuilds?.get(`${Number(ownChamp.id)}:adc`) || null;
+  const armorEnemies = enemiesRaw.map(p => {
+    const c = findChampion(ctx, p);
+    return { championId: c?.id ?? null, name: c?.name ?? String(p?.championName ?? ''), level: clampNum(p?.level, 1), items: normalizeItems(ctx, p?.items).map(it => ({ id: it.id, count: it.count })) };
+  });
+  const shop = buildShopAdvisor(own, compact, ctx.shop, opggEntry ? { opggEntry, enemies: armorEnemies, ddragon: ctx.ddragon, championName: ownChamp?.name ?? '' } : {});
   const enemyWatch = buildEnemyWatch(enemies, ctx.builds);
   const skillAdvice = adviseSkillLevel(ownChamp, level, active.abilities ?? ownRaw.abilities ?? {});
   return {
@@ -638,16 +655,15 @@ export class CoachSession {
       // 每两分钟最多一次节奏提醒；必须用 once 记录已发过的桶，而不是只当作限流 key。
       if (own.csPerMin > 0 && own.csPerMin < 5.5) this._push('info', `补刀节奏：当前 ${own.csPerMin.toFixed(1)} 刀/分`, '先别急着用技能清兵。每一波只追安全能补到的尾刀；下一局可把 6.0 刀/分作为阶段目标（被压线或频繁阵亡时先优先活着）。', { category: 'farm', once: `cs-${bucket}` });
     }
-    // 金币 -> 下一件大件/第二件（未出鞋时是鞋子，已出鞋含草鞋时顺延为下一件大件）：与商店卡同一份“对线 + 阵容 + 金币”推算，不再自己另排一套鞋/散件顺序。
-    const picks = Array.isArray(s?.shop?.picks) ? s.shop.picks : [];
-    const nextPick = picks[0] || null; const secondPick = picks[1] || null;
-    if (s.gameTime >= 45 && own.gold > 0) {
-      if (nextPick?.canAfford) {
-        const secondLabel = secondPick?.isBoot ? '第二件鞋子' : '下下件目标';
-        const alert = this._push('info', `身上 ${Math.round(own.gold)} 金币：可考虑回城更新`, `下一件大件「${nextPick.name}」合成价 ${nextPick.remaining} 金，你当前未花金币足够。${secondPick && secondPick.id !== nextPick.id ? `${secondLabel}「${secondPick.name}」。` : ''}若兵线允许，把它变成装备；低血/敌方打野位置不明时先退到安全处再回城。`, { category: 'build', key: `buy-${nextPick.id}`, cooldown: 90000 });
-        if (alert) this.lastBuildSuggestion = nextPick;
-      } else if (picks.length && own.gold >= 1300) {
-        this._push('info', '金币别长期闲置', `当前有 ${Math.round(own.gold)} 金币未花。兵线允许就回城按商店推荐补成装或鞋子，不要让两千块一直躺在口袋里打架。`, { category: 'build', key: 'gold-idle', cooldown: 120000 });
+    // 金币 -> 装备进度推荐（LoL-desktop-overlay Item Progression）：与商店卡同一份「核心路线 + 下一件购买」推算。
+    const nextBuy = s?.shop?.next_recommended_buy || null;
+    const shopGold = Math.max(0, Math.round(Number(s?.shop?.currentGold ?? own.gold) || 0));
+    if (s.gameTime >= 45 && shopGold > 0) {
+      if (nextBuy && Number(nextBuy.gold_needed) <= 0) {
+        const alert = this._push('info', `身上 ${shopGold} 金币：可考虑回城更新`, `下一件购买「${nextBuy.item_name}」：${nextBuy.is_completed_item ? '现在够钱合成完整装备' : '现在够钱买下这件组件'}。若兵线允许，把它变成装备；低血/敌方打野位置不明时先退到安全处再回城。`, { category: 'build', key: `buy-${nextBuy.item_id}`, cooldown: 90000 });
+        if (alert) this.lastBuildSuggestion = nextBuy;
+      } else if (nextBuy && shopGold >= 1300) {
+        this._push('info', '金币别长期闲置', `当前有 ${shopGold} 金币未花。兵线允许就回城按装备进度购买组件或合成目标装备，不要让金币一直躺在口袋里打架。`, { category: 'build', key: 'gold-idle', cooldown: 120000 });
       }
     }
     // 已确认的下一条小龙时间。

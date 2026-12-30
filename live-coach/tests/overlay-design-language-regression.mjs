@@ -30,9 +30,9 @@ check('新样式只限定局内三类页面，不改主页面与配色主题',
   && !section.includes('data-theme')
   && !/html\[/.test(section),
   '应只作用于 game-overlay-body / hud-pip-body / shop-body，且不写浅色主题覆盖');
-check('浮层五块卡片统一 24px 大圆角 + 应用表面 + 柔和阴影 + 模糊玻璃',
+check('浮层四类卡片（计时/商店/LOL 助手/单行重点）统一 24px 大圆角 + 应用表面 + 柔和阴影 + 模糊玻璃',
   ['.game-overlay-body .ov-timers,', '.game-overlay-body .ov-shop,', '.game-overlay-body .ov-lol-tip,',
-    '.game-overlay-body .ov-alert,', '.game-overlay-body .ov-econ-panel {'].every(s => section.includes(s))
+    '.game-overlay-body .ov-alert {'].every(s => section.includes(s))
   && section.includes('border-radius: var(--hx-r-lg) !important;')
   && section.includes('background: var(--ov3-surface) !important;')
   && section.includes('box-shadow: var(--ov3-shadow) !important;')
@@ -41,13 +41,15 @@ check('下方重点提醒与计时状态改用胶囊，而非直角条', section
   && section.includes('border-radius: var(--hx-r-pill) !important;')
   && section.includes('.game-overlay-body .ov-timer-row {')
   && section.includes('border-radius: var(--hx-r-md);'));
-check('计时、经济等列表头像是圆形，头像/图标沿用同源资源与原有 DOM 类名',
-  section.includes('border-radius: 50%;') && overlayJs.includes('ov-timer-avatar')
-  && overlayJs.includes('ov-econ-avatar'));
-check('经济估算沿用 244–312px 窄卡与计分板左侧避让，不改变 Tab 浮窗位置口径',
-  section.includes('--ov-econ-w: clamp(244px, 17vw, 312px);')
-  && section.includes('left: max(8px, calc(20vw - var(--ov-econ-w) - 8px));')
-  && section.includes('width: var(--ov-econ-w);'));
+check('计时列表头像是圆形，头像/图标沿用同源资源与原有 DOM 类名',
+  section.includes('border-radius: 50%;') && overlayJs.includes('ov-timer-avatar'));
+check('Tab 经济对比改为计分板中轴徽章：不再使用 244–312px 左侧窄卡，R 段改为 Seraphine 徽章形态（2px 小圆角深色底 + 领先/落后/持平/未知色值）',
+  !section.includes('--ov-econ-w') && !section.includes('.game-overlay-body .ov-econ-panel')
+  && section.includes('.game-overlay-body .ov-econ-badge {')
+  && section.includes('border-radius: 2px;')
+  && section.includes('background: rgba(3, 16, 22, .9608);')
+  && section.includes('.game-overlay-body .ov-econ-badge.is-lead')
+  && overlayJs.includes('ov-econ-badge') && !overlayJs.includes('ov-econ-panel'));
 check('独立 HUD 与商店小窗同样改为窗口内 24px 卡片', section.includes('body.hud-pip-body .hud-pip {')
   && section.includes('body.shop-body .shop-shell {')
   && section.includes('border-radius: var(--hx-r-lg);'));

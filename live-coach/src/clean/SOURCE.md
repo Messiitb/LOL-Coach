@@ -1,0 +1,20 @@
+# 移植来源（LOL Coach · 纯净助手）
+
+- 上游项目：[xyxycnym/lol-clean-assistant](https://github.com/xyxycnym/lol-clean-assistant)（MIT License，Copyright (c) 2026 xxy，见同目录 `LICENSE`）。
+- 移植基准提交：`e774e36b585d47f4daf025cebd7d030b1a71045d`（2026-10-19，「对局看板：进游戏后锁定不再刷新，去掉所有动画」）。
+- 复制内容：`resources/app/core/*.cjs`（assistant / gamedata / lcu / opgg / predict / store）、`resources/app/renderer/{index.html,app.js,style.css,i18n.js,assets/*}`，以及上游 README 说明的许可证与来源文件。Electron 主进程 / preload 未复制，改由 LOL Coach 的本地服务 `server.mjs`（`/api/clean/*`）与 `public/clean/bridge.js` 提供与上游 preload 相同的 `window.cleanAssistant` 协议。
+- 上游界面原有的 Electron 桌面壳不在本轮移植范围；LOL Coach 仍是 Node 本地服务 8768 + WebView2 桌面壳，纯净助手以网页 `http://127.0.0.1:8768/clean/index.html` 形式集成，配置文件保存在 `live-coach-data\clean-data\`。
+
+## 上游本地资源来源（原文保留）
+
+应用主进程、预加载与界面由本次重建提供。原主进程/预加载字节码、原界面 bundle、厂商模块均未复制。
+
+仅复用用户提供的“助手”文件夹中的 Electron 19.1.1 运行时和离线游戏 JSON/图片；保留随运行时提供的 Electron/Chromium 许可文件。离线资料快照：16.18.819.1953，并非实时更新。
+
+原 main/index.cjsc 的 SHA-256（仅记录出处，不携带或执行）：3b6292e9c01b4e146c79f8f6206851e4f39e918064bb55339b2de644e9ebcc01
+
+## 在线数据（可在工具箱中关闭）
+
+- **游戏数据**：连接客户端后，从本机客户端的 `/lol-game-data` 读取当前版本的英雄、装备、符文与召唤师技能，保存在 `clean-data/gamedata/`。客户端版本变化时自动更新；未同步时使用上面的离线快照。
+- **OP.GG**：推荐出装与阵容胜率预测由主进程请求 `lol-api-champion.op.gg`（OP.GG 网站使用的非公开接口，可能随时变动）。界面进程仍然无法访问网络。只发送英雄编号、分路、区域与段位范围，不发送任何账号或玩家信息。
+- **胜率预测**：根据双方英雄在对应分路的胜率、OP.GG 的对位胜率，以及玩家近期战绩（权重很小）估算，结果限制在 25%–75%，仅供参考。

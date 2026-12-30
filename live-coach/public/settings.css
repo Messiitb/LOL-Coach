@@ -651,13 +651,168 @@ input[type="checkbox"].settings-switch:focus-visible,
   transform: rotate(45deg);
 }
 
-/* 检查更新（关于页，离线读取本机更新清单） */
+/* 更新提醒：首页横幅（固定深色对比，浅/深主题下正文均清晰） */
+.update-banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 940px;
+  min-height: 54px;
+  margin: 0 auto 18px;
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 77, 85, .42);
+  border-left: 3px solid #FF4D55;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(230, 0, 18, .16), rgba(14, 14, 16, .96));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .32);
+  color: #fff;
+  z-index: 4;
+  box-sizing: border-box;
+}
+.update-banner[hidden] { display: none !important; }
+.update-banner-ico {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(230, 0, 18, .22);
+  color: #FF7A80;
+}
+.update-banner-ico svg { width: 16px; height: 16px; }
+.update-banner-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.35;
+}
+.update-banner-text b { font-size: 14px; color: #fff; font-weight: 700; }
+.update-banner-text b em { font-style: normal; color: #FF7A80; }
+.update-banner-text > span { font-size: 11.5px; color: #9d9da2; }
+.update-banner-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.update-banner .ub-link {
+  border: none;
+  background: none;
+  padding: 4px 2px;
+  color: #c9c9cd;
+  font-size: 11.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.update-banner .ub-link:hover { color: #FF7A80; }
+.update-banner .ub-primary {
+  border: 1px solid #E60012;
+  border-radius: 6px;
+  padding: 8px 16px;
+  background: #E60012;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.update-banner .ub-primary:hover { background: #C9000F; border-color: #C9000F; }
+.update-banner .ub-primary[disabled] { opacity: .65; cursor: default; }
+.update-banner .ub-ghost {
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 6px;
+  padding: 7px 12px;
+  background: transparent;
+  color: #c9c9cd;
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.update-banner .ub-ghost:hover { border-color: rgba(255, 255, 255, .35); color: #fff; }
+.update-banner .ub-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #8b8b90;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.update-banner .ub-close:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+
+/* 设置齿轮红点：关闭横幅后仍在，直到更新完成或忽略该版本 */
+.settings-gear { position: relative; overflow: visible; }
+.settings-gear-dot {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #FF4D55;
+  border: 2px solid var(--hx-panel, #0b0b0d);
+  box-shadow: 0 0 0 2px rgba(255, 77, 85, .35);
+  pointer-events: none;
+  box-sizing: content-box;
+}
+
+/* 设置 → 关于我们：更新行、状态与更新日志 */
 .settings-update-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   margin: 0 0 12px;
   padding: 12px 14px;
   border: 1px solid var(--hx-line);
   border-radius: 2px;
   background: var(--hx-panel-2);
+  color: var(--hx-ink);
+}
+.settings-update-row .settings-row-text { flex: 1; min-width: 200px; }
+.settings-update-row .settings-row-text b {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--hx-ink);
+}
+.settings-update-row .settings-row-text small { display: block; color: var(--hx-muted); line-height: 1.6; }
+.settings-update-row.is-available .settings-row-text b,
+.settings-update-row.is-available #settingsUpdateStatus {
+  color: var(--hx-red);
+  font-weight: 600;
+}
+.settings-update-row.is-error #settingsUpdateStatus {
+  color: var(--hx-red);
+  font-weight: 600;
+}
+.settings-update-row #settingsUpdateStatus .upd-red { color: var(--hx-red); }
+.new-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #E60012;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: .02em;
 }
 
 .settings-update-btn {
@@ -665,29 +820,63 @@ input[type="checkbox"].settings-switch:focus-visible,
   min-width: 104px;
   justify-content: center;
 }
-
 .settings-update-btn[disabled] {
   opacity: .6;
   cursor: default;
 }
-
 .settings-update-btn.is-loading > .ui-ic {
   animation: settings-update-spin 1s linear infinite;
 }
-
 @keyframes settings-update-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
 
-.settings-update-row.is-available .settings-row-text b,
-.settings-update-row.is-available #settingsUpdateStatus {
-  color: var(--hx-gold);
+.settings-update-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+.settings-update-row .settings-update-actions {
+  flex: none;
+  flex-wrap: nowrap;
+  margin-top: 0;
+  gap: 8px;
+}
+.settings-modal .settings-update-row .btn.update-cta {
+  border-color: #E60012;
+  background: #E60012;
+  color: #fff;
+  font-weight: 700;
+  min-width: 104px;
+  padding: 6px 16px;
+}
+.settings-modal .settings-update-row .btn.update-cta:hover {
+  border-color: #C9000F;
+  background: #C9000F;
+  color: #fff;
+}
+.settings-modal .settings-update-row .btn.update-cta[disabled] {
+  opacity: .65;
+  border-color: #E60012;
+  background: #E60012;
+  color: #fff;
+  cursor: default;
 }
 
-.settings-update-row.is-error #settingsUpdateStatus {
-  color: var(--hx-red);
+.settings-autocheck-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--hx-line);
+  padding: 12px 0;
 }
+.settings-autocheck-row .settings-row-text { flex: 1; min-width: 0; }
+.settings-autocheck-row .settings-row-text b { color: var(--hx-ink); }
+.settings-autocheck-row .settings-row-text small { display: block; color: var(--hx-muted); line-height: 1.6; }
+.settings-autocheck-row .settings-switch { flex: none; }
 
 .settings-update-result {
   margin: -4px 0 14px;
@@ -699,24 +888,19 @@ input[type="checkbox"].settings-switch:focus-visible,
   font-size: 12px;
   line-height: 1.75;
   color: var(--hx-ink-2);
+  word-break: break-word;
 }
-
 .settings-update-title {
   margin: 0 0 6px;
   color: var(--hx-ink);
   font-weight: 600;
 }
-
 .settings-update-notes {
   margin: 0 0 8px;
   padding-left: 18px;
   color: var(--hx-muted);
 }
-
-.settings-update-notes li {
-  margin: 2px 0;
-}
-
+.settings-update-notes li { margin: 2px 0; }
 .settings-update-link {
   display: inline-flex;
   align-items: center;
@@ -726,33 +910,33 @@ input[type="checkbox"].settings-switch:focus-visible,
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-
 .settings-update-meta {
   margin: 0 0 6px;
   color: var(--hx-muted);
   font-size: 11.5px;
 }
-
-.settings-update-actions {
+.settings-update-meta-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-top: 10px;
+  gap: 4px 10px;
+  margin: 0 0 6px;
+  color: var(--hx-muted);
+  font-size: 11.5px;
 }
-
-.settings-update-install-btn {
-  min-width: 128px;
-  justify-content: center;
+.settings-update-meta-row i {
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  background: var(--hx-muted);
+  transform: rotate(45deg);
+  opacity: .7;
 }
-
-.settings-update-install-btn[disabled] {
-  opacity: .65;
-  cursor: default;
-}
-
-.settings-update-install-btn.is-loading > .ui-ic {
-  animation: settings-update-spin 1s linear infinite;
-}
+.settings-update-result p { margin: 0 0 8px; }
+.settings-update-result p:last-child { margin-bottom: 0; }
+.settings-update-result .upd-red { color: var(--hx-red); }
+.settings-update-result .upd-red b { color: var(--hx-red); font-weight: 700; }
+.settings-update-result .ready-ok { color: var(--hx-green, #7EE0A1); font-weight: 600; }
 
 .settings-update-progress {
   margin: -4px 0 14px;
@@ -760,8 +944,8 @@ input[type="checkbox"].settings-switch:focus-visible,
   border: 1px solid var(--hx-line);
   border-radius: 2px;
   background: var(--hx-panel-2);
+  color: var(--hx-ink);
 }
-
 .settings-update-bar {
   position: relative;
   height: 4px;
@@ -769,7 +953,6 @@ input[type="checkbox"].settings-switch:focus-visible,
   border-radius: 2px;
   background: var(--hx-line);
 }
-
 .settings-update-bar > span {
   display: block;
   width: 0%;
@@ -777,25 +960,31 @@ input[type="checkbox"].settings-switch:focus-visible,
   background: linear-gradient(90deg, var(--hx-gold-fill, #E60012), var(--hx-gold, #FF4D55));
   transition: width .25s ease;
 }
-
 .settings-update-bar.is-indeterminate > span {
   width: 100%;
   opacity: .55;
   animation: settings-update-indeterminate 1.2s ease-in-out infinite;
 }
-
 @keyframes settings-update-indeterminate {
   0%, 100% { opacity: .28; }
   50% { opacity: .7; }
 }
-
-.settings-update-progress small {
-  display: block;
+.progress-size {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
   margin-top: 6px;
   color: var(--hx-muted);
   font-size: 11.5px;
-  line-height: 1.6;
-  word-break: break-word;
+}
+.progress-size b { color: var(--hx-ink-2); font-weight: 600; }
+.progress-size small { color: var(--hx-muted); text-align: right; }
+.update-note {
+  margin: 8px 0 0;
+  color: var(--hx-muted);
+  font-size: 11px;
+  line-height: 1.7;
 }
 
 /* ---------- 语音设置 ---------- */

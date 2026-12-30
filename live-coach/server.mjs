@@ -26,6 +26,10 @@ import { pickEnemyJungler, buildMinimapObservation } from './src/minimap-scout.m
 import { buildMinimapSightings } from './src/minimap-sighting.mjs';
 import { captureDesktop, findBundledFfmpeg } from './src/auto-screen.mjs';
 import { createServerBpAllies } from './src/bp-allies/wire.mjs';
+import { createCleanService } from './src/clean-service.mjs';
+import { createOpggCache } from './src/opgg-cache.mjs';
+import { createDdragonCache } from './src/ddragon-cache.mjs';
+import { kickChampionRecommendation, ensureChampionRecommendation, liveRecommendationKey } from './src/opgg-loadout.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = resolve(ROOT, 'public');
@@ -48,11 +52,41 @@ const shopData = JSON.parse(await readFile(join(PUBLIC_DIR, 'assets/data/shop.js
 async function iconSet(sub) { try { return new Set((await readdir(join(PUBLIC_DIR, 'assets/build-icons', sub))).filter(x => x.endsWith('.png')).map(x => x.replace(/\.png$/, ''))); } catch { return new Set(); } }
 const ctx = buildContext(dataset, builds, { items: await iconSet('items'), runes: await iconSet('runes') });
 ctx.shop = shopData;
-const APP_VERSION = '3.2';
+// OP.GG 实时出装 + Data Dragon 英雄/装备数值（仅用于敌方护甲估算）。全部缓存到 live-coach-data/ 下，失败回退旧缓存/静态快照。
+ctx.opggBuilds = new Map();
+ctx.opggPending = new Map();
+const opggCache = createOpggCache({ dataDir: DATA_DIR, log: line => log(`opgg: ${line}`) });
+const ddragonCache = createDdragonCache({ dataDir: DATA_DIR, log: line => log(`ddragon: ${line}`) });
+ctx.opggCache = opggCache;
+ctx.ddragonCache = ddragonCache;
+ctx.ddragon = await ddragonCache.prepare(builds.patch).catch(() => ({ version: builds.patch, champions: {}, items: {}, complete: false }));
+let ddragonRetryAt = 0;
+async function ensureDdragon() {
+  if (ctx.ddragon?.complete) return;
+  const now = Date.now();
+  if (now - ddragonRetryAt < 60000) return;
+  ddragonRetryAt = now;
+  try { const dd = await ddragonCache.prepare(builds.patch); if (dd?.complete) ctx.ddragon = dd; } catch { /* 敌方护甲估算退化为本地描述解析 */ }
+}
+function kickLiveRecommendation(raw) {
+  try {
+    const key = liveRecommendationKey(raw, ctx, 'adc');
+    if (!key?.championId) return;
+    kickChampionRecommendation(ctx, key.championId, 'adc');
+    ensureDdragon().catch(() => {});
+  } catch { /* OP.GG 预取失败不影响主流程，本轮仍用静态快照 */ }
+}
+const APP_VERSION = '3.3';
 const lcu = new LcuReadOnly(ctx);
 const lolAssistant = new LolAssistantService(ctx, lcu);
 const lolClient = new LolClientService(ctx, lcu);
 const bpAllies = createServerBpAllies({ lcu, lolClient, dataDir: DATA_DIR, env: process.env });
+const cleanAssistant = createCleanService({ publicDir: PUBLIC_DIR, dataDir: DATA_DIR, log: line => log(`clean: ${line}`) });
+const cleanEventClients = new Set();
+cleanAssistant.onState(snapshot => {
+  const payload = `data: ${JSON.stringify({ ok: true, data: snapshot })}\n\n`;
+  for (const client of cleanEventClients) { try { client.write(payload); } catch { /* 该连接已断开 */ } }
+});
 const lolVod = new LolVodService({ dataDir: DATA_DIR, log: line => log(`vod: ${line}`) });
 let shopHotkeys = defaultShopHotkey();
 let hotkeyTick = 0;
@@ -177,6 +211,7 @@ async function pollActual() {
     const result = await fetchOfficialLive(); const now = Date.now();
     if (result.ok) {
       actualLastError = null;
+      kickLiveRecommendation(result.data);
       const snap = normalizeLiveSnapshot(result.data, ctx, { mode: 'live', nowMs: now });
       if (!snap.own) { autoStatus = 'connected'; autoIssue = snap.error || '接口返回了暂不支持的格式。'; return; }
       if (!snap.supported) { autoStatus = 'unsupported'; autoIssue = snap.error; autoSession = new CoachSession('live', ctx); return; }
@@ -217,6 +252,7 @@ function startDemo(now = Date.now()) {
 function tickDemo(now = Date.now()) {
   if (!demoSession || demoSession.finalized) return;
   const raw = demoSource.snapshot(now);
+  kickLiveRecommendation(raw);
   const snap = normalizeLiveSnapshot(raw, ctx, { mode: 'demo', nowMs: now });
   demoSession.observe(snap);
   if (snap.result || demoSource.progress(now) >= 1) { demoReport = demoSession.finalize(now, 'demo-end'); }
@@ -242,7 +278,7 @@ function stateForMode() {
   return { ...common, status: autoStatus, statusLabel: STATUS_LABELS[autoStatus] ?? autoStatus, message, issue: autoIssue, snapshot: autoStatus === 'waiting' ? null : pub.snapshot, feed: pub.feed, timers: pub.timers, marks: pub.marks ?? [], flash: pub.flash ?? flashStateOf(autoSession), nowPlan: pub.nowPlan ?? null, skillAdvice: pub.skillAdvice ?? null, assistant: autoStatus === 'waiting' ? null : (pub.assistant ?? null), voiceCues: pub.voiceCues ?? [], screen: pub.screen, minimap: pub.minimap ?? pub.screen?.minimap ?? emptyMinimapState(), report: autoStatus === 'ended' ? autoSession.report : null, lastReport, lastSeenAt: lastSeenWall ? new Date(lastSeenWall).toISOString() : null, sourceError: autoStatus === 'waiting' ? actualLastError : null };
 }
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 function json(res, status, body) {
   const data = Buffer.from(JSON.stringify(body), 'utf8');
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': data.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
@@ -324,7 +360,7 @@ async function checkForUpdate() {
   const latestParts = parseVersionParts(latestVersion);
   const currentParts = parseVersionParts(currentVersion);
   if (!latestParts || !currentParts) {
-    return { ok: false, code: 'UPDATE_MANIFEST_INVALID', currentVersion, source: 'local-manifest', offline: true, checkedAt, message: '本机更新清单缺少有效的版本号（示例：3.2）。' };
+    return { ok: false, code: 'UPDATE_MANIFEST_INVALID', currentVersion, source: 'local-manifest', offline: true, checkedAt, message: '本机更新清单缺少有效的版本号（示例：3.3）。' };
   }
   const hasUpdate = compareVersionParts(latestParts, currentParts) > 0;
   const notesRaw = manifest?.notes;
@@ -586,6 +622,8 @@ const server = http.createServer(async (req, res) => {
       const ids = ['ownId', 'enemyA', 'enemyB'].map(k => u.searchParams.get(k)).filter(Boolean);
       // 不接受任意长输入或未知结构；只按本地 173 英雄数据集查找。
       if (!ids.length || ids.some(v => v.length > 16)) return json(res, 400, { ok: false, message: '缺少英雄编号。' });
+      try { await ensureChampionRecommendation(ctx, ids[0], 'adc', 4500); } catch { /* 失败时 buildPrep 回退静态快照 */ }
+      ensureDdragon().catch(() => {});
       const prep = buildPrep(ctx, { ownId: ids[0], laneIds: ids.slice(1, 3), enemyIds: ids.slice(1, 3), allyIds: [] });
       return json(res, 200, { ok: true, prep });
     }
@@ -739,8 +777,33 @@ const server = http.createServer(async (req, res) => {
       }
       return json(res, 200, { ok: true, accepted: result.accepted, skipped: result.skipped });
     }
+    if (path === '/api/clean/state' && req.method === 'GET') {
+      return json(res, 200, { ok: true, data: cleanAssistant.snapshot() });
+    }
+    if (path === '/api/clean/events' && req.method === 'GET') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'keep-alive',
+        'X-Accel-Buffering': 'no', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+      });
+      res.write(`data: ${JSON.stringify({ ok: true, data: cleanAssistant.snapshot() })}\n\n`);
+      cleanEventClients.add(res);
+      const heartbeat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* 该连接已断开 */ } }, 15000);
+      req.on('close', () => { clearInterval(heartbeat); cleanEventClients.delete(res); });
+      return;
+    }
+    if (path === '/api/clean/call' && req.method === 'POST') {
+      if (!localPostOk(req)) return json(res, 403, { ok: false, error: '只接受 LOL Coach 本机页面发起的操作。' });
+      let body; try { body = await readJson(req, 131072); } catch (e) { return json(res, 400, { ok: false, error: e.message }); }
+      try {
+        const data = await cleanAssistant.call(body?.method, body?.args);
+        return json(res, 200, { ok: true, data });
+      } catch (err) {
+        return json(res, 200, { ok: false, error: String(err?.message || '操作未能完成').slice(0, 300) });
+      }
+    }
     if (path.startsWith('/api/')) return json(res, 404, { ok: false, message: '接口不存在。' });
     if (!['GET', 'HEAD'].includes(req.method ?? '')) { res.writeHead(405); res.end(); return; }
+    if (path === '/clean' || path === '/clean/') return serveStatic(req, res, '/clean/index.html');
     return serveStatic(req, res, path);
   } catch (err) {
     log(`request error: ${err.message}`);
@@ -775,12 +838,16 @@ server.listen(PORT, HOST, () => {
   pollActual().catch(err => log(`initial poll: ${err.message}`));
   lcu.poll().then(() => { try { bpAllies.service.poll(); } catch { /* 队友战绩不影响 BP 主流程 */ } }).catch(() => {});
   lolClient.poll().catch(() => {});
+  cleanAssistant.start().catch(err => log(`clean assistant: ${err?.message || err}`));
   openBrowser(url);
 });
 function shutdown() {
   try { voxVoice.shutdown(); } catch { /* noop */ }
   try { minimapVision.shutdown(); } catch { /* noop */ }
   try { bpAllies.cache.clear(); } catch { /* noop */ }
+  try { cleanAssistant.stop(); } catch { /* noop */ }
+  for (const client of cleanEventClients) { try { client.end(); } catch { /* noop */ } }
+  cleanEventClients.clear();
   if (tickTimer) clearInterval(tickTimer);
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 600).unref();

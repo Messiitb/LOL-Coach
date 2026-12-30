@@ -9,6 +9,8 @@ import https from 'node:https';
 import { promisify } from 'node:util';
 import { buildBpCoach } from './bp-coach.mjs';
 import { annotateBpLanes } from './bp-lanes.mjs';
+import { POSITION_TO_LANE } from './bp-lanes.mjs';
+import { kickChampionRecommendation } from './opgg-loadout.mjs';
 
 const execFileAsync = promisify(execFile);
 const PHASE_ZH = {
@@ -130,6 +132,13 @@ export function normalizeChampSelect(cs, ctx, now = Date.now()) {
     queue: '客户端选人（以客户端实际显示为准）',
   };
   try { annotateBpLanes(base, ctx); } catch { base.laneRows = []; }
+  // OP.GG 出装预取：本人已锁定/预选英雄时，按本局位置后台拉取（不阻塞本轮 BP 输出；未就绪时 buildBpCoach 回退静态快照）。
+  try {
+    const lp = (cs.myTeam ?? []).find(p => Number(p.cellId) === localCellId);
+    const eff = Number(lp?.championId) || Number(lp?.championPickIntent) || 0;
+    const lane = POSITION_TO_LANE[String(lp?.assignedPosition ?? '').toLowerCase()] || 'adc';
+    if (eff > 0 && ctx?.champsById?.get?.(String(eff))) kickChampionRecommendation(ctx, eff, lane);
+  } catch { /* OP.GG 预取失败不影响 BP 主流程 */ }
   // 只把已锁定或预选的英雄 ID 交给分析器，不包含玩家身份。
   try { base.coach = buildBpCoach(base, ctx); } catch { base.coach = null; }
   return base;

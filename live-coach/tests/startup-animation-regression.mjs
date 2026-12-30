@@ -13,7 +13,7 @@ const js = read('public/loading/loading.js');
 const css = html.match(/<style>([\s\S]*?)<\/style>/)?.[1] || '';
 const desktop = read('../desktop/src/LoLCoachDesktop.cs');
 const readme = read('README.md');
-const readmeTop = readme.slice(0, 8000);
+const readmeTop = readme.slice(0, 16000);
 
 let passed = 0;
 function check(name, condition, detail = '') {
@@ -125,8 +125,8 @@ check('README 已记录启动动画与验证边界，版本号保持 3.2',
   readmeTop.includes('启动动画') && readmeTop.includes('loading.html') && readmeTop.includes('停在最后一帧')
   && readmeTop.includes('startup-animation-regression')
   && readmeTop.includes('transparent.mov') && readmeTop.includes('小透明窗')
-  && desktop.includes('internal const string ExpectedVersion = "3.2";')
-  && readmeTop.includes('版本：3.2'),
+  && desktop.includes('internal const string ExpectedVersion = "3.3";')
+  && readmeTop.includes('版本：3.3'),
   'README 或版本号未同步');
 
 console.log('STARTUP_ANIMATION_REGRESSION ' + passed + '/' + passed + ' PASS');

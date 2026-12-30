@@ -663,46 +663,23 @@ html body.lola-solo .site-toolrail {
 }
 
 
-/* bp-standalone compact window (bpwin=1)：禁用与选人内容占满整窗 */
-html.bp-standalone, body.bp-standalone { height: 100%; }
-body.bp-standalone { display: flex; flex-direction: column; }
+/* bp-standalone compact window (bpwin=1)：窗口高度适配内容，页面按内容自然撑开（无顶部标题条） */
+html.bp-standalone, body.bp-standalone { height: auto; min-height: 0; }
+body.bp-standalone { display: block; }
 html body.bp-standalone main#main.site-content {
   max-width: none !important;
-  padding: 8px 9px 10px !important;
-  flex: 1 1 auto;
-  display: flex !important;
-  flex-direction: column;
-  min-height: 0;
+  padding: 7px 7px 8px !important;
+  display: block !important;
 }
 body.bp-standalone .site-content .view:not([hidden]) {
   animation: none !important;
 }
 body.bp-standalone #bpView:not([hidden]) {
-  display: flex !important;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
+  display: block !important;
 }
 body.bp-standalone #bpOutput {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-body.bp-standalone #bpOutput > .bpc-head,
-body.bp-standalone #bpOutput > .bpc-own,
-body.bp-standalone #bpOutput > .bpc-note,
-body.bp-standalone #bpOutput > .bpc-foot {
-  flex: none;
-}
-body.bp-standalone #bpOutput .bpc-recs {
-  flex: 1 0 auto;
-  display: flex;
-  flex-direction: column;
-}
-body.bp-standalone #bpOutput .bpc-recs > .bpc-rec-item {
-  flex: 1 1 auto;
-  align-items: center;
+  display: block;
+  overflow: visible;
 }
 
 /* BP 浮窗：未锁定时「推荐禁用」3 人；锁定后只显示已锁定英雄的攻略简要 */
@@ -732,16 +709,11 @@ body.bp-standalone #bpOutput > .bpc-own .bpc-build { display: none; }
 .bpc-guide-tweak img { display: inline-block; width: 16px; height: 16px; margin-right: 2px; border-radius: 4px; vertical-align: -3px; }
 .bpc-note.bpc-guide-tip { margin: 6px 0 0; }
 
-body.bp-standalone #bpOutput > .bpc-guide { flex: 1 1 auto; }
-body.bp-standalone #bpOutput .bpc-guide .bpc-build { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-around; }
+/* 锁定攻略按内容自然高度排布（精简方案 A 的紧凑样式在 bp-tabs.css） */
 
 /* 窄宽浮窗（≤300px）：收紧留白与字号，280×720 仍整窗显示 */
 @media (max-width: 300px) {
   body.bp-standalone #main { padding: 5px 6px 8px !important; }
-  body.bp-standalone .bp-standalone-bar { min-height: 34px; padding: 3px 6px; }
-  body.bp-standalone .bpwin-mark { width: 19px; height: 19px; border-radius: 5px; font-size: 9px; }
-  body.bp-standalone .bpwin-brand strong { font-size: 12px; }
-  body.bp-standalone .bpwin-close { padding: 3px 7px; font-size: 10px; }
   .bpc-head { padding-bottom: 2px; }
   body.bp-standalone #bpOutput > .bpc-own { margin-bottom: 2px; }
   body.bp-standalone #bpOutput > .bpc-note { margin-bottom: 0; }

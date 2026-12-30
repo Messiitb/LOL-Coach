@@ -1,5 +1,7 @@
-// 本局符文与出装：OP.GG 下路高频页作底稿，按敌方阵容标签与己方保护做透明的情境微调。
-// 这里只做规则推理，不联网；情境微调是训练建议，不冒充 OP.GG 胜率统计。
+// 本局符文与出装：符文/召唤师技能以下路高频页作底稿；
+// 装备推荐改由知识驱动的出装引擎（src/build-engine/）按 (英雄, 出装原型) 生成，
+// 观测样本只作为本命原型与路线种子，胜率/选取率不参与评分。
+import { recommendLoadout } from '../src/build-engine/index.mjs';
 
 const PHYSICAL_ROLES = ['射手', '战士', '刺客'];
 const DIVE_ROLES = ['刺客', '战士', '坦克'];
@@ -7,8 +9,6 @@ const DIVE_TAGS = ['GAP_CLOSE', 'DASH', 'PULL'];
 const HARD_TAGS = ['STUN', 'KNOCKUP', 'SUPPRESSION', 'FEAR', 'CHARM', 'TAUNT', 'SLEEP', 'POLYMORPH', 'SUSPENSION', 'ROOT'];
 const HEAL_TAGS = ['SUSTAIN'];
 const PROTECT_TAGS = ['SHIELD', 'SHIELD_PEEL', 'SUSTAIN'];
-const GW_ITEMS = ['3033', '6609', '3165'];
-
 const hasTag = (champion, tag) => champion.abilities.some(a => a.tags.includes(tag));
 const hasAny = (champion, tags) => tags.some(t => hasTag(champion, t));
 const names = list => list.map(c => c.name).join('、');
@@ -53,12 +53,7 @@ export function buildRecommendation(result, buildsData, role = 'adc') {
   };
   const rowsToItems = row => (row ? row[0].map(itemRef).filter(Boolean) : []);
   const coreRow = base.coreItems?.[0] ?? null;
-  const coreItems = rowsToItems(coreRow);
   const starterRow = base.starterItems?.[0] ?? null;
-  const starterItems = rowsToItems(starterRow);
-  const bootsRow = base.boots?.[0] ?? null;
-  const boots = rowsToItems(bootsRow)[0] ?? null;
-  const coreIds = new Set(coreItems.map(x => x.id));
   const runes = base.runes;
   const sample = { play: base.play ?? 0, pickRate: base.pickRate, win: base.win, ...sampleProfile(base.play ?? 0, roleLabel) };
 
@@ -83,12 +78,8 @@ export function buildRecommendation(result, buildsData, role = 'adc') {
   const allyProtectors = allies.filter(champion => hasAny(champion, PROTECT_TAGS));
 
   const pressureHigh = hardNames.length >= 3 || diveNames.length >= 3 || assassinNames.length >= 1 || burstNames.length >= 2;
-  const isPhysicalBuild = c.roles.some(role => PHYSICAL_ROLES.includes(role));
-  const isPrimaryCarry = roleKey === 'adc' || roleKey === 'mid';
   const isRangedCarry = roleKey === 'adc' || c.roles.includes('射手') || c.roles.includes('法师');
-  const adaptations = [];
   const runeTweaks = [];
-  const bootAlternatives = [];
   const allySynergy = [];
 
   /* ---------- 符文：先保留主流页，再给有明确触发条件的微调 ---------- */
@@ -144,121 +135,40 @@ export function buildRecommendation(result, buildsData, role = 'adc') {
     });
   }
 
-  /* ---------- 装备：先看核心，再给带触发条件的反制位 ---------- */
-  const sustainAsHeal = sustainNames.length >= 1;
-  const severeHeal = sustainNames.length >= 2;
-  const antiHealId = isPhysicalBuild ? '3033' : '3165';
-  const antiHealItem = itemRef(antiHealId);
-  if (isPrimaryCarry && sustainAsHeal && antiHealItem) {
-    const existingGw = coreItems.find(item => GW_ITEMS.includes(item.id));
-    const item = existingGw ?? antiHealItem;
-    const high = severeHeal;
-    let action;
-    if (existingGw) action = `你的主流核心已经包含${existingGw.name}，本局保留即可；如果队友也覆盖了重伤，再和他们沟通是否需要让一个人换成纯伤害或纯穿透装。`;
-    else if (high) action = `敌方有 ${sustainNames.length} 个回复点，建议把${item.name}纳入中后期方案，通常在攻速/暴击核心成型后补。不要第一件就裸出重伤，否则前两件伤害不足；如果回血点发育差，也可只让前排或辅助出重伤。`;
-    else action = `敌方只有 ${names(sustainNames)} 这一个主要回复点。可以先把${item.name}当备选：若他发育好、回复很关键，再补在攻速/暴击核心之后；若他很穷或主要靠队友重伤，就先做纯伤害装。`;
-    adaptations.push({
-      id: 'antiheal', priority: high ? 'high' : 'medium', label: high ? '回复压制 · 优先反制' : '留意回复点 · 按需重伤', item,
-      reason: `敌方 ${names(sustainNames)} 的${high ? `${sustainNames.length} 名英雄` : '技能组'}带有回复标签${high ? '，放着不管会把你的持续输出回掉。' : '；单点回复不一定要立刻牺牲输出。'}`,
-      action, tradeoff: '重伤是功能位：敌方回血少时，纯穿透/暴击的伤害可能更高；若回血很多，则尽早重伤比多一件面板伤害更关键。',
-    });
-  }
-
-  const mustPrioritizeHeal = severeHeal && isPhysicalBuild;
-  if (roleKey === 'adc' && isPhysicalBuild && tankyNames.length >= 2 && !mustPrioritizeHeal) {
-    const ldr = itemRef('3036');
-    if (ldr) {
-      const existingLdr = coreItems.find(item => item.id === '3036');
-      const existingMortal = coreItems.find(item => item.id === '3033');
-      let action;
-      if (existingLdr) action = `你的主流核心路线已有${existingLdr.name}，敌方前排越厚，这件越有价值，保留。`;
-      else if (existingMortal) action = `你的主流核心带${existingMortal.name}。敌方没有两个以上明显回复点时，可以把它换成${ldr.name}：纯打高生命前排的伤害更高；若那个回复点很肥，就保留凡性。`;
-      else action = `敌方有 ${tankyNames.length} 名前排/战士，中后期给${ldr.name}留一个位置，通常替换一件纯防御或最弱的暴击散件。敌方回复很强时则反过来优先凡性的提醒，别再重复堆穿透。`;
-      adaptations.push({
-        id: 'tank', priority: tankyNames.length >= 3 ? 'high' : 'medium', label: '处理前排 · 护甲穿透', item: ldr,
-        reason: `敌方 ${names(tankyNames)} 共 ${tankyNames.length} 名，属于高生命或前排定位，只堆攻速会被护甲与血量拖住。${ldr.name}同时提供护甲穿透和对额外生命值的伤害。`,
-        action, tradeoff: '轻语位通常只保留一件：凡性偏功能（重伤），多米尼克偏打高额外生命。先看敌方谁最肥、回复是否多，别机械地两件都买。',
-      });
-    }
-  }
-
-  const burstPressure = assassinNames.length >= 1 || diveNames.length >= 3 || burstNames.length >= 2;
-  if (isPrimaryCarry && burstPressure && isRangedCarry) {
-    const ga = itemRef('3026');
-    if (ga) {
-      const existingGa = coreItems.find(item => item.id === '3026');
-      const factors = [];
-      if (assassinNames.length) factors.push(`${assassinNames.length} 名刺客（${names(assassinNames)}）`);
-      if (diveNames.length >= 2) factors.push(`${diveNames.length} 名近身突进（${names(diveNames)}）`);
-      if (burstNames.length >= 2) factors.push(`${burstNames.length} 名带爆发标签（${names(burstNames)}）`);
-      adaptations.push({
-        id: 'burst', priority: assassinNames.length >= 2 || diveNames.length >= 4 ? 'high' : 'medium', label: '防强杀 · 保住输出资格', item: ga,
-        reason: `敌方有${factors.join('；')}。对你这种需要持续站桩的远程输出，被近身一套秒掉比慢慢掉血更致命。`,
-        action: existingGa ? `你的主流核心路线已经包含${ga.name}，本局保留。` : `若敌方突进/刺客发育好，把${ga.name}放在第三至第五件的保命位。它给护甲和一次复活，但冷却很长，只负责兜底，不是鼓励你站到危险位置。`,
-        tradeoff: '守护天使主要应对物理爆发与强开；敌方法师是主要经济点时，魔抗装更对路。复活期间需要队友接应，且它不减少控制时长。',
-      });
-    }
-  }
-
-  if (isPrimaryCarry && isPhysicalBuild && magicNames.length >= 2) {
-    const maw = itemRef('3156');
-    const wits = itemRef('3091');
-    if (maw) {
-      adaptations.push({
-        id: 'magic', priority: 'medium', label: '敌方法术压力 · 魔抗输出装', item: maw, alternateItems: wits ? [wits] : [],
-        reason: `敌方 ${names(magicNames)} 是法师定位，法术伤害占比会偏高；只堆护甲不解决法术爆发。${maw.name}提供魔抗、攻击力和低血量魔法护盾。`,
-        action: `如果敌方 AP 已成型，可在第三或第四件考虑${maw.name}；若你主要靠普攻/攻击特效，${wits?.name ?? '智慧末刃'}是另一条更偏持续输出的魔抗路线。不要为了凑魔抗把两件都硬塞进六神。`,
-        tradeoff: '会挤掉一件纯输出位，拖慢打肉速度；己方辅助出了魔抗光环或敌方 AP 很穷时，不必提前做。',
-      });
-    }
-  }
-
-  if (hardNames.length >= 3 || enemies.some(champion => hasTag(champion, 'SUPPRESSION'))) {
-    const merc = itemRef('3111');
-    if (merc && boots?.id !== '3111') bootAlternatives.push({
-      item: merc, label: '控制密集时', priority: 'high',
-      reason: `敌方 ${hardNames.length} 名英雄带硬控/定身（${names(hardNames)}）。${merc.name}增加魔抗并减少多数控制时长，但击飞、压制、悬空不能靠它解除，仍要靠站位和队友。`,
-      tradeoff: `会失去${boots?.name ?? '主流鞋'}的攻速或其他收益；若敌方物理普攻压力更大，要比较${itemRef('3047')?.name ?? '铁板靴'}或保留主流鞋。`,
-    });
-  }
-  if (physicalNames.length >= 2) {
-    const steel = itemRef('3047');
-    if (steel && boots?.id !== '3047') bootAlternatives.push({
-      item: steel, label: '物理普攻压力大时', priority: 'medium',
-      reason: `敌方 ${names(physicalNames)} 是物理输出定位，${steel.name}更侧重减免普攻伤害，对持续点人的射手与物理突进有用。`,
-      tradeoff: `它主要减免普攻，对纯技能爆发与法术伤害帮助有限；换掉${boots?.name ?? '主流鞋'}也会损失攻速。`,
-    });
-  }
-  if (slowNames.length >= 3 && hardNames.length < 3) {
-    const swift = itemRef('3009');
-    if (swift && boots?.id !== '3009') bootAlternatives.push({
-      item: swift, label: '减速很多时', priority: 'low',
-      reason: `敌方 ${names(slowNames)} 带减速标签，${swift.name}提高减速抗性，方便走位拉扯。`,
-      tradeoff: '减速抗性不等于解硬控；若控多还是要优先考虑水银鞋，或干脆保留主流鞋靠站位。',
-    });
-  }
-  bootAlternatives.sort((a, b) => ({ high: 0, medium: 1, low: 2 }[a.priority] - { high: 0, medium: 1, low: 2 }[b.priority]));
-
-  // OP.GG's later-slot rows are common alternatives, never forced replacements.
-  const usedIds = new Set([...coreIds, ...adaptations.flatMap(a => [a.item.id, ...(a.alternateItems ?? []).map(i => i.id)])]);
-  const followUps = [];
-  for (const [slot, label] of [['fourthItems', '第四件候选'], ['fifthItems', '第五件候选']]) {
-    for (const row of base[slot] ?? []) {
-      const item = itemRef(row[0][0]);
-      if (!item || usedIds.has(item.id) || followUps.some(f => f.item.id === item.id)) continue;
-      usedIds.add(item.id);
-      followUps.push({ item, label, pickRate: row[4], play: row[2] });
-      if (followUps.filter(f => f.label === label).length >= 2) break;
-    }
-  }
-  followUps.sort((a, b) => (b.pickRate ?? 0) - (a.pickRate ?? 0));
-
-  // 完整样本装备参考（核心/第四/第五/末件）：只供局内“偏离推荐出装”判定，不直接展示。
-  const referenceIds = new Set();
-  for (const row of [coreRow, ...(base.fourthItems ?? []), ...(base.fifthItems ?? []), ...(base.lastItems ?? [])]) {
-    for (const id of row?.[0] ?? []) referenceIds.add(String(id));
-  }
-  const reference = [...referenceIds].map(itemRef).filter(Boolean);
+  /* ---------- 装备：知识驱动出装引擎（推荐单元 = 英雄 × 出装原型） ---------- */
+  const seedCore = (coreRow?.[0] ?? []).map(String);
+  const seedPool = [
+    ...(base.fourthItems ?? []), ...(base.fifthItems ?? []), ...(base.lastItems ?? []),
+  ].flatMap(row => (row?.[0] ?? []).map(String));
+  const observedStarterIds = (starterRow?.[0] ?? []).map(String);
+  const equipment = recommendLoadout({
+    buildsData, champion: c, roleKey, seedCore, seedPool, enemies, allies,
+    starterIdFallback: observedStarterIds.length ? observedStarterIds : null,
+  });
+  if (!equipment) return null;
+  const engineCoreItems = equipment.coreIds.map(itemRef).filter(Boolean);
+  const engineStarterItems = equipment.starterIds.map(itemRef).filter(Boolean);
+  const engineBootRef = equipment.bootId ? itemRef(equipment.bootId) : null;
+  const bootMatchRow = (base.boots ?? []).find(row => String(row?.[0]?.[0] ?? '') === equipment.bootId) ?? null;
+  const engineFollowUps = equipment.followUps.map(f => {
+    const item = itemRef(f.id);
+    return item ? { item, label: f.label, pickRate: f.pickRate, play: f.play, reason: f.reason } : null;
+  }).filter(Boolean);
+  const engineAdaptations = equipment.adaptations.map(a => {
+    const item = itemRef(a.itemId);
+    if (!item) return null;
+    return {
+      id: a.id, priority: a.priority, label: a.label, item, need: a.need,
+      alternateItems: (a.alternateItemIds ?? []).map(itemRef).filter(Boolean),
+      reason: a.reason, action: a.action, tradeoff: a.tradeoff,
+    };
+  }).filter(Boolean);
+  const bootAlternatives = equipment.bootAlternatives.map(b => {
+    const item = itemRef(b.itemId);
+    if (!item) return null;
+    return { item, label: b.label, priority: b.priority, reason: b.reason, tradeoff: b.tradeoff };
+  }).filter(Boolean);
+  const reference = equipment.referenceIds.map(itemRef).filter(Boolean);
 
   /* ---------- 己方阵容：保护是容错加分项，不拿来抵消敌方的硬控与爆发 ---------- */
   if (pressureHigh && allyProtectors.length > 0) {
@@ -276,7 +186,6 @@ export function buildRecommendation(result, buildsData, role = 'adc') {
     allySynergy.push({ title: '己方保护怎么算进这套出法', text });
   }
 
-  adaptations.sort((a, b) => ({ high: 0, medium: 1 }[a.priority] - { high: 0, medium: 1 }[b.priority]));
   const spellSource = base.summonerSpells ?? null;
   const spellList = (spellSource?.ids ?? []).map(spellRef).filter(Boolean);
   const summonerSpells = spellList.length ? {
@@ -291,14 +200,18 @@ export function buildRecommendation(result, buildsData, role = 'adc') {
     runes: { primaryTree, secondaryTree, primaryRunes, secondaryRunes, keystone: primaryRunes[0] ?? null, shards },
     summonerSpells,
     runeTweaks, bootAlternatives, allySynergy,
+    archetypes: equipment.plans,
     build: {
-      core: { items: coreItems, play: coreRow?.[2] ?? 0, pickRate: coreRow?.[4] ?? null, missing: !coreItems.length },
-      starter: { items: starterItems, pickRate: starterRow?.[4] ?? null },
-      boots: { item: boots, play: bootsRow?.[2] ?? 0, pickRate: bootsRow?.[4] ?? null },
+      engine: equipment.engine,
+      planId: equipment.planId,
+      planName: equipment.planName,
+      core: { items: engineCoreItems, play: coreRow?.[2] ?? 0, pickRate: coreRow?.[4] ?? null, missing: !engineCoreItems.length },
+      starter: { items: engineStarterItems, pickRate: starterRow?.[4] ?? null, source: observedStarterIds.length ? 'sample' : 'knowledge' },
+      boots: { item: engineBootRef, play: bootMatchRow?.[2] ?? 0, pickRate: bootMatchRow?.[4] ?? null, reason: equipment.bootReason },
       reference,
-      followUps,
+      followUps: engineFollowUps,
     },
-    adaptations,
+    adaptations: engineAdaptations,
     enemyProfile: { sustain: names(sustainNames), hard: names(hardNames), assassins: names(assassinNames), dive: names(diveNames), burst: names(burstNames), magic: names(magicNames), physical: names(physicalNames), tanky: names(tankyNames), slow: names(slowNames), allyProtectors: names(allyProtectors) },
   };
 }
@@ -323,7 +236,7 @@ export function formatLoadoutBrief(rec, includeRunes = true) {
   lines.push('【出门装】' + (b.starter.items.length ? b.starter.items.map(x => x.name).join(' + ') : '该样本暂无记录') + '；【主流鞋】' + (b.boots.item?.name ?? '暂无记录') + '。');
   for (const a of rec.adaptations) lines.push(`- ${a.priority === 'high' ? '优先' : '按需'}｜${a.label}：${a.item.name}。原因：${a.reason} 怎么用：${a.action} 代价：${a.tradeoff}`);
   for (const s of rec.bootAlternatives) lines.push(`- 换鞋条件｜${s.label}：${s.item.name}。${s.reason} 代价：${s.tradeoff}`);
-  if (b.followUps.length) lines.push('【OP.GG 后续位备选】' + b.followUps.map(f => `${f.item.name}（${f.label}，该栏样本占比 ${percent(f.pickRate)}）`).join('；') + '。');
-  lines.push(`【说明】底稿是 OP.GG ${roleLabel}排位高频页；带“触发/微调/换鞋条件”的建议由阵容规则推导，不是 OP.GG 胜率结论，也不是自动出装脚本。根据实际发育、敌方谁是经济核心与当前客户端数值再调整。`);
+  if (b.followUps.length) lines.push('【后续位备选 · 出装引擎】' + b.followUps.map(f => `${f.item.name}（${f.label}）`).join('；') + '。');
+  lines.push(`【说明】符文与样本底稿来自 OP.GG ${roleLabel}排位高频页；装备推荐由知识驱动出装引擎按 (英雄, 出装原型) 生成（物品/英雄标签与阵容需求评分，不使用胜率），带“触发/换鞋条件”的说明是规则推导，不是胜率结论，也不是自动出装脚本。根据实际发育、敌方谁是经济核心与当前客户端数值再调整。`);
   return lines;
 }

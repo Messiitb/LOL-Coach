@@ -599,7 +599,12 @@ await test('界面接线：主界面闪现估算区、悬浮层对局计时列�
     'flashTimerView(t, now, flash)', 'flashClient.ackReady', 'if (!compactStandalone) maybeAnnounce(next);',
   ]) assert(appJs.includes(needle), `app.mjs 缺少：${needle}`);
   const overlayJs = readPublic('overlay.js');
-  assert(overlayJs.includes('timerRows(a, state.flash)') && overlayJs.includes('flash?.timers') && overlayJs.includes('is-flash is-report'), 'overlay.js 未把闪现估算接入现有对局计时列');
+  assert(
+    overlayJs.includes('timerRows(a, state.flash, state.snapshot)')
+    && overlayJs.includes('buildTrackerModel({ config: loadTrackerConfig(storage), snapshot, flash })')
+    && overlayJs.includes('ov-trk-lane'),
+    'overlay.js 未把闪现估算接入现有对局计时列',
+  );
   const styles = readPublic('styles.css');
   for (const cls of ['.flash-dock', '.flash-row.is-urgent', '.flash-row.is-ready', '.flash-plus', '.ov-timer-row.is-report']) {
     assert(styles.includes(cls), `styles.css 缺少 ${cls}`);

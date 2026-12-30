@@ -52,7 +52,7 @@ check('url 仅接受 http(s)，notes 支持数组或字符串并截断',
 
 /* ---------- 二、前端：关于我们页「检查更新」按钮 ---------- */
 check('settings-ui 关于我们页渲染「软件更新」行与「检查更新」按钮',
-  ui.includes('id="settingsUpdateRow"') && ui.includes('<b>软件更新</b>')
+  ui.includes('id="settingsUpdateRow"') && ui.includes('<b>软件更新<span class="new-pill" id="settingsNewPill" hidden>有新版</span></b>')
   && ui.includes('id="settingsCheckUpdateBtn"') && ui.includes('检查更新')
   && ui.includes('id="settingsUpdateStatus"') && ui.includes('id="settingsUpdateResult"')
   && /function aboutHtml\(\)[\s\S]*?settingsUpdateRow[\s\S]*?settingsUpdateResult/.test(ui));
@@ -60,27 +60,35 @@ check('按钮绑定 runUpdateCheck 并调用 POST /api/update/check（带 x-live
   ui.includes("checkUpdate.addEventListener('click', runUpdateCheck)")
   && ui.includes("fetch('/api/update/check', { method: 'POST', headers: { 'x-live-coach': '1' }")
   && ui.includes("cache: 'no-store'"));
-check('检查中禁用按钮并显示加载态，结束（成功或失败）后恢复',
-  ui.includes('function setUpdateBusy(busy)') && ui.includes('state.updateBusy = !!busy')
-  && ui.includes('el.btn.disabled = !!busy') && ui.includes("el.btn.classList.add('is-loading')")
+check('检查中禁用按钮并显示加载态，结束（成功或失败或收到桌面结果）后恢复',
+  ui.includes('u.checking = true') && ui.includes('正在检查更新…')
+  && ui.includes('el.btn.disabled = !!u.checking')
+  && ui.includes("el.btn.classList.toggle('is-loading', !!u.checking)")
   && ui.includes("el.btn.setAttribute('aria-busy', 'true')")
-  && ui.includes("el.btn.classList.remove('is-loading')") && ui.includes("el.btn.removeAttribute('aria-busy')")
-  && ui.includes('setUpdateBusy(false)'));
-check('结果渲染：发现新版本显示标题/说明/下载链接（textContent 无 innerHTML），无更新与失败均有状态文案',
-  ui.includes('function renderUpdateResult(d)') && ui.includes('function clearUpdateResult()')
-  && ui.includes('d.hasUpdate') && ui.includes("row.classList.add('is-available')")
-  && ui.includes("row.classList.add('is-error')") && ui.includes('检查更新失败：')
-  && ui.includes('title.textContent') && ui.includes('li.textContent') && ui.includes('link.textContent')
-  && ui.includes('前往下载新版本') && ui.includes("link.rel = 'noopener noreferrer'"));
-check('初始文案标明离线与本机清单、当前版本 v3.2',
-  ui.includes('当前版本 v3.2 · 离线检查本机更新清单，不联网'));
+  && ui.includes("el.btn.removeAttribute('aria-busy')")
+  && (ui.match(/u\.checking = false/g) || []).length >= 4);
+check('结果渲染：有新版显示标题/说明列表/大小/发布时间/查看完整更新日志链接，无 innerHTML 注入',
+  ui.includes('function renderUpdateResult(info)')
+  && ui.includes("el.row.classList.remove('is-available', 'is-error')")
+  && ui.includes("el.row.classList.add('is-error')")
+  && ui.includes('检查更新失败：')
+  && ui.includes('settings-update-title') && ui.includes('settings-update-notes')
+  && ui.includes('settings-update-meta-row') && ui.includes('查看完整更新日志')
+  && ui.includes('info.pageUrl') && ui.includes('rel="noopener noreferrer"')
+  && ui.includes('escHtml(') && !/innerHTML\s*=\s*[^;]*\binfo\.(title|notes)/.test(ui));
+check('浏览器模式文案保留离线与本机清单，默认版本 v3.3；桌面模式文案为联网检查 GitHub',
+  ui.includes("var APP_VERSION = '3.3'")
+  && ui.includes("' · 离线检查本机更新清单，不联网'")
+  && ui.includes("' · 联网检查 GitHub 最新版本，可一键下载并更新'")
+  && ui.includes("'当前已是最新版本'") && ui.includes("flash('当前已是最新版本')"));
 
 /* ---------- 三、样式 / 搜索 / 文档 ---------- */
-for (const cls of ['.settings-update-row', '.settings-update-btn', '.settings-update-btn[disabled]', '.settings-update-result', '.settings-update-title', '.settings-update-notes', '.settings-update-link']) {
+for (const cls of ['.settings-update-row', '.settings-update-btn', '.settings-update-btn[disabled]', '.settings-update-result', '.settings-update-title', '.settings-update-notes', '.settings-update-link', '.settings-update-actions', '.settings-update-meta-row', '.settings-update-progress', '.settings-update-bar', '.settings-gear-dot', '.update-banner', '.update-banner .ub-primary', '.update-banner .ub-ghost', '.update-banner .ub-close', '.update-banner .ub-link', '.new-pill', '.ready-ok', '.upd-red', '.settings-autocheck-row', '.settings-update-row .btn.update-cta']) {
   check(`settings.css 提供 ${cls}`, css.includes(cls));
 }
 check('settings.css 加载态旋转动画与发现新版本/失败配色', css.includes('@keyframes settings-update-spin')
-  && css.includes('.is-loading') && css.includes('.is-available') && css.includes('.is-error'));
+  && css.includes('.is-loading') && css.includes('.is-available') && css.includes('.is-error')
+  && css.includes('--hx-ink') && css.includes('--hx-muted') && css.includes('--hx-red'));
 check('功能搜索新增 settings-update 条目并直达 #settingsUpdateRow',
   search.includes("add('settings-update', '设置', '检查更新'")
   && search.includes("settingsOpen('about', { targets: ['#settingsUpdateRow', '#settingsCheckUpdateBtn'] })"));
@@ -91,8 +99,8 @@ check('文档同步检查更新与清单位置',
 /* ---------- 三·五、桌面壳在线更新（C# 源码静态断言 + 与设置页桥接） ---------- */
 const desktopDir = path.join(root, 'desktop');
 const cs = read(path.join(desktopDir, 'src', 'LoLCoachDesktop.cs'));
-check('桌面壳版本 3.2、默认清单指向 GitHub latest release 的 update.json',
-  cs.includes('ExpectedVersion = "3.2"')
+check('桌面壳版本 3.3、默认清单指向 GitHub latest release 的 update.json',
+  cs.includes('ExpectedVersion = "3.3"')
   && cs.includes('UpdateManifestUrl = "https://github.com/Messiitb/LOL-Coach/releases/latest/download/update.json"'));
 check('桥接消息 update-check / update-install 分别调用 RunUpdateCheck / RunUpdateInstall',
   /case "update-check":\s*RunUpdateCheck\(\);/.test(cs) && /case "update-install":\s*RunUpdateInstall\(\);/.test(cs));
@@ -182,7 +190,7 @@ async function desktopUpdateTests() {
   port = srv.address().port;
   const jsonRoute = (p, body) => routes.set(p, (req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(body); });
   jsonRoute('/m-higher.json', manifest());
-  jsonRoute('/m-same.json', manifest({ version: '3.2' }));
+  jsonRoute('/m-same.json', manifest({ version: '3.3' }));
   jsonRoute('/m-older.json', manifest({ version: '3.0.9' }));
   jsonRoute('/m-badhash.json', manifest({ sha256: '0'.repeat(64) }));
   jsonRoute('/m-badsize.json', manifest({ size: goodBuf.length + 1234 }));
@@ -218,7 +226,7 @@ async function desktopUpdateTests() {
 
     const same = await run('same', '/m-same.json');
     check('桌面自检（同版本）：ok 且 hasUpdate=false，不下载',
-      same.data?.ok === true && same.data?.hasUpdate === false && same.data?.currentVersion === '3.2');
+      same.data?.ok === true && same.data?.hasUpdate === false && same.data?.currentVersion === '3.3');
 
     const older = await run('older', '/m-older.json');
     check('桌面自检（清单版本更低）：hasUpdate=false', older.data?.ok === true && older.data?.hasUpdate === false);
@@ -296,13 +304,13 @@ async function main() {
     if (!ready) return;
 
     const health = await (await fetch(base + '/api/health')).json();
-    check('健康检查版本为 3.1', health.version === '3.2');
+    check('健康检查版本为 3.3', health.version === '3.3');
 
     // 1) 没有清单：无更新，不报错
     const none = await post();
     check('无本机更新清单：ok、无更新、source=none、offline=true',
       none.status === 200 && none.data?.ok === true && none.data?.hasUpdate === false
-      && none.data?.currentVersion === '3.2' && none.data?.source === 'none' && none.data?.offline === true
+      && none.data?.currentVersion === '3.3' && none.data?.source === 'none' && none.data?.offline === true
       && /最新版本/.test(none.data?.message || ''));
 
     // 2) 清单版本更高：有更新，带 notes/url/title
@@ -313,21 +321,21 @@ async function main() {
     const newer = await post();
     check('清单版本更高：hasUpdate=true 且返回标题/说明/下载链接',
       newer.status === 200 && newer.data?.ok === true && newer.data?.hasUpdate === true
-      && newer.data?.latestVersion === '9.9.9' && newer.data?.currentVersion === '3.2'
+      && newer.data?.latestVersion === '9.9.9' && newer.data?.currentVersion === '3.3'
       && newer.data?.source === 'local-manifest' && newer.data?.offline === true
       && newer.data?.title === 'LOL Coach 9.9.9' && JSON.stringify(newer.data?.notes) === JSON.stringify(['修复项 A', '优化项 B'])
       && newer.data?.url === 'https://example.com/download'
       && /发现新版本 v9\.9\.9/.test(newer.data?.message || ''));
 
     // 3) 版本号以 v 前缀与补零段仍正确比较
-    fs.writeFileSync(manifestPath, JSON.stringify({ version: 'v3.2.0' }), 'utf8');
+    fs.writeFileSync(manifestPath, JSON.stringify({ version: 'v3.3.0' }), 'utf8');
     const same = await post();
-    check('清单版本 v3.2.0 与 3.2 等价：hasUpdate=false',
+    check('清单版本 v3.3.0 与 3.3 等价：hasUpdate=false',
       same.status === 200 && same.data?.ok === true && same.data?.hasUpdate === false
       && same.data?.source === 'local-manifest');
 
     // 4) notes 为字符串、非 http(s) 链接被丢弃、非法 short 版本
-    fs.writeFileSync(manifestPath, JSON.stringify({ version: '3.3', notes: '文字说明', url: 'javascript:alert(1)' }), 'utf8');
+    fs.writeFileSync(manifestPath, JSON.stringify({ version: '3.4', notes: '文字说明', url: 'javascript:alert(1)' }), 'utf8');
     const str = await post();
     check('notes 字符串可读、非 http(s) 的 url 被丢弃',
       str.data?.ok === true && str.data?.hasUpdate === true

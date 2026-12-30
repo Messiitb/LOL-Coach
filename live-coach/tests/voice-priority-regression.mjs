@@ -10,13 +10,13 @@ function check(name, condition, detail = '') {
   console.log(`PASS ${name}`);
 }
 
-const target = { name: '海克斯镜片 C44', remaining: 120, canAfford: false, missingGold: 2800 };
+const target = { item_id: '2523', item_name: '海克斯镜片 C44', gold_needed: 120, is_completed_item: true };
 const make = ({ own = {}, snap = {}, timers = {}, marks = [] } = {}) => {
   const snapshot = {
     gameTime: 30,
     own: { isDead: false, hpPct: 0.9, manaPct: 0.8, gold: 500, items: [], level: 5,
       scores: { deaths: 0 }, respawnTimer: 0, csPerMin: 6.5, ...own },
-    enemies: [], allies: [], events: [], rec: null, shop: { gold: 500, nextTarget: target },
+    enemies: [], allies: [], events: [], rec: null, shop: { currentGold: 500, next_recommended_buy: target, build_path: [], available: true },
     ...snap,
   };
   return buildNowPlan(snapshot, { timers, marks, now: 1_800_000_000_000 });
@@ -42,7 +42,7 @@ const dead = make({ own: { isDead: true, hpPct: 0, respawnTimer: 12, scores: { d
 check('阵亡后购物指导只显示文字，不在黑白屏时念购物清单', dead.tone === 'warn' && dead.voice === false);
 const noMana = make({ own: { manaPct: 0.08 }, snap: { gameTime: 150 } });
 check('空蓝回城提示只显示文字', noMana.label === '资源提醒' && noMana.voice === false);
-const rich = make({ own: { gold: 2800 }, snap: { gameTime: 80, shop: { gold: 2800, nextTarget: { ...target, canAfford: true, missingGold: 0 } } } });
+const rich = make({ own: { gold: 2800 }, snap: { gameTime: 80, shop: { currentGold: 2800, next_recommended_buy: { ...target, gold_needed: 0 }, build_path: [], available: true } } });
 check('够钱买成装的商店机会只显示文字', rich.label === '商店机会' && rich.voice === false);
 const markWindow = make({ snap: { gameTime: 80 }, marks: [{ championName: '墨菲特', name: 'R·势不可挡', remainingSec: 40, basis: '基础冷却估算' }] });
 check('玩家报点后的可用窗口不重复朗读整张行动卡', markWindow.label === '可用窗口' && markWindow.voice === false);

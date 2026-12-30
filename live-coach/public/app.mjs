@@ -3,6 +3,10 @@ import { createScreenCoach } from './screen.mjs';
 import { COACH_AUDITION_TEXT } from './coach-voice.mjs';
 import { VOICE_ENABLE_NOTICE, VOICE_BP_TEXTS, VOICE_BP_FALLBACK_TEXT } from './coach-voice-lines.mjs';
 import { createFlashClient, flashTimerView } from './flash-ui-core.mjs';
+import {
+  buildTrackerModel, loadTrackerConfig, saveTrackerConfig, defaultTrackerConfig, trackerSpell,
+  TRACKER_SPELLS, COSMIC_INSIGHT_HASTE, IONIAN_BOOTS_HASTE,
+} from './flash-tracker-core.mjs';
 import { canonicalSpell } from './scoreboard-ui-core.mjs';
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -35,7 +39,7 @@ let bpFloatRaw = false;
 const BP_FLOAT_PAGES = [
   { id: 'rec', num: '01', label: '推荐BP' },
   { id: 'lanes', num: '02', label: '对位分路' },
-  { id: 'history', num: '03', label: '历史战绩' },
+  { id: 'history', num: '03', label: '对局看板' },
 ];
 let homeClientSig = '';
 let homeMode = 'solo';
@@ -60,12 +64,22 @@ if (bpStandalone) {
   currentView = 'bp';
   document.body.classList.add('bp-standalone');
   document.documentElement.classList.add('bp-standalone');
-  const bpBar = $('bpStandaloneBar');
-  if (bpBar) bpBar.hidden = false;
 }
 const compactStandalone = bpStandalone;
 let overlayEnabled = true;
 const LiveSettings = window.LiveCoachSettings || null;
+let shopOpen = false;
+/* 桌面宿主在主窗口与浮层之间同步商店开关（shop-open:1/0）；未收到打开消息时装备推荐板块不显示。 */
+if (desktopBridge && typeof desktopBridge.addEventListener === 'function') {
+  desktopBridge.addEventListener('message', event => {
+    const data = event && event.data;
+    if (data !== 'shop-open:1' && data !== 'shop-open:0') return;
+    const next = data === 'shop-open:1';
+    if (next === shopOpen) return;
+    shopOpen = next;
+    if (serverState) { liveSignature = ''; syncLive(); }
+  });
+}
 
 /** 商店键来自用户 LoL 的游戏内 evtOpenShop 设置；读不到时才回退 P。 */
 function shopHotkeyLabel() {
@@ -180,11 +194,10 @@ $('idlePrepBtn')?.addEventListener('click', () => setView('prep'));
 $('howPrep')?.addEventListener('click', () => setView('prep'));
 $('howBp')?.addEventListener('click', () => setView('bp'));
 document.addEventListener('click', event => {
-  const target = event.target && event.target.closest ? event.target.closest('#bpWindowBtn, #bpWinCloseBtn') : null;
+  const target = event.target && event.target.closest ? event.target.closest('#bpWindowBtn') : null;
   if (!target) return;
   event.preventDefault();
-  if (target.id === 'bpWindowBtn') openBpWindow();
-  else closeBpStandalone();
+  openBpWindow();
 });
 
 /* ---------- 语音设置：本机离线语音包（预合成 WAV）管理、试听与高优先级播报 ---------- */
@@ -996,7 +1009,7 @@ function renderBp() {
   $('bpGoLiveTab')?.addEventListener('click', () => setView('live'));
 }
 
-/* ---------- BP 实时教练独立窗（?bpwin=1）：顶部三页选项（推荐BP / 对位分路 / 历史战绩），形态与局内浮窗一致 ---------- */
+/* ---------- BP 实时教练独立窗（?bpwin=1）：顶部三页选项（推荐BP / 对位分路 / 对局看板），形态与局内浮窗一致 ---------- */
 function bpfWaitHtml(title, text) {
   return `<section class="bpc-wait"><div class="bpc-wait-mark">◎</div><h2>${esc(title)}</h2><p>${esc(text)}</p></section>`;
 }
@@ -1017,22 +1030,21 @@ function bpfLanesHtml(state) {
 }
 function bpfHistoryHtml(state) {
   const bp = state?.bp;
-  const head = (chip, meta, title = '当前对局 · 除你之外九人') => `<header class="bpf-head"><div><span class="bpf-kicker">历史战绩</span><strong>${title}</strong></div><div class="bpf-head-side"><span class="bpf-chip">${esc(chip)}</span><span class="bpf-meta">${esc(meta)}</span></div></header>`;
-  if (state?.mode === 'demo') return `${head('本机只读', '演示模式')}${bpfWaitHtml('演示模式不读取玩家战绩', '退出演示后，当前对局除你之外其余九人的历史战绩会显示在这里。')}`;
-  if (!bp?.available) return `${head('本机只读', '等待客户端')}${bpfWaitHtml('等待英雄联盟客户端', bp?.message || '进入英雄选择后，这里会显示当前对局除你之外其余九人的历史战绩。')}`;
-  if (!bp.active) return `${head('本机只读', bp?.phaseLabel || '等待选人')}${bpfWaitHtml(bp?.phaseLabel || '等待英雄选择', bp?.message || '进入下一场英雄选择后，这里会显示当前对局除你之外其余九人的历史战绩。')}`;
+  const head = (chip, meta, title = '当前对局 · 双方九人') => `<header class="bpf-head"><div><span class="bpf-kicker">对局看板</span><strong>${title}</strong></div><div class="bpf-head-side"><span class="bpf-chip">${esc(chip)}</span><span class="bpf-meta">${esc(meta)}</span></div></header>`;
+  if (state?.mode === 'demo') return `${head('本机只读', '演示模式')}${bpfWaitHtml('演示模式不读取玩家战绩', '退出演示后，当前对局双方玩家（我方四人 + 敌方五人，不含你自己）的近期战绩会显示在这里。')}`;
+  if (!bp?.available) return `${head('本机只读', '等待客户端')}${bpfWaitHtml('等待英雄联盟客户端', bp?.message || '进入英雄选择后，这里会显示当前对局双方玩家（我方四人 + 敌方五人，不含你自己）的近期战绩。')}`;
+  if (!bp.active) return `${head('本机只读', bp?.phaseLabel || '等待选人')}${bpfWaitHtml(bp?.phaseLabel || '等待英雄选择', bp?.message || '进入下一场英雄选择后，这里会显示当前对局双方玩家（我方四人 + 敌方五人，不含你自己）的近期战绩。')}`;
   const data = bp?.alliesRecent || null;
-  if (!data) return `${head('本机只读', '准备中')}${bpfWaitHtml('正在读取对局名单', '选人刚开始，稍等片刻就会显示除你之外九名玩家的历史战绩。')}`;
+  if (!data) return `${head('本机只读', '准备中')}${bpfWaitHtml('正在读取对局名单', '选人刚开始，稍等片刻就会显示当前对局双方玩家的近期战绩。')}`;
   const provider = data.provider || {};
   const chip = provider.label || '本机只读';
   const allyList = (Array.isArray(data.allies) ? data.allies : []).filter(p => p && !p.isSelf);
-  const enemyList = (Array.isArray(data.enemies) ? data.enemies : []).filter(Boolean);
-  const players = allyList.concat(enemyList);
-  if (!players.length) return `${head(chip, '等待名单')}${bpfWaitHtml('等待对局名单', '双方玩家信息还没有公开，亮了英雄之后这里会自动刷新。')}`;
+  const enemyList = (Array.isArray(data.enemies) ? data.enemies : []).filter(p => p && !p.isSelf);
+  if (!allyList.length && !enemyList.length) return `${head(chip, '等待名单')}${bpfWaitHtml('等待对局名单', '双方玩家信息还没有公开，亮了英雄之后这里会自动刷新。')}`;
   const statusText = p => {
     if (p.visibility === 'hidden' || p.status === 'hidden') return '玩家信息已隐藏';
     if (p.errorCode === 'ANONYMOUS_IDENTITY' || p.visibility === 'anonymous') return '未公开身份，无法查询';
-    if (p.status === 'loading') return '正在查询这名玩家近期的历史战绩…';
+    if (p.status === 'loading') return '正在查询这名玩家近期的战绩…';
     if (p.status === 'empty' || p.errorCode === 'NO_DATA') return '近期没有单双排记录';
     if (p.errorCode === 'PROVIDER_NOT_CONFIGURED') return '未配置战绩数据源';
     if (p.errorCode === 'UPSTREAM_FORBIDDEN') return '客户端未授权读取该玩家战绩';
@@ -1041,30 +1053,57 @@ function bpfHistoryHtml(state) {
     if (p.status === 'unavailable') return '暂不可读取';
     return '';
   };
+  const queueShort = p => {
+    const q = p.scope?.queue;
+    if (q === 'ranked_solo_duo') return '单双排';
+    if (q === 'ranked_flex') return '灵活组排';
+    if (q === 'all') return '全部对局';
+    return '';
+  };
   const gamesHtml = p => {
+    const q = queueShort(p);
     const rows = (Array.isArray(p.recentGames) ? p.recentGames : []).slice(0, 5).map(g => {
       const icon = g.championId ? `<img src="${esc(iconSrc(`/assets/icons/${Number(g.championId)}.png`))}" alt="">` : '<span class="bpf-pcard-blank is-xs"></span>';
-      return `<div class="bpf-player">${icon}<span>${Number(g.kills) || 0}/${Number(g.deaths) || 0}/${Number(g.assists) || 0}</span><em class="${g.win ? 'is-win' : 'is-loss'}">${g.win ? '胜' : '负'}</em></div>`;
+      return `<li>${icon}<em class="cb-res ${g.win ? 'is-win' : 'is-loss'}">${g.win ? '胜' : '负'}</em><span class="cb-queue">${esc(q)}</span><b class="cb-kda">${Number(g.kills) || 0}/${Number(g.deaths) || 0}/${Number(g.assists) || 0}</b></li>`;
     }).join('');
-    return rows ? `<div class="bpf-pgames">${rows}</div>` : '';
+    return rows ? `<ul class="cb-games">${rows}</ul>` : '';
   };
   const cardHtml = p => {
-    const isEnemy = p.side === 'enemy';
     const name = p.displayName || (p.visibility === 'hidden' ? '隐藏玩家' : '匿名玩家');
+    const anon = !p.displayName;
     const role = p.roleLabel && p.roleLabel !== '位置未知' ? p.roleLabel : '';
-    const avatar = p.championIcon ? `<img src="${esc(iconSrc(p.championIcon))}" alt="">` : '<span class="bpf-pcard-blank"></span>';
-    const hasRecent = p.recent && Number(p.recent.games) > 0;
-    let body = '';
-    if (hasRecent) {
+    const avatar = p.championIcon ? `<img class="cb-avatar" src="${esc(iconSrc(p.championIcon))}" alt="">` : '<span class="cb-avatar bpf-pcard-blank"></span>';
+    const recent = p.recent && Number(p.recent.games) > 0 ? p.recent : null;
+    const queue = queueShort(p) || p.scope?.queueLabel || '';
+    const heroLine = `本局 <em>${esc(p.championName || '未选英雄')}</em>`;
+    const headLine = `<div class="cb-card-head">${avatar}<div class="cb-id"><div class="cb-name"><strong${anon ? ' class="is-anon"' : ''}>${esc(name)}</strong>${role ? `<span class="cb-tag is-role">${esc(role)}</span>` : ''}</div><div class="cb-rank">${recent && queue ? `<b>${esc(queue)}</b> ` : ''}${recent ? `近期战绩 · ${heroLine}` : heroLine}</div></div></div>`;
+    let body;
+    if (recent) {
       const r = p.recent;
-      body = `<div class="bpf-pcard-sum"><span>近 ${Number(r.games) || 0} 局</span><em class="is-win">${Number(r.wins) || 0} 胜</em><em class="is-loss">${Number(r.losses) || 0} 负</em><b>${Math.round((Number(r.winRate) || 0) * 100)}%</b><i>KDA ${Number(r.kda || 0).toFixed(2)}</i></div>${gamesHtml(p)}`;
+      const windowLabel = `近 ${Number(r.games) || 0} 局`;
+      const avgLine = Number(r.avgKills) || Number(r.avgDeaths) || Number(r.avgAssists) ? `场均 ${Number(r.avgKills) || 0}/${Number(r.avgDeaths) || 0}/${Number(r.avgAssists) || 0}` : '';
+      const list = Array.isArray(p.recentGames) ? p.recentGames : [];
+      const tags = [];
+      const champGames = list.filter(g => Number(g.championId) && Number(g.championId) === Number(p.championId));
+      if (champGames.length) {
+        const cw = champGames.filter(g => g.win).length;
+        tags.push(`<span class="cb-tag is-gold">本英雄 ${champGames.length} 场 ${Math.round((cw / champGames.length) * 100)}%</span>`);
+      }
+      const last3 = list.slice(0, 3);
+      if (last3.length) {
+        const w = last3.filter(g => g.win).length;
+        tags.push(`<span class="cb-tag is-teal">近 ${last3.length} 场 ${w} 胜${last3.length - w ? ` ${last3.length - w} 负` : ''}</span>`);
+      }
+      body = `<div class="cb-stats"><div><strong class="is-rate">${Math.round((Number(r.winRate) || 0) * 100)}%</strong><span>近期胜率</span><small>${windowLabel} <em class="is-win">${Number(r.wins) || 0} 胜</em> <em class="is-loss">${Number(r.losses) || 0} 负</em></small></div><div><strong>${Number(r.kda || 0).toFixed(2)}</strong><span>近期 KDA</span>${avgLine ? `<small>${avgLine}</small>` : ''}</div><div><strong class="is-txt">${esc(p.championName || '未选英雄')}</strong><span>本局英雄</span>${role ? `<small>${esc(role)}</small>` : ''}</div></div>${tags.length ? `<div class="cb-tags">${tags.join('')}</div>` : ''}${gamesHtml(p)}`;
     } else {
-      body = `<p class="bpf-pcard-note">${esc(statusText(p) || '近期没有可展示的记录')}</p>`;
+      body = `<div class="cb-empty">${esc(statusText(p) || '近期没有可展示的记录')}</div>`;
     }
-    return `<article class="bpf-pcard${isEnemy ? ' is-enemy' : ''}">${avatar}<div class="bpf-pcard-main"><div class="bpf-pcard-head"><strong>${esc(name)}</strong><small>${esc([isEnemy ? '敌方' : '队友', role, p.championName || ''].filter(Boolean).join(' · '))}</small></div>${body}</div></article>`;
+    return `<article class="cb-card">${headLine}${body}</article>`;
   };
-  const group = (title, list) => list.length ? `<section class="bpf-block"><div class="bpf-block-head"><h3>${title}</h3><small>${list.length} 人</small></div><div class="bpf-pcards">${list.map(cardHtml).join('')}</div></section>` : '';
-  return `${head(chip, '近 10 局 · 单双排优先')}${group('队友', allyList)}${group('敌方', enemyList)}<p class="bpf-foot">只读取本机客户端当前可见的双方玩家近期战绩（不含自己），只展示近期英雄头像、KDA 与胜负；不保存身份信息、不上传。${provider.degraded ? ' 数据源暂时降级，部分玩家可能显示缓存或稍后重试。' : ''}</p>`;
+  const group = (side, title, list, extra = '') => list.length ? `<section class="cb-block" data-team="${side}"><div class="cb-block-head"><h3><span class="cb-dot${side === 'enemy' ? ' is-enemy' : ''}"></span>${title}</h3><small>${list.length} 人${extra}</small></div><div class="cb-cards">${list.map(cardHtml).join('')}</div></section>` : '';
+  const anyScope = [...allyList, ...enemyList].find(p => p.scope?.windowLabel)?.scope;
+  const meta = `${anyScope?.windowLabel || '近 10 局'} · ${anyScope?.queueLabel || '单双排优先'}`;
+  return `${head(chip, meta)}${group('ally', '我方队伍', allyList, ' · 不含自己')}${group('enemy', '敌方队伍', enemyList)}<p class="bpf-foot">只读取本机客户端当前可见的双方玩家近期战绩（不含自己），只展示近期英雄头像、KDA 与胜负；不保存身份信息、不上传。${provider.degraded ? ' 数据源暂时降级，部分玩家可能显示缓存或稍后重试。' : ''}</p>`;
 }
 function bpfRecHtml(state) {
   const bp = state?.bp;
@@ -1077,7 +1116,7 @@ function bpfRecHtml(state) {
   const turnLabel = localTurn ? '轮到你' : actor ? `${actor.isAlly ? '队友' : '对方'}${actor.type === 'ban' ? '禁用' : '选择'}中` : '等待中';
   const headerHtml = `<header class="bpc-head"><div><span class="bpc-kicker">当前阶段</span><strong>${esc(bp.phaseLabel || '英雄选择')}</strong></div><div class="bpc-clockbox"><span class="bpc-turn${localTurn ? ' is-turn' : ''}">${esc(turnLabel)}</span><span class="bpc-clock" id="bpClock">${esc(bpClockText(bp))}</span></div></header>`;
   const banList = Array.isArray(coach.bans) ? coach.bans.slice(0, 3) : [];
-  const banRows = banList.map((b, i) => `<div class="bpc-ban-item"><span class="bpc-cand-rank">${i + 1}</span><img src="${esc(iconSrc(b.portrait))}" alt=""><div class="bpc-ban-body"><div class="bpc-rec-top"><strong>${esc(b.name)}</strong>${(b.labels || []).slice(0, 2).map(l => `<em class="bpc-tag is-bad">${esc(l)}</em>`).join('')}</div></div></div>`).join('');
+  const banRows = banList.map((b, i) => `<div class="bpc-ban-item"><span class="bpc-cand-rank">${i + 1}</span><img src="${esc(iconSrc(b.portrait))}" alt=""><div class="bpc-ban-body"><div class="bpc-rec-top"><strong>${esc(b.name)}</strong>${(b.labels || []).slice(0, 1).map(l => `<em class="bpc-tag is-bad">${esc(l)}</em>`).join('')}</div></div></div>`).join('');
   const banHtml = `<section class="bpc-block bpc-bans"><div class="bpc-block-head"><h3>推荐禁用</h3></div>${banList.length ? banRows : '<p class="bpc-rec-empty">双方英雄都已亮出或样本不足，当前没有可推荐的禁用目标。</p>'}</section>`;
   const laneOpps = coach.compSummary?.laneOpponents || [];
   const assist = coach.assistSynergy || null;
@@ -1089,20 +1128,18 @@ function bpfRecHtml(state) {
     const syn = assistOn ? c.synergy : null;
     const synTag = syn ? `<em class="bpc-tag ${syn.tier === 'best' ? 'is-gold' : syn.tier === 'low' ? '' : 'is-teal'}">搭配 ${esc(assistName)} · ${esc(syn.label)}</em>` : '';
     const laneTag = good.length ? '<em class="bpc-tag is-good">对位好打</em>' : bad.length ? '<em class="bpc-tag is-bad">对位难打</em>' : '';
-    const comp = c.compFit || {};
-    const compClass = comp.level === 'good' ? 'is-good' : comp.level === 'warn' ? 'is-bad' : '';
-    const compTag = comp.label ? `<em class="bpc-tag ${compClass}">${esc(comp.label)}</em>` : '';
     const laneDetail = [...good, ...bad].map(g => `${g.name} ${Math.round((Number(g.winRate) || 0) * 100)}%`).join(' · ');
     const laneLine = laneOpps.length
       ? `对线 ${laneOpps.map(x => x.name).join('、')}${laneDetail ? `：${laneDetail}` : '：暂无对位样本'}`
       : (laneDetail ? `对线：${laneDetail}` : '对线：敌方英雄未亮');
     const firstLine = syn ? `<b>搭配</b>${esc(syn.short)}` : `<b>对线</b>${esc(laneLine)}`;
-    return `<div class="bpc-rec-item"><span class="bpc-cand-rank">${i + 1}</span><img src="${esc(iconSrc(c.portrait))}" alt=""><div class="bpc-rec-body"><div class="bpc-rec-top"><strong>${esc(c.name)}</strong>${synTag}${laneTag}${compTag}</div><p class="bpc-line">${firstLine}</p><p class="bpc-line"><b>阵容</b>${esc(comp.short || '看熟练度')}</p></div></div>`;
+    return `<div class="bpc-rec-item"><span class="bpc-cand-rank">${i + 1}</span><img src="${esc(iconSrc(c.portrait))}" alt=""><div class="bpc-rec-body"><div class="bpc-rec-top"><strong>${esc(c.name)}</strong>${synTag}${laneTag}</div><p class="bpc-line">${firstLine}</p></div></div>`;
   }).join('');
   const recEmpty = coach.own?.locked
     ? `你已锁定 ${coach.own.name}，本局不再推荐换人；下面保留对位与出装参考。`
     : `双方阵容信息还少；先选最熟练的${coach.myLane ? (coach.myLane.key === 'adc' ? 'ADC' : `${coach.myLane.label}英雄`) : '英雄'}，亮了对手再看推荐。`;
-  const recHtml = `<section class="bpc-block bpc-cands bpc-recs"><div class="bpc-block-head"><h3>推荐人选</h3></div>${cands.length ? `<div class="bpc-rec-list">${recRows}</div>` : `<p class="bpc-rec-empty">${esc(recEmpty)}</p>`}</section>`;
+  const myLaneText = coach.myLane ? `我方位置：${coach.myLane.label}${coach.myLane.source === 'inferred' ? '（按英雄推定）' : ''}` : '';
+  const recHtml = `<section class="bpc-block bpc-cands bpc-recs"><div class="bpc-block-head"><h3>推荐人选</h3>${myLaneText ? `<small>${esc(myLaneText)}</small>` : ''}</div>${cands.length ? `<div class="bpc-rec-list">${recRows}</div>` : `<p class="bpc-rec-empty">${esc(recEmpty)}</p>`}</section>`;
   const rs = coach.rec?.runes, rb = coach.rec?.build, sp = coach.rec?.summonerSpells;
   let buildRows = '';
   if (rs?.keystone) {
@@ -1115,19 +1152,43 @@ function bpfRecHtml(state) {
       ${core ? `<div class="bpc-buildline"><span>核心</span><em>${esc(core)}</em></div>` : ''}
     </div>`;
   }
-  const ownHtml = (own || buildRows) ? `<section class="bpc-block bpc-own">${own ? `<div class="bpc-hero"><img src="${esc(iconSrc(own.portrait))}" alt=""><div><small>你的英雄 · 预选中，还可更改</small><strong>${esc(own.name)}</strong><span>${esc(own.epithet || '')}</span></div></div>` : ''}${buildRows}</section>` : '';
-  const firstNote = (coach.notes || [])[0];
-  const noteHtml = firstNote ? `<p class="bpc-note"><b>先留意</b><span>${esc(firstNote)}</span></p>` : '';
-  const foot = `<p class="bpc-foot">${esc(coach.disclaimer || '只读客户端已公开的选人信息；未亮的对手不会猜测。')}</p>`;
-  return `${headerHtml}${banHtml}${recHtml}${ownHtml}${noteHtml}${foot}`;
+  const ownHtml = (own || buildRows) ? `<section class="bpc-block bpc-own">${own ? `<div class="bpc-hero"><img src="${esc(iconSrc(own.portrait))}" alt=""><div><small>你的英雄 · 预选中，还可更改</small><strong>${esc(own.name)}</strong></div></div>` : ''}${buildRows}</section>` : '';
+  return `${headerHtml}${banHtml}${recHtml}${ownHtml}`;
 }
+/* 独立窗高度适配内容：把自然高度回报给桌面宿主（或浏览器弹窗 resizeTo）。 */
+let bpReportedHeight = 0;
+function bpContentHeight() {
+  const out = $('bpOutput'); const main = $('main'); if (!out) return 0;
+  const style = main ? getComputedStyle(main) : null;
+  const bottomPad = style ? (parseFloat(style.paddingBottom) || 0) : 0;
+  const rect = out.getBoundingClientRect();
+  const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+  return Math.max(0, Math.ceil(rect.bottom + scrollTop + bottomPad));
+}
+function reportBpHeight() {
+  if (!bpStandalone) return;
+  const height = bpContentHeight();
+  if (!height || height === bpReportedHeight) return;
+  bpReportedHeight = height;
+  if (desktopBridge && typeof desktopBridge.postMessage === 'function') {
+    try { desktopBridge.postMessage(`bp-window-height:${height}`); return; } catch { /* 回退浏览器缩放 */ }
+  }
+  try {
+    const chrome = Math.max(0, Math.min(160, (window.outerHeight || 0) - (window.innerHeight || 0)));
+    window.resizeTo(280, height + chrome);
+  } catch { /* noop */ }
+}
+window.addEventListener('load', () => { if (bpStandalone) reportBpHeight(); });
 function renderBpFloat(state, out, opts = {}) {
   const bp = state?.bp;
   if (!BP_FLOAT_PAGES.some(p => p.id === bpFloatPage)) bpFloatPage = 'rec';
   const wantPage = opts.page || bpFloatPage;
   if (wantPage !== bpFloatPage) { bpFloatPage = wantPage; bpFloatResetScroll = true; }
   const prevBody = out.querySelector('.bpf-body');
-  const prevScroll = prevBody ? prevBody.scrollTop : 0;
+  const prevPanel = out.querySelector('.bpf-panel');
+  const prevScroll = window.scrollY || document.documentElement.scrollTop || 0;
+  const pageChanged = out.dataset.bpfPage !== bpFloatPage;
+  const enter = !prevPanel || pageChanged;
   let content;
   if (bpFloatPage === 'lanes') content = bpfLanesHtml(state);
   else if (bpFloatPage === 'history') content = bpfHistoryHtml(state);
@@ -1141,10 +1202,16 @@ function renderBpFloat(state, out, opts = {}) {
       content = sink.innerHTML;
     }
   }
-  const tabs = BP_FLOAT_PAGES.map(p => `<button class="bpf-tab${p.id === bpFloatPage ? ' is-active' : ''}" type="button" role="tab" id="bpfTab-${p.id}" data-bp-page="${p.id}" aria-selected="${p.id === bpFloatPage ? 'true' : 'false'}" aria-controls="bpfPanel" tabindex="${p.id === bpFloatPage ? '0' : '-1'}"><span class="bpf-tab-num">${p.num}</span>${p.label}</button>`).join('');
-  out.innerHTML = `<nav class="bpf-tabs" role="tablist" aria-label="BP 实时教练页面">${tabs}</nav><div class="bpf-body" id="bpfBody"><div class="bpf-panel" id="bpfPanel" role="tabpanel" aria-labelledby="bpfTab-${bpFloatPage}">${content}</div></div>`;
-  const body = out.querySelector('.bpf-body');
-  if (body) body.scrollTop = bpFloatResetScroll || opts.page ? 0 : prevScroll;
+  if (prevPanel && prevBody && !pageChanged) {
+    // 同一页签的数据刷新（选人进度 / 对局看板数据到达）只就地更新面板内容，不重建页签、不重播入场动画，避免浮窗闪动
+    prevPanel.innerHTML = content;
+    out.dataset.bpfPage = bpFloatPage;
+  } else {
+    const tabs = BP_FLOAT_PAGES.map(p => `<button class="bpf-tab${p.id === bpFloatPage ? ' is-active' : ''}" type="button" role="tab" id="bpfTab-${p.id}" data-bp-page="${p.id}" aria-selected="${p.id === bpFloatPage ? 'true' : 'false'}" aria-controls="bpfPanel" tabindex="${p.id === bpFloatPage ? '0' : '-1'}"><span class="bpf-tab-num">${p.num}</span>${p.label}</button>`).join('');
+    out.innerHTML = `<nav class="bpf-tabs" role="tablist" aria-label="BP 实时教练页面">${tabs}</nav><div class="bpf-body" id="bpfBody"><div class="bpf-panel${enter ? ' is-enter' : ''}" id="bpfPanel" role="tabpanel" aria-labelledby="bpfTab-${bpFloatPage}">${content}</div></div>`;
+    out.dataset.bpfPage = bpFloatPage;
+  }
+  try { window.scrollTo(0, bpFloatResetScroll || opts.page ? 0 : prevScroll); } catch { /* noop */ }
   bpFloatResetScroll = false;
   if (bpFloatFocusPage) {
     const focusPage = bpFloatFocusPage;
@@ -1152,17 +1219,18 @@ function renderBpFloat(state, out, opts = {}) {
     const target = out.querySelector(`[data-bp-page="${focusPage}"]`);
     if (target) target.focus();
   }
+  reportBpHeight();
 }
 function bpSignatureOf(state) {
   const bp = state?.bp;
   const ar = bp?.alliesRecent;
   const arSig = ar ? [ar.sessionId, ar.provider?.id, ar.provider?.degraded,
     (Array.isArray(ar.allies) ? ar.allies : []).concat(Array.isArray(ar.enemies) ? ar.enemies : []).map(p => [
-      p.slot, p.status, p.displayName, p.championId, p.championIcon, p.fetchedAt, p.errorCode,
+      p.slot, p.status, p.displayName, p.championId, p.championIcon, p.errorCode,
       p.recent ? [p.recent.games, p.recent.wins, p.recent.winRate, p.recent.kda] : null,
       p.recentGames ? p.recentGames.map(g => [g.championId, g.kills, g.deaths, g.assists, g.win]) : null,
     ])] : null;
-  return JSON.stringify([state?.mode, state?.status, bp?.available, bp?.active, bp?.phaseLabel, bp?.message, bp?.myTeam, bp?.theirTeam, bp?.allyBans, bp?.enemyBans, bp?.currentActor?.type, bp?.currentActor?.isLocal, bp?.currentActor?.isAlly, bp?.laneRows, bp?.laneInferenceNote, bp?.coach?.myLane, bp?.coach?.assistSynergy, bp?.coach?.own, bp?.coach?.nextStep, bp?.coach?.headline, bp?.coach?.notes, bp?.coach?.rec?.summonerSpells, bp?.coach?.candidates, bp?.coach?.bans, bp?.coach?.banBasis, bp?.coach?.guide, bpFloatPage, state?.client?.connected, state?.client?.history, arSig]);
+  return JSON.stringify([state?.mode, state?.status, bp?.available, bp?.active, bp?.phaseLabel, bp?.message, bp?.myTeam, bp?.theirTeam, bp?.allyBans, bp?.enemyBans, bp?.currentActor?.type, bp?.currentActor?.isLocal, bp?.currentActor?.isAlly, bp?.laneRows, bp?.laneInferenceNote, bp?.coach?.myLane, bp?.coach?.assistSynergy, bp?.coach?.own, bp?.coach?.nextStep, bp?.coach?.headline, bp?.coach?.notes, bp?.coach?.rec?.summonerSpells, bp?.coach?.candidates, bp?.coach?.bans, bp?.coach?.banBasis, bp?.coach?.guide, bpFloatPage, arSig]);
 }
 function bpFloatActivate(page, keepFocus) {
   if (!bpStandalone || !BP_FLOAT_PAGES.some(p => p.id === page)) return;
@@ -1507,6 +1575,8 @@ function syncLive() {
   const state = serverState; if (!state) return;
   // 闪现估算：先同步后端权威快照（同会话按版本丢弃旧状态，换局自动替换），再决定是否显示。
   if (flashClient && state.flash) flashClient.syncFromServer(state.flash);
+  // 主窗口「双招冷却追踪」板块：始终随服务端状态刷新（含无对局时的本地兜底计时）。
+  renderFlashTracker();
   const showLive = ['connected', 'demo', 'demo-ended'].includes(state.status) && Boolean(state.snapshot);
   $('idlePanel').hidden = showLive; $('livePanel').hidden = !showLive;
   const flashDock = $('flashDock');
@@ -1514,7 +1584,7 @@ function syncLive() {
   if (flashDock) flashDock.hidden = !showFlash;
   if (!showLive) { updateIdle(); return; }
   if (showFlash) { renderFlashTargets(); renderFlashList(); updateFlashClocks(); }
-  const sig = JSON.stringify([state.mode, state.status, state.snapshot.gameTime, state.snapshot.own?.hpPct, state.snapshot.own?.manaPct, state.snapshot.own?.gold, state.snapshot.own?.level, state.snapshot.own?.scores, state.snapshot.own?.items?.map(i => [i.id, i.count]), state.feed?.length, state.timers, state.demoProgress, state.nowPlan?.tone, state.nowPlan?.title, state.nowPlan?.detail, state.nowPlan?.steps, state.marks?.map(m => [m.id, m.ready]), state.snapshot.shop?.gold, state.snapshot.shop?.picks?.map(p => [p.id, p.remaining, p.kindLabel, p.isBoot]), state.snapshot.enemyWatch?.length, state.skillAdvice?.nextKey, state.skillAdvice?.level, state.skillAdvice?.justLevelled, state.assistant]);
+  const sig = JSON.stringify([state.mode, state.status, state.snapshot.gameTime, state.snapshot.own?.hpPct, state.snapshot.own?.manaPct, state.snapshot.own?.gold, state.snapshot.own?.level, state.snapshot.own?.scores, state.snapshot.own?.items?.map(i => [i.id, i.count]), state.feed?.length, state.timers, state.demoProgress, state.nowPlan?.tone, state.nowPlan?.title, state.nowPlan?.detail, state.nowPlan?.steps, state.marks?.map(m => [m.id, m.ready]), state.snapshot.shop?.currentGold, state.snapshot.shop?.build_path?.map(p => [p.id, p.owned]), state.snapshot.shop?.next_recommended_buy && [state.snapshot.shop.next_recommended_buy.item_id, state.snapshot.shop.next_recommended_buy.item_name, state.snapshot.shop.next_recommended_buy.gold_needed, state.snapshot.shop.next_recommended_buy.is_completed_item], state.snapshot.shop?.complete, state.snapshot.shop?.note, state.snapshot.shop?.situation && [state.snapshot.shop.situation.averageArmor, state.snapshot.shop.situation.maxArmor, state.snapshot.shop.situation.armorPressure, state.snapshot.shop.situation.promoted?.join(',')], state.snapshot.shop?.source?.fetchedAt, shopOpen, state.snapshot.enemyWatch?.length, state.skillAdvice?.nextKey, state.skillAdvice?.level, state.skillAdvice?.justLevelled, state.assistant]);
   if (sig !== liveSignature) { liveSignature = sig; renderLive(); }
   else updateMarkClocks();
 }
@@ -1768,6 +1838,212 @@ function submitFlashReport(event) {
     showFlashMsg(res.response?.message || `已记录${chosenSpell.value}（估算）：预计可用时间已按游戏时钟与你提供的条件计算；点计时行可提前 10 秒修正。`, false);
   });
 }
+/* ---------- 双招冷却追踪（围绕 lol-cd-tracker 重建）：主窗口 5 路卡片 + 无对局时的本地兜底计时 ---------- */
+let flashTrackerConfig = null;
+const flashTrackerLocal = {};
+let flashTrackerSig = '';
+let flashTrackerMsgTimer = null;
+
+function flashTrackerStorage() { try { return window.localStorage; } catch { return null; } }
+function flashTrackerEnsureConfig() {
+  if (!flashTrackerConfig) flashTrackerConfig = loadTrackerConfig(flashTrackerStorage());
+  return flashTrackerConfig;
+}
+function flashTrackerNowState() {
+  const fromClient = flashClient?.getState?.();
+  if (fromClient) return fromClient;
+  return serverState?.flash || null;
+}
+function flashTrackerCurrentModel() {
+  const flash = flashTrackerNowState();
+  const sessionId = flash?.sessionId || null;
+  return buildTrackerModel({
+    config: flashTrackerEnsureConfig(),
+    snapshot: serverState?.snapshot || null,
+    flash,
+    now: Date.now(),
+    localTimers: sessionId ? null : flashTrackerLocal,
+  });
+}
+function flashTrackerSpellOptions(selectedKey) {
+  return TRACKER_SPELLS.map(spell => `<option value="${esc(spell.key)}"${spell.key === selectedKey ? ' selected' : ''}>${esc(spell.key)}（${spell.baseCooldownSec}s）</option>`).join('');
+}
+function flashTrackerLaneHtml(lane) {
+  const slots = lane.spells.map(spell => {
+    const cls = spell.status === 'cooling' ? 'is-cooling' : spell.status === 'ready' ? 'is-ready' : 'is-idle';
+    const icon = spell.icon
+      ? `<img src="${esc(iconSrc(spell.icon))}" alt="" draggable="false">`
+      : `<span class="ft-emoji" aria-hidden="true">${esc(spell.emoji || '?')}</span>`;
+    const stateText = spell.status === 'cooling' ? '冷却中 · 再点清除' : spell.status === 'ready' ? '已转好 · 再点清除' : `空闲 · 基础冷却 ${spell.cooldownSec} 秒`;
+    const tip = `${lane.name || lane.label} ${spell.spellKey} · ${stateText}${spell.haste ? ` · 急速 ${spell.haste}` : ''}`;
+    return `<div class="ft-slot-row">
+      <select class="ft-spell-select" data-lane="${esc(lane.lane)}" data-slot="${spell.slot}" title="${spell.observed ? '已按敌方携带的召唤师技能锁定' : '选择本路敌方的召唤师技能'}" aria-label="${esc(lane.label)} 技能 ${spell.slot + 1}"${spell.observed ? ' disabled' : ''}>${flashTrackerSpellOptions(spell.spellKey)}</select>
+      <button class="ft-slot ${cls}${spell.urgent ? ' is-urgent' : ''}" type="button" data-lane="${esc(lane.lane)}" data-slot="${spell.slot}" title="${esc(tip)}">${icon}<b data-ft-clock>${esc(spell.clock)}</b></button>
+    </div>`;
+  }).join('');
+  const avatar = lane.portrait
+    ? `<img class="ft-avatar" src="${esc(iconSrc(lane.portrait))}" alt="" draggable="false">`
+    : `<span class="ft-avatar ft-avatar-empty" aria-hidden="true">${esc((lane.name || lane.label || '?').slice(0, 1))}</span>`;
+  const name = lane.name ? lane.name : '等待敌方英雄';
+  const sub = `${lane.label}${lane.hasEnemy && !lane.alive ? ' · 阵亡' : ''}`;
+  return `<article class="ft-lane" data-lane="${esc(lane.lane)}">
+    <div class="ft-lane-head">
+      <span class="ft-badge">${esc(lane.badge)}</span>
+      ${avatar}
+      <div class="ft-name"><strong>${esc(name)}</strong><small>${esc(sub)}</small></div>
+      <span class="ft-haste${lane.haste ? ' is-on' : ''}" title="召唤师技能急速（星界洞悉 +18 / 明朗之靴 +12）">⚡ ${lane.haste}</span>
+    </div>
+    <div class="ft-slots">${slots}</div>
+    <div class="ft-haste-controls">
+      <button class="ft-haste-btn${lane.cosmicInsight ? ' is-on' : ''}" type="button" data-lane="${esc(lane.lane)}" data-toggle="cosmicInsight" aria-pressed="${lane.cosmicInsight}" title="星界洞悉：召唤师技能急速 +${COSMIC_INSIGHT_HASTE}">星界洞悉 +${COSMIC_INSIGHT_HASTE}</button>
+      <button class="ft-haste-btn${lane.ionianBoots ? ' is-on' : ''}" type="button" data-lane="${esc(lane.lane)}" data-toggle="ionianBoots" aria-pressed="${lane.ionianBoots}" title="明朗之靴：召唤师技能急速 +${IONIAN_BOOTS_HASTE}">明朗之靴 +${IONIAN_BOOTS_HASTE}</button>
+    </div>
+  </article>`;
+}
+function flashTrackerSigOf(model) {
+  return JSON.stringify({
+    scale: model.scale,
+    lanes: model.lanes.map(lane => [lane.lane, lane.enemyId, lane.name, lane.portrait, lane.alive, lane.haste, lane.cosmicInsight, lane.ionianBoots,
+      lane.spells.map(spell => [spell.spellKey, spell.cooldownSec, spell.baseCooldownSec, spell.observed])]),
+  });
+}
+function renderFlashTracker(force = false) {
+  const host = $('ftLanes'); if (!host) return;
+  const model = flashTrackerCurrentModel();
+  const sig = flashTrackerSigOf(model);
+  if (force || sig !== flashTrackerSig) {
+    flashTrackerSig = sig;
+    host.innerHTML = model.lanes.map(flashTrackerLaneHtml).join('');
+  }
+  const scaleInput = $('ftScale');
+  const scaleVal = $('ftScaleVal');
+  const scale = model.scale;
+  if (scaleInput && document.activeElement !== scaleInput) scaleInput.value = String(scale);
+  if (scaleVal) scaleVal.textContent = `${Math.round(scale * 100)}%`;
+  host.style.zoom = String(scale);
+  updateFlashTrackerClocks(model);
+}
+function updateFlashTrackerClocks(model = null) {
+  const m = model || flashTrackerCurrentModel();
+  for (const lane of m.lanes) {
+    for (const spell of lane.spells) {
+      const btn = document.querySelector(`#ftLanes .ft-slot[data-lane="${lane.lane}"][data-slot="${spell.slot}"]`);
+      if (!btn) continue;
+      btn.classList.toggle('is-cooling', spell.status === 'cooling');
+      btn.classList.toggle('is-ready', spell.status === 'ready');
+      btn.classList.toggle('is-idle', spell.status === 'idle');
+      btn.classList.toggle('is-urgent', Boolean(spell.urgent));
+      const clockEl = btn.querySelector('[data-ft-clock]');
+      if (clockEl) clockEl.textContent = spell.clock;
+      const stateText = spell.status === 'cooling' ? `冷却中 · 剩余 ${spell.clock}` : spell.status === 'ready' ? '已转好' : `空闲 · 基础冷却 ${spell.cooldownSec} 秒`;
+      btn.title = `${lane.name || lane.label} ${spell.spellKey} · ${stateText}${spell.haste ? ` · 急速 ${spell.haste}` : ''}`;
+    }
+  }
+}
+function showFlashTrackerMsg(message, isError = false) {
+  const el = $('ftMsg'); if (!el) return;
+  el.textContent = message || '';
+  el.classList.toggle('is-error', Boolean(isError));
+  clearTimeout(flashTrackerMsgTimer);
+  if (message) flashTrackerMsgTimer = setTimeout(() => { el.textContent = ''; el.classList.remove('is-error'); }, 6000);
+}
+function flashTrackerRefresh() {
+  flashTrackerSig = '';
+  renderFlashTracker(true);
+}
+function flashTrackerDropSlot(laneKey, slot) {
+  delete flashTrackerLocal[`${laneKey}:${slot}`];
+}
+function flashTrackerClick(event) {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+  const host = target.closest('#flashTracker');
+  if (!host) return;
+  const toggle = target.closest('[data-toggle]');
+  if (toggle) {
+    const laneKey = toggle.dataset.lane, flag = toggle.dataset.toggle;
+    const cfg = flashTrackerEnsureConfig();
+    if (!cfg.lanes[laneKey] || !['cosmicInsight', 'ionianBoots'].includes(flag)) return;
+    cfg.lanes[laneKey][flag] = !cfg.lanes[laneKey][flag];
+    flashTrackerConfig = saveTrackerConfig(flashTrackerStorage(), cfg);
+    flashTrackerRefresh();
+    return;
+  }
+  if (target.closest('#ftResetBtn')) {
+    flashTrackerConfig = saveTrackerConfig(flashTrackerStorage(), defaultTrackerConfig());
+    flashTrackerRefresh();
+    showFlashTrackerMsg('已恢复默认：每路闪现 + 引燃，无急速加成，缩放 100%。', false);
+    return;
+  }
+  const slotBtn = target.closest('.ft-slot');
+  if (!slotBtn) return;
+  event.preventDefault();
+  const laneKey = slotBtn.dataset.lane, slot = Number(slotBtn.dataset.slot);
+  const model = flashTrackerCurrentModel();
+  const lane = model.lanes.find(l => l.lane === laneKey);
+  const spell = lane?.spells?.[slot];
+  if (!lane || !spell) return;
+  if (spell.status === 'cooling' || spell.status === 'ready') {
+    if (spell.timerId && flashClient) {
+      flashClient.clear(spell.timerId).then(res => {
+        if (res?.ok) { showFlashTrackerMsg(`已清除 ${lane.name || lane.label} 的${spell.spellKey}冷却计时。`, false); }
+        else { showFlashTrackerMsg(res?.message || '清除失败，请稍后再试。', true); }
+        flashTrackerRefresh();
+      });
+    } else {
+      flashTrackerDropSlot(laneKey, slot);
+      updateFlashTrackerClocks();
+    }
+    return;
+  }
+  // 空闲 → 开始计时：有对局会话且敌方目标已知时走服务端 /api/flash（游戏时钟权威倒计时）；否则本地兜底。
+  if (model.sessionId && lane.enemyId && flashClient) {
+    const payload = { enemyId: lane.enemyId, spellKey: spell.spellKey, source: 'manual' };
+    if (lane.haste > 0) { payload.haste = lane.haste; payload.hasteSource = 'manual'; }
+    flashClient.report(payload).then(res => {
+      if (!res?.ok) { showFlashTrackerMsg(res?.message || '上报没有成功，请再试一次。', true); return; }
+      showFlashTrackerMsg(res.response?.message || `已按游戏时钟开始计时 ${lane.name || lane.label} 的${spell.spellKey}（估算）。`, false);
+      flashTrackerRefresh();
+    });
+    return;
+  }
+  flashTrackerLocal[`${laneKey}:${slot}`] = { readyAt: Date.now() + spell.cooldownSec * 1000 };
+  updateFlashTrackerClocks();
+  showFlashTrackerMsg(`本地计时：${lane.name || lane.label} 的${spell.spellKey}约 ${spell.cooldownSec} 秒后转好（仅本机墙钟，进入对局后改用游戏时钟）。`, false);
+}
+function flashTrackerChange(event) {
+  const target = event.target instanceof Element ? event.target : null;
+  const sel = target && target.closest ? target.closest('.ft-spell-select') : null;
+  if (!sel || sel.disabled) return;
+  const laneKey = sel.dataset.lane, slot = Number(sel.dataset.slot);
+  const spell = trackerSpell(sel.value);
+  if (!spell || !Number.isInteger(slot) || slot < 0 || slot > 1) return;
+  const cfg = flashTrackerEnsureConfig();
+  if (!cfg.lanes[laneKey]) return;
+  cfg.lanes[laneKey].spells[slot] = spell.key;
+  flashTrackerConfig = saveTrackerConfig(flashTrackerStorage(), cfg);
+  flashTrackerRefresh();
+}
+function flashTrackerScaleInput() {
+  const input = $('ftScale'); if (!input) return;
+  const cfg = flashTrackerEnsureConfig();
+  const value = Number(input.value);
+  if (Number.isFinite(value)) cfg.scale = Math.min(1.5, Math.max(0.5, Math.round(value * 100) / 100));
+  if ($('ftScaleVal')) $('ftScaleVal').textContent = `${Math.round(cfg.scale * 100)}%`;
+  const host = $('ftLanes'); if (host) host.style.zoom = String(cfg.scale);
+}
+function flashTrackerScaleCommit() {
+  flashTrackerConfig = saveTrackerConfig(flashTrackerStorage(), flashTrackerEnsureConfig());
+  flashTrackerRefresh();
+}
+function initFlashTrackerUi() {
+  flashTrackerConfig = loadTrackerConfig(flashTrackerStorage());
+  $('flashTracker')?.addEventListener('click', flashTrackerClick);
+  $('flashTracker')?.addEventListener('change', flashTrackerChange);
+  $('ftScale')?.addEventListener('input', flashTrackerScaleInput);
+  $('ftScale')?.addEventListener('change', flashTrackerScaleCommit);
+  renderFlashTracker(true);
+}
 function initFlashUi() {
   flashClient = createFlashClient({ post });
   flashClient.subscribe(({ event }) => {
@@ -1777,6 +2053,7 @@ function initFlashUi() {
     if (['pending', 'session', 'sync', 'ack', 'reset'].includes(event.type)) {
       renderFlashTargets();
       renderFlashList();
+      renderFlashTracker();
     }
   });
   $('flashForm')?.addEventListener('submit', submitFlashReport);
@@ -2053,16 +2330,18 @@ function renderLive() {
   const skillLevelBadges = skill ? ['Q', 'W', 'E', 'R'].map(key => `<span class="skill-level-pill${key === skill.nextKey ? ' is-next' : ''}${key === 'R' ? ' is-ult' : ''}"><b>${key}</b><i>${esc(skill.current?.[key] ?? 0)}</i></span>`).join('') : '';
   const skillCard = skill ? `<section class="skill-coach-card${skill.justLevelled ? ' is-level-up' : ''}" aria-label="升级加点建议"><div class="skill-coach-icon" aria-hidden="true">＋</div><div class="skill-coach-main"><div class="skill-coach-kicker">升级加点 · ${esc(skill.source)}${skill.justLevelled ? '<em>刚刚升级</em>' : ''}${skill.points > 0 ? `<span>有 ${esc(skill.points)} 点可用</span>` : ''}</div><h3>${skill.isMax ? '技能点已加满' : `${skill.justLevelled ? '升级了，' : '下一级优先 '}${esc(skill.key)} · ${esc(skill.name)}`}</h3><p>${esc(skill.detail)}</p><div class="skill-coach-foot"><div class="skill-level-badges" aria-label="自己当前技能等级">${skillLevelBadges}</div><small>${skill.isMax ? esc(skill.tip) : `推荐顺序 ${esc(skill.orderText)} · ${skill.verified ? '进入对局后仍可按对线压力调整' : '暂无人工核对表，仅供参考'}`}</small></div></div></section>` : '';
   const shop = snap.shop || {};
-  const shopGold = Math.round(Number(shop.gold ?? own.gold) || 0);
-  const shopPicks = Array.isArray(shop.picks) ? shop.picks.filter(Boolean).slice(0, 2) : [shop.nextTarget, shop.secondTarget].filter(Boolean).slice(0, 2);
-  const shopLane = shop.lane || null;
-  const shopLaneLine = `<div class="shop-lane"><span>我方位置 · ${esc(shopLane?.label || '未公开')}</span><small>${esc(shopLane?.note || '对线英雄未公开')}</small></div>`;
-  const shopStarterItems = Array.isArray(shop.starter?.items) ? shop.starter.items : [];
-  const shopStarterHtml = shopStarterItems.length ? `<div class="shop-starter"><small>出门装推荐</small><div class="shop-starter-list">${shopStarterItems.map(it => `<span class="shop-starter-item" title="${esc(it.name)}">${it.icon ? `<img src="${esc(iconSrc(it.icon))}" alt="">` : ''}<span>${esc(it.name)}${(it.count || 0) > 1 ? ` ×${esc(it.count)}` : ''}</span></span>`).join('')}</div><small>合计 ${esc(shop.starter?.totalGold ?? 0)} 金</small></div>` : '';
-  const shopPickHtml = shopPicks.map((p, i) => `<div class="shop-pick${i === 0 ? ' is-next' : ' is-second'}"><div class="shop-pick-icon">${p.icon ? `<img src="${esc(iconSrc(p.icon))}" alt="">` : ''}</div><div class="shop-pick-main"><div class="shop-pick-head"><small>${esc(p.kindLabel || (i === 0 ? '下一件大件' : (p.isBoot ? '第二件 · 鞋子' : '下下件大件')))}</small><strong>${esc(p.name)}</strong></div><div class="shop-pick-gold${p.canAfford && (i === 0 || p.isBoot) ? ' shop-ready' : ''}">${esc(p.goldText || '')}</div><div class="shop-pick-reason">${esc(p.reason || '')}</div></div></div>`).join('');
-  const shopSecond = shopPicks[1] || null;
-  const shopSecondHint = shopSecond?.isBoot ? '未出鞋时第二件推荐鞋子' : (shopSecond ? '已出鞋时第二件顺延为下一件推荐大件' : '按当前装备与局势推荐');
-  const shopCard = `<section class="side-card shop-card"><div class="side-card-head">◆ 现在能出什么 <span class="build-live-patch">按对线、阵容与金币算</span></div><div class="side-card-body"><div class="shop-wallet-row"><span>未花金币 <b>${shopGold}</b></span><small>第一件成装大件 · ${shopSecondHint}，不列散件</small></div>${shopLaneLine}${shopStarterHtml}${shopPicks.length ? `<div class="shop-picks">${shopPickHtml}</div>` : `<p class="note">${esc(shop.note || '当前没有可用的装备参考，先按你的熟练出装。')}</p>`}<p class="note">按对线英雄、敌方阵容、你当前金币与已有组件实时推算，每买一件大件自动重算后续路线；已拥有鞋子（含草鞋）后不再推荐鞋子。出门装与鞋子按常见方案参考，回城时机与商店实际价格以游戏内为准。</p></div></section>`;
+  const shopGold = Math.round(Number(shop.currentGold ?? own.gold) || 0);
+  const shopPath = Array.isArray(shop.build_path) ? shop.build_path : [];
+  const shopNext = shop.next_recommended_buy || null;
+  const shopTargetId = String(shopNext?.target_id ?? shop.target?.id ?? '');
+  const shopNextAffordable = shopNext ? Number(shopNext.gold_needed) <= 0 : false;
+  const shopNextStatus = shopNext ? (shopNextAffordable ? (shopNext.is_completed_item ? '可合成整件 · Ready to complete!' : '可买下组件 · Ready to buy!') : `还差 ${Math.round(Number(shopNext.gold_needed) || 0)} 金 · Need more`) : '';
+  const shopPathHtml = shopPath.map((it, i) => `<div class="shop-prog-row${it.owned ? ' is-owned' : ''}${String(it.id) === shopTargetId ? ' is-current' : ''}"><span class="shop-prog-idx">${i + 1}</span>${it.icon ? `<img src="${esc(iconSrc(it.icon))}" alt="" draggable="false">` : ''}<span class="shop-prog-name">${esc(it.name || '')}</span><small>${esc(it.price ?? '')} 金</small><em aria-label="${it.owned ? '已拥有' : '未拥有'}">${it.owned ? '✔' : '○'}</em></div>`).join('');
+  const shopNextHtml = shopNext
+    ? `<div class="shop-prog-next${shopNextAffordable ? ' is-ready' : ''}"><div class="shop-prog-next-kicker">下一件购买 <span>NEXT PURCHASE</span></div><div class="shop-prog-next-main"><span class="shop-prog-next-icon">${shopNext.icon ? `<img src="${esc(iconSrc(shopNext.icon))}" alt="" draggable="false">` : ''}</span><div><strong>${esc(shopNext.item_name || '')}</strong><small class="${shopNextAffordable ? 'is-ready' : 'is-farm'}">${esc(shopNextStatus)}</small>${!shopNext.is_completed_item && shopNext.target_name ? `<small class="shop-prog-target">核心目标：${esc(shopNext.target_name)}</small>` : ''}</div></div></div>`
+    : '';
+  const showShopCard = shopOpen && shop.available && !shop.complete;
+  const shopCard = showShopCard ? `<section class="side-card shop-card"><div class="side-card-head">◆ 装备进度 <span class="build-live-patch">Item Progression · 路线 + 下一件购买</span></div><div class="side-card-body"><div class="shop-wallet-row"><span>当前金币 <b>${shopGold}</b></span><small>${esc(shop.championName || '')}${shop.championName ? ' · ' : ''}核心路线与下一件购买</small></div>${shopPath.length ? `<div class="shop-prog-path">${shopPathHtml}</div>` : ''}${shopNextHtml}${!shopPath.length && !shopNext ? `<p class="note">${esc(shop.note || '该英雄暂无推荐出装路线。')}</p>` : ''}<p class="note">${esc(shop.note || '按 OP.GG 核心路线与当前金币计算。')} 实际价格与购买以客户端为准。</p></div></section>` : '';
   const marks = Array.isArray(state.marks) ? state.marks : [];
   const watchList = Array.isArray(snap.enemyWatch) ? snap.enemyWatch : [];
   const markFor = (champId, kind, key) => marks.find(m => String(m.championId) === String(champId) && m.kind === kind && m.key === String(key));
@@ -2232,6 +2511,7 @@ async function init() {
   renderPrepFieldsBase();
   screenCoach = createScreenCoach({ getState: () => serverState, post, toast });
   initFlashUi();
+  initFlashTrackerUi();
   try {
     const response = await fetch('/assets/data/champions.json'); if (!response.ok) throw new Error('英雄资料读取失败');
     dataset = await response.json(); if (!Array.isArray(dataset.champions) || dataset.champions.length !== 173) throw new Error('英雄资料不完整');

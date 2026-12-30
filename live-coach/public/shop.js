@@ -1,7 +1,7 @@
-/* LOL Coach · 商店推荐浮窗（v1.7）
+/* LOL Coach · 商店推荐浮窗（v2.19）
    只在游戏内按你的「打开商店」快捷键（读取自 LoL 游戏设置，默认 P）或演示中的预览按钮打开；全部内容来自本机 /api/state 的公开数据与本地规则。
-   只显示推荐装备图标，不显示文字、价格或金币；名字只放在 aria-label/title 中。
-   不读取商店状态、不模拟点击、不发送任何游戏输入。 */
+   展示核心出装路线（Item Progression：已拥有 ✔ / 未拥有 ○）与「下一件购买」（整件可合成 / 可买下组件 / 还差多少金币）。
+   逻辑参考 LoL-desktop-overlay 的 Item Progression Guide。不读取商店状态、不模拟点击、不发送任何游戏输入。 */
 const root = document.getElementById('shopRoot');
 const bridge = (window.chrome && window.chrome.webview) ? window.chrome.webview : null;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -25,12 +25,12 @@ function setHtml(html) {
   sendHeight();
 }
 
-function iconTile(item, cls, label) {
-  const src = iconSrc(item && item.icon || '');
+function iconTile(it, cls, label) {
+  const src = iconSrc(it && it.icon || '');
   const img = src
     ? `<img src="${esc(src)}" alt="${esc(label)}" draggable="false">`
     : '<span class="shop-no-icon" aria-hidden="true"></span>';
-  return `<span class="shop-icon ${cls}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${img}</span>`;
+  return `<span class="shop-icon ${esc(cls)}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${img}</span>`;
 }
 
 function renderState(state) {
@@ -42,32 +42,38 @@ function renderState(state) {
     return;
   }
   const shop = snap.shop || {};
+  if (shop.complete) {
+    // 核心出装完成后完全关闭并隐藏装备推荐板块。
+    if (lastHtml !== '') { lastHtml = ''; setHtml(''); }
+    return;
+  }
   if (!shop.available) {
-    const html = `<div class="shop-shell"><p class="shop-empty">${esc(shop.note || '暂无可用出装方案。')}</p></div>`;
+    const html = `<div class="shop-shell"><p class="shop-empty">${esc(shop.note || '该英雄暂无推荐出装路线。')}</p></div>`;
     if (html !== lastHtml) { lastHtml = html; setHtml(html); }
     return;
   }
-
-  // 只显示推算出的两件成装：第一件=下一件大件，第二件=鞋子（未出鞋时）或顺延的下一件大件（已出鞋含草鞋时）。
-  const picks = Array.isArray(shop.picks) ? shop.picks.filter(Boolean).slice(0, 2) : [shop.nextTarget, shop.secondTarget].filter(Boolean).slice(0, 2);
-  const seen = new Set();
-  const tiles = [];
-  picks.forEach((item, i) => {
-    const key = String((item && (item.id ?? item.name ?? item.icon)) || '');
-    if (!key || seen.has(key)) return;
-    seen.add(key);
-    const name = String((item && item.name) || '装备');
-    const first = i === 0;
-    const secondPrefix = item.isBoot ? '鞋子：' : '下下件：';
-    const label = first ? ((item.canAfford ? '可合成：' : '下一件：') + name) : (secondPrefix + name);
-    const cls = ['shop-icon', first ? 'is-target' : 'is-suggest', first ? 'is-next' : 'is-second'];
-    if (item.canAfford && (first || item.isBoot)) cls.push('is-buy');
-    tiles.push(iconTile(item, cls.join(' '), label));
-  });
-
-  const html = tiles.length
-    ? `<div class="shop-shell shop-icons" role="group" aria-label="装备推荐">${tiles.join('')}</div>`
-    : '<div class="shop-shell"><p class="shop-empty">暂无装备推荐。</p></div>';
+  const gold = Math.round(Number(shop.currentGold ?? own.gold) || 0);
+  const path = Array.isArray(shop.build_path) ? shop.build_path : [];
+  const next = shop.next_recommended_buy || null;
+  const targetId = String(next?.target_id ?? shop.target?.id ?? '');
+  const affordable = next ? Number(next.gold_needed) <= 0 : false;
+  const rows = path.map(it => {
+    const name = String(it.name || '装备');
+    const owned = Boolean(it.owned);
+    const label = `${name} · ${owned ? '已拥有' : '未拥有'}`;
+    const cls = `shop-path-icon${owned ? ' is-owned' : ' is-todo'}${String(it.id) === targetId ? ' is-current' : ''}`;
+    return `<div class="shop-prog-row${owned ? ' is-owned' : ''}${String(it.id) === targetId ? ' is-current' : ''}"><span class="shop-prog-idx">${owned ? '✔' : '○'}</span>${iconTile(it, cls, label)}<span class="shop-prog-name">${esc(name)}</span><small>${esc(it.price ?? '')} 金</small></div>`;
+  }).join('');
+  let nextHtml = '';
+  if (next) {
+    const name = String(next.item_name || '装备');
+    const status = affordable ? (next.is_completed_item ? '可合成整件 · Ready to complete!' : '可买下组件 · Ready to buy!') : `还差 ${Math.max(0, Math.round(Number(next.gold_needed) || 0))} 金 · Need more`;
+    const label = `下一件购买：${name}（${status}）`;
+    const cls = `is-target is-next${affordable ? ' is-buy' : ''}`;
+    nextHtml = `<div class="shop-prog-next${affordable ? ' is-ready' : ''}"><div class="shop-prog-next-kicker">下一件购买 <span>NEXT PURCHASE</span></div><div class="shop-prog-next-main">${iconTile(next, cls, label)}<div><strong>${esc(name)}</strong><small class="${affordable ? 'is-ready' : 'is-farm'}">${esc(status)}</small>${!next.is_completed_item && next.target_name ? `<small class="shop-prog-target">核心目标：${esc(next.target_name)}</small>` : ''}</div></div><div class="shop-prog-gold">当前金币 <b>${esc(gold)}</b></div></div>`;
+  }
+  const shopNote = shop.note ? `<p class="shop-prog-note">${esc(shop.note)}</p>` : '';
+  const html = `<div class="shop-shell shop-progression">${rows || nextHtml ? `<div class="shop-prog-head"><b>装备进度 · Item Progression</b><small>${esc(shop.championName || '')}${shop.championName ? ' · ' : ''}${esc(gold)} 金</small></div>${rows ? `<div class="shop-prog-path">${rows}</div>` : ''}${nextHtml}${shopNote}` : `<p class="shop-empty">${esc(shop.note || '该英雄暂无推荐出装路线。')}</p>`}</div>`;
   if (html !== lastHtml) { lastHtml = html; setHtml(html); }
 }
 

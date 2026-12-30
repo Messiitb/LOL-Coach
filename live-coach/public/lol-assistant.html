@@ -32,6 +32,7 @@
       <a class="tab site-tab" id="tabLive" href="/?view=live" data-ui-icon="home"><span class="tab-num">01</span>主页</a>
       <a class="tab tab-preview site-tab is-active" id="tabLolAssistant" href="/lol-assistant.html" aria-current="page" data-ui-icon="radar"><span class="tab-num">02</span>LOL 助手</a>
       <a class="tab tab-preview site-tab" id="tabLolVod" href="/lol-vod.html" data-ui-icon="film"><span class="tab-num">03</span>VOD 复盘台</a>
+      <a class="tab tab-preview site-tab" id="tabClean" href="/clean/index.html" data-ui-icon="spark"><span class="tab-num">04</span>局内浮窗设置</a>
     </nav>
     <div class="top-actions site-top-actions">
       <button class="settings-icon-btn settings-entry" id="appSettingsBtn" type="button" title="设置：外观、常规、对局助手、语音、关于" aria-label="设置"><span class="settings-gear" aria-hidden="true" data-ui-icon="settings"></span></button>
@@ -45,7 +46,7 @@
           <span class="cc-pill" id="laTopConnection"><span class="lola-dot" id="laTopDot"></span><span id="laTopConnectionText">连接中…</span></span>
           <span class="cc-pill lola-overlay-pill" id="laOverlayPill"><span class="lola-dot" id="laOverlayDot"></span><span id="laOverlayState">LOL 悬浮窗：关</span></span>
           <span class="cc-pill site-local-pill">本地只读 · 无云端账号</span>
-          <span class="cc-version">v3.2</span>
+          <span class="cc-version">v3.3</span>
         </div>
         <div class="site-toolrail-actions">
           <button class="cc-btn" type="button" id="laOverlayBtn" data-ui-icon="layers">打开 LOL 悬浮窗</button>
@@ -53,31 +54,29 @@
         </div>
       </div>
 
-      <section class="lola-fx-card" id="laFloatSettings" aria-labelledby="laFloatTitle">
-        <div class="settings-pane-head settings-fx-head">
-          <h2 id="laFloatTitle">局内浮窗设置</h2>
-          <p>管理叠在游戏画面与英雄联盟客户端上的浮窗；开关只影响本机显示，不操作游戏、不读内存。</p>
+      <section class="lola-fx-card lola-history-card" id="laHistory" aria-labelledby="laHistoryTitle">
+        <div class="settings-pane-head lola-history-head">
+          <h2 id="laHistoryTitle">本区战绩</h2>
+          <p>查询本机客户端当前大区的玩家：搜索召唤师名称 / Riot ID，或直接查看最近对局与单场详情。只读本机客户端，不保存账号信息。</p>
         </div>
-        <label class="settings-row settings-fx-master" for="setOverlayEnabled"><span class="settings-row-text"><b>局内悬浮层</b><small>和游戏窗口同大、点击穿透的透明浮层，五块内容都画在上面（桌面版 · 有公开对局数据时出现）。</small></span><input type="checkbox" class="settings-switch" id="setOverlayEnabled" role="switch" aria-label="局内悬浮层"></label>
-        <div class="settings-fx-section"><b>浮层里的五块内容</b><small id="fxGridHint">可单独关闭 · 总开关打开时生效</small></div>
-        <div class="settings-fx-list" id="fxGrid">
-          <label class="settings-row settings-fx-tile" for="setFxBrief"><span class="settings-fx-chip settings-fx-chip-brief" aria-hidden="true"><i></i>28%</span><span class="settings-row-text"><b>重点提醒</b><small>画面下方一行重点：血线、资源、回线、双招与装备；常驻简报也由它控制。</small></span><input type="checkbox" class="settings-switch" id="setFxBrief" role="switch" aria-label="重点提醒"></label>
-          <label class="settings-row settings-fx-tile" for="setFxTimers"><span class="settings-fx-chip settings-fx-chip-timers" aria-hidden="true">00:24</span><span class="settings-row-text"><b>对局计时</b><small>右上角常驻一列：回线、闪现与关键技能。</small></span><input type="checkbox" class="settings-switch" id="setFxTimers" role="switch" aria-label="对局计时"></label>
-          <label class="settings-row settings-fx-tile" for="setFxAlerts"><span class="settings-fx-chip settings-fx-chip-alert" aria-hidden="true"><i>◆</i>装备</span><span class="settings-row-text"><b>装备与真眼提醒</b><small>敌方购入关键装备或补控制守卫时，画面顶部提示 5 秒。</small></span><input type="checkbox" class="settings-switch" id="setFxAlerts" role="switch" aria-label="装备与真眼提醒"></label>
-          <label class="settings-row settings-fx-tile" for="setFxShop"><span class="settings-fx-chip settings-fx-chip-shop" aria-hidden="true"><i></i><i></i></span><span class="settings-row-text"><b>商店推荐</b><small>打开游戏商店时，右侧给主推荐与备选两件成装图标。</small></span><input type="checkbox" class="settings-switch" id="setFxShop" role="switch" aria-label="商店推荐"></label>
-          <label class="settings-row settings-fx-tile" for="setFxEconomy"><span class="settings-fx-chip settings-fx-chip-econ" aria-hidden="true">+1.2K</span><span class="settings-row-text"><b>Tab 经济估算</b><small>按住 Tab 才显示：各位置装备估值与差值，松开收起。</small></span><input type="checkbox" class="settings-switch" id="setFxEconomy" role="switch" aria-label="Tab 经济估算"></label>
-        </div>
-        <div class="settings-fx-section"><b>独立浮窗</b><small>不在这张透明浮层里，单独成窗</small></div>
-        <div class="lola-fx-rows">
-          <div class="settings-row settings-fx-row" id="fxBpRow"><span class="settings-fx-chip settings-fx-chip-bp" data-ui-icon="popout" aria-hidden="true"></span><span class="settings-row-text"><b>BP 实时教练浮窗</b><small>贴靠英雄联盟客户端左缘的窄浮窗，选人阶段手动打开。</small></span><button type="button" class="btn ghost settings-fx-btn" id="fxOpenBp" data-ui-icon="popout">打开 BP 浮窗</button></div>
-          <label class="settings-row settings-fx-row" id="fxLolRow" for="setLolOverlay"><span class="settings-fx-chip settings-fx-chip-lol" data-ui-icon="radar" aria-hidden="true"></span><span class="settings-row-text"><b>LOL 助手悬浮窗</b><small>对局中在画面顶部显示打团与出装提示；网页版不显示。</small></span><span class="settings-fx-badge" id="fxLolBadge">仅桌面版</span><input type="checkbox" class="settings-switch" id="setLolOverlay" role="switch" aria-label="LOL 助手悬浮窗" disabled></label>
-        </div>
-        <div class="settings-toast lola-fx-toast" id="laFxToast" role="status" aria-live="polite"></div>
+        <form id="laHistoryForm" class="lola-hi-search" autocomplete="off">
+          <input id="laHistoryQuery" name="query" type="search" maxlength="100" placeholder="召唤师名称 / 名称#标签" aria-label="召唤师名称或 Riot ID">
+          <button type="submit" class="cc-btn" id="laHistorySubmit">查询</button>
+          <button type="button" class="cc-btn cc-btn-ghost" id="laHistoryMine" data-la-action="my-history">查自己</button>
+        </form>
+        <p class="lola-hi-hint" id="laHistoryHint">正在读取客户端状态…</p>
+        <div class="lola-hi-notice" id="laHistoryNotice" role="status" aria-live="polite"></div>
+        <div class="lola-hi-body" id="laHistoryBody"></div>
       </section>
     </main>
   </div>
 
+  <dialog id="laHistoryDialog" class="lola-hi-dialog" aria-labelledby="laHistoryDialogTitle">
+    <div class="lola-hi-dialog-head"><h3 id="laHistoryDialogTitle">对局详情</h3><button type="button" class="lola-hi-dialog-close" id="laHistoryDialogClose" aria-label="关闭">×</button></div>
+    <div id="laHistoryDialogBody" class="lola-hi-dialog-body"></div>
+  </dialog>
+
   <script src="/lol-assistant.js"></script>
-  <script src="/floating-settings.js"></script>
+  <script src="/lol-assistant-history.js"></script>
 </body>
 </html>

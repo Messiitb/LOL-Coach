@@ -1,0 +1,77 @@
+/* LOL Coach 极简线性图标：尺寸随所在按钮字号伸缩（1.25em），颜色跟随 currentColor。
+ * 只在按钮/标签内做小幅度布局适配，不改动各页面原主题。
+ */
+.ui-ic {
+  flex: none;
+  display: inline-block;
+  width: 1.25em;
+  height: 1.25em;
+  vertical-align: -0.2em;
+  overflow: visible;
+  pointer-events: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ui-ic-end { margin-left: 0.05em; }
+
+/* 顶栏控件 */
+.icon-btn > .ui-ic,
+.settings-close > .ui-ic { width: 16px; height: 16px; vertical-align: 0; }
+.voice-btn > .ui-ic { width: 15px; height: 15px; vertical-align: 0; }
+.screen-top-ic { display: inline-flex; align-items: center; }
+.screen-top-ic > .ui-ic { width: 15px; height: 15px; vertical-align: 0; }
+.settings-gear { display: inline-flex; align-items: center; }
+.settings-gear > .ui-ic { width: 14px; height: 14px; vertical-align: 0; }
+
+/* 顶部 8 个胶囊 Tab：图标 15px，放不下时允许横向滚动而不是换行 */
+.tab > .ui-ic { width: 15px; height: 15px; vertical-align: 0; opacity: .82; }
+.tab.is-active > .ui-ic { opacity: 1; }
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+@media (max-width: 1180px) {
+  .tabs .tab { padding-left: 11px; padding-right: 11px; gap: 6px; }
+  .tabs .tab-num { display: none; }
+}
+
+/* 侧栏导航（教练中心 / LOL 助手 / VOD）：在编号与文字前加一列 16px 图标 */
+.cc-nav-btn.has-ui-ic {
+  grid-template-columns: 16px 22px minmax(0, 1fr);
+  column-gap: 7px;
+}
+.cc-nav-btn.has-ui-ic > .ui-ic {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  opacity: .72;
+}
+.cc-nav-btn.has-ui-ic > span:nth-child(2) {
+  color: var(--cc-dim, var(--hx-muted));
+  font-size: 11px;
+  letter-spacing: .08em;
+  font-family: var(--hx-font-num, inherit);
+}
+.cc-nav-btn.has-ui-ic b,
+.cc-nav-btn.has-ui-ic small { grid-column: 3; }
+.cc-nav-btn.has-ui-ic.is-active > span:nth-child(2) { color: var(--cc-accent-2, currentColor); }
+.cc-nav-btn.has-ui-ic.is-active > .ui-ic { opacity: 1; }
+
+/* 语音库「逐句管理」的展开箭头随 aria-expanded 翻转 */
+.voice-lines-toggle i { display: inline-flex; align-items: center; gap: 4px; }
+.voice-lines-toggle i > .ui-ic { width: 13px; height: 13px; margin-left: 0; transition: transform .18s ease; vertical-align: 0; }
+.voice-lines-toggle[aria-expanded="true"] i > .ui-ic { transform: rotate(180deg); }
+.voice-lines-toggle > .ui-ic { width: 15px; height: 15px; vertical-align: 0; opacity: .75; }
+
+/* 设置弹窗分类 Tab */
+.settings-tab-ico { display: inline-flex; align-items: center; }
+.settings-tab-ico > .ui-ic { width: 16px; height: 16px; vertical-align: 0; }
+
+/* 更换英雄字段里的「更换」文字 */
+.champ-field i { display: inline-flex; align-items: center; gap: 4px; }
+.champ-field i > .ui-ic { width: 13px; height: 13px; vertical-align: 0; }
+
+/* 动态小声明/数字按钮保持原尺寸 */
+.la-econ-hint > .ui-ic { width: 14px; height: 14px; vertical-align: 0; }
+.la-pip-btn > .ui-ic { width: 14px; height: 14px; vertical-align: 0; }
