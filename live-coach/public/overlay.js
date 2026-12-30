@@ -36,6 +36,7 @@ const alertMemory = { key: '', until: 0 };
 let sbNotice = '';
 let sbNoticeTimer = null;
 let sbPending = false;
+let sbClickQueue = [];
 
 function fmtGold(value) {
   const n = Math.max(0, Math.round(Number(value) || 0));
@@ -95,6 +96,9 @@ function trackerLaneHtml(lane) {
 function timerRows(a, flash, snapshot) {
   const board = a.timerBoard || {};
   const rows = [];
+  // 20:00（游戏时钟 1200 秒）起不再显示回线提示；双招 / 关键技能计时不受影响。
+  const trackerGameTime = Math.max(0, Number(a.gameTime) || 0);
+  const showLaneReturns = trackerGameTime < 20 * 60;
   // B+：5 路双招单行条（圆盘图标 + 倒计时），已取代原先零散的闪现上报行；下方只保留回线行与关键技能行。
   let storage = null;
   try { storage = window.localStorage; } catch { /* 无法访问 localStorage 时用默认配置 */ }
@@ -107,7 +111,7 @@ function timerRows(a, flash, snapshot) {
     }
   }
   // 回线：只在对线敌方复活后才出现，从复活那一刻起按分路固定秒数递减；阵亡期间不显示任何倒计时。
-  for (const r of Array.isArray(board.returns) ? board.returns : []) {
+  for (const r of showLaneReturns ? (Array.isArray(board.returns) ? board.returns : []) : []) {
     rows.push(`<div class="ov-timer-row is-respawn" title="${esc(r.name || '对线敌人')} 回线估算（复活后步行回线 ${esc(r.returnSec ?? '')} 秒）">${avatarHtml(r.portrait, r.name, 'ov-timer-avatar')}<div class="ov-timer-txt"><small>${esc(r.name || '对线敌人')}${r.level ? ` · Lv.${esc(r.level)}` : ''} · 回线</small><b>${esc(r.clockText || '—')}</b></div></div>`);
   }
   for (const r of Array.isArray(board.summoners) ? board.summoners : []) {
@@ -121,8 +125,9 @@ function timerRows(a, flash, snapshot) {
   }
   const hasTimers = rows.length > 0;
   if (!hasTimers) {
-    // 对局计时是常驻小浮窗：即使暂时没有任何计时也保持在原地，避免时有时无。
-    rows.push(`<div class="ov-timers-empty" role="status"><i aria-hidden="true"></i><span><b>回线 · 双招 · 技能</b> 暂无倒计时</span></div>`);
+    // 对局计时是常驻小浮窗：即使暂时没有任何计时也保持在原地，避免时有时无；20:00 后空态不再提「回线」。
+    const emptyLabel = showLaneReturns ? '回线 · 双招 · 技能' : '双招 · 技能';
+    rows.push(`<div class="ov-timers-empty" role="status"><i aria-hidden="true"></i><span><b>${emptyLabel}</b> 暂无倒计时</span></div>`);
   }
   return `<section class="ov-timers${hasTimers ? '' : ' is-empty'}" aria-label="对局计时"><div class="ov-timers-head"><b>对局计时</b><small>常驻 · 估算</small></div><div class="ov-timers-list">${rows.join('')}</div></section>`;
 }
@@ -213,7 +218,7 @@ function scoreboardNotice(text) {
 }
 
 async function handleScoreboardClick(click) {
-  if (!latestState || sbPending) return;
+  if (!latestState) return;
   const geometryInput = { width: click.width, height: click.height, globalScale: click.globalScale, mirrored: click.mirrored };
   const model = buildNativeScoreboardModel(latestState, geometryInput, 0);
   if (!model.visible) {
@@ -250,6 +255,20 @@ async function handleScoreboardClick(click) {
   } finally {
     sbPending = false;
     rerender();
+  }
+}
+
+/* 连点/双击时，上一次请求还没回来也不再丢弃后一次点击，按顺序排队处理。 */
+function queueScoreboardClick(click) {
+  if (sbClickQueue.length >= 3) sbClickQueue.splice(0, sbClickQueue.length - 2);
+  sbClickQueue.push(click);
+  drainScoreboardClicks();
+}
+async function drainScoreboardClicks() {
+  if (sbPending) return;
+  while (sbClickQueue.length) {
+    const click = sbClickQueue.shift();
+    await handleScoreboardClick(click);
   }
 }
 
@@ -357,7 +376,7 @@ function handleBridgeMessage(event) {
       return;
     }
     const click = parseScoreboardClickMessage(message);
-    if (click) { handleScoreboardClick(click); return; }
+    if (click) { queueScoreboardClick(click); return; }
     return;
   }
   rerender();

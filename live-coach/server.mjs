@@ -29,7 +29,7 @@ import { createServerBpAllies } from './src/bp-allies/wire.mjs';
 import { createCleanService } from './src/clean-service.mjs';
 import { createOpggCache } from './src/opgg-cache.mjs';
 import { createDdragonCache } from './src/ddragon-cache.mjs';
-import { kickChampionRecommendation, ensureChampionRecommendation, liveRecommendationKey } from './src/opgg-loadout.mjs';
+import { kickChampionRecommendation, ensureChampionRecommendation, liveRecommendationKey, defaultRoleForChampion } from './src/opgg-loadout.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = resolve(ROOT, 'public');
@@ -70,13 +70,13 @@ async function ensureDdragon() {
 }
 function kickLiveRecommendation(raw) {
   try {
-    const key = liveRecommendationKey(raw, ctx, 'adc');
+    const key = liveRecommendationKey(raw, ctx);
     if (!key?.championId) return;
-    kickChampionRecommendation(ctx, key.championId, 'adc');
+    kickChampionRecommendation(ctx, key.championId, key.role);
     ensureDdragon().catch(() => {});
   } catch { /* OP.GG 预取失败不影响主流程，本轮仍用静态快照 */ }
 }
-const APP_VERSION = '3.3';
+const APP_VERSION = '3.3.1';
 const lcu = new LcuReadOnly(ctx);
 const lolAssistant = new LolAssistantService(ctx, lcu);
 const lolClient = new LolClientService(ctx, lcu);
@@ -622,9 +622,11 @@ const server = http.createServer(async (req, res) => {
       const ids = ['ownId', 'enemyA', 'enemyB'].map(k => u.searchParams.get(k)).filter(Boolean);
       // 不接受任意长输入或未知结构；只按本地 173 英雄数据集查找。
       if (!ids.length || ids.some(v => v.length > 16)) return json(res, 400, { ok: false, message: '缺少英雄编号。' });
-      try { await ensureChampionRecommendation(ctx, ids[0], 'adc', 4500); } catch { /* 失败时 buildPrep 回退静态快照 */ }
+      const roleParam = String(u.searchParams.get('role') || '').trim().toLowerCase();
+      const role = ['top', 'jungle', 'mid', 'adc', 'support'].includes(roleParam) ? roleParam : defaultRoleForChampion(ctx, ids[0]);
+      try { await ensureChampionRecommendation(ctx, ids[0], role, 4500); } catch { /* 失败时 buildPrep 回退静态快照 */ }
       ensureDdragon().catch(() => {});
-      const prep = buildPrep(ctx, { ownId: ids[0], laneIds: ids.slice(1, 3), enemyIds: ids.slice(1, 3), allyIds: [] });
+      const prep = buildPrep(ctx, { ownId: ids[0], role, laneIds: ids.slice(1, 3), enemyIds: ids.slice(1, 3), allyIds: [] });
       return json(res, 200, { ok: true, prep });
     }
     if (path === '/api/screen/capture' && req.method === 'GET') {

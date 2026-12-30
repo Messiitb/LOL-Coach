@@ -22,6 +22,8 @@ const MID_END = 25 * 60;
 // 官方只公开复活倒计时，不公开实际回线时刻；这里只从公开数据看到「对线敌人复活」那一刻起算，
 // 阵亡期间不预测回线时刻，也不含传送、家园卫士、鞋子等加速效果。
 export const LANE_RETURN_SECONDS = Object.freeze({ top: 22, jungle: 20, mid: 18, adc: 22, support: 22 });
+// 20:00（游戏时钟 1200 秒）起不再显示回线提示：数据层直接不下发 returns，浮层 / 主页面 / 置顶小窗同步隐藏。
+export const LANE_RETURN_DISPLAY_END_SEC = 20 * 60;
 const LANE_POSITION_SCOPE = Object.freeze({
   top: Object.freeze(['TOP']),
   jungle: Object.freeze(['JUNGLE']),
@@ -201,7 +203,9 @@ function buildTimerBoard(objectives, dead, marks, gameTime = 0, timers = {}, lan
   const returnList = rawReturns ? (Array.isArray(rawReturns) ? rawReturns : Object.values(rawReturns)) : [];
   // 显示校准：回线估算统一少显示 2 秒（实战反馈步行回线比固定秒数略早到线）。
   const RETURN_DISPLAY_OFFSET_SEC = 2;
-  for (const r of returnList) {
+  // 20:00（游戏时钟 1200 秒）之后不再显示回线提示：只关闭回线行，不影响双招 / 英雄技能计时。
+  const showLaneReturns = gameTime < LANE_RETURN_DISPLAY_END_SEC;
+  if (showLaneReturns) for (const r of returnList) {
     const id = String(r?.championId ?? '');
     if (!id || !laneIds.has(id) || !liveLaneIds.has(id)) continue;
     const respawnedAt = num(r?.respawnedAt, NaN);
@@ -521,7 +525,7 @@ export function buildLiveAssistant(snapshot, { timers = {}, marks = [], ctx = nu
     keyItemsTotal,
     itemWatch: itemWatchView,
     marks: { active: activeMarks, ready: markList.length - activeMarks, total: markList.length },
-    boundary: '只读官方 Live Client Data 已公开的比分、补刀、视野、装备栏、复活倒计时和公开事件；不读内存、不注入、不猜敌方冷却或迷雾位置，也不操作游戏。小龙首条按 5:00、大龙首条按 20:00 从开局计时，击杀后按公开事件窗口；阵亡与回线计时只针对我方阵亡和对线敌方英雄（范围跟随我方本局位置），对线敌方阵亡期间不显示倒计时，公开数据看到其复活后才开始按分路固定秒数估算步行回线（上/下 22 秒、中 18 秒、打野 20 秒，不含传送、家园卫士、鞋子加速），是估算不是实战到线时刻；双招计时按基础冷却估算（聊天播报自动计时或手动报点）；装备变化来自装备栏前后差异；装备参考值为本地资料价格合计（exactItemGold/value）；实时经济为按补刀/击杀/助攻/时间与公开事件规则推算的估算（estimatedTotalGold），含打野 CS 乘数、工资装估算与事件增量（镀层/一塔/首杀/赏金等，赏金无事件字段时为近似值），不是官方总经济。',
+    boundary: '只读官方 Live Client Data 已公开的比分、补刀、视野、装备栏、复活倒计时和公开事件；不读内存、不注入、不猜敌方冷却或迷雾位置，也不操作游戏。小龙首条按 5:00、大龙首条按 20:00 从开局计时，击杀后按公开事件窗口；阵亡与回线计时只针对我方阵亡和对线敌方英雄（范围跟随我方本局位置），对线敌方阵亡期间不显示倒计时，公开数据看到其复活后才开始按分路固定秒数估算步行回线（上/下 22 秒、中 18 秒、打野 20 秒，不含传送、家园卫士、鞋子加速），是估算不是实战到线时刻，20:00 之后不再显示回线提示；双招计时按基础冷却估算（聊天播报自动计时或手动报点）；装备变化来自装备栏前后差异；装备参考值为本地资料价格合计（exactItemGold/value）；实时经济为按补刀/击杀/助攻/时间与公开事件规则推算的估算（estimatedTotalGold），含打野 CS 乘数、工资装估算与事件增量（镀层/一塔/首杀/赏金等，赏金无事件字段时为近似值），不是官方总经济。',
     valueNote: '装备参考值按本地资料价格合计，不含未花金币（exactItemGold）；实时经济为按补刀/击杀/助攻/时间与公开事件推算的估算（estimatedTotalGold），不是官方总经济，赏金近似值受团队经济差动态调整。',
   };
 }

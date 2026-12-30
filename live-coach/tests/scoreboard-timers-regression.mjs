@@ -431,8 +431,12 @@ await test('桌面端 C#：复用现有 Tab 轮询 + 鼠标左右键观察；浮
   matches(cs, /GetAsyncKeyState\(0x09\)/, '应复用现有 Tab 轮询');
   matches(cs, /GetAsyncKeyState\(0x01\)/, '观察鼠标左键');
   matches(cs, /GetAsyncKeyState\(0x02\)/, '观察鼠标右键');
-  matches(cs, /bool leftEdge = leftMouse && !_mouseLeftWasDown;/, '左键边沿');
-  matches(cs, /bool rightEdge = rightMouse && !_mouseRightWasDown;/, '右键边沿');
+  matches(cs, /bool leftEdge = \(leftMouse && !_mouseLeftWasDown\) \|\| leftTap;/, '左键边沿');
+  matches(cs, /bool rightEdge = \(rightMouse && !_mouseRightWasDown\) \|\| rightTap;/, '右键边沿');
+  matches(cs, /short leftState = NativeMethods\.GetAsyncKeyState\(0x01\);/, '读取左键完整状态');
+  matches(cs, /short rightState = NativeMethods\.GetAsyncKeyState\(0x02\);/, '读取右键完整状态');
+  matches(cs, /bool leftTap = !leftMouse && \(leftState & 0x0001\) != 0;/, '最低位补获快速点击（左键）');
+  matches(cs, /bool rightTap = !rightMouse && \(rightState & 0x0001\) != 0;/, '最低位补获快速点击（右键）');
   matches(cs, /PostScoreboardClick\(rightEdge \? "r" : "l", local\.X, local\.Y,/, '发送点击坐标/按键');
   matches(cs, /_overlay\.PointToClient\(Cursor\.Position\)/, '坐标换算为浮层内坐标');
   matches(cs, /RefreshGameHudSettings\(false\);/, '点击前刷新 HUD 设置');
@@ -463,6 +467,8 @@ await test('overlay 接线：解析 C# 点击消息，按原生计分板命中�
   matches(js, /'x-live-coach': '1'/, '携带本机鉴权头');
   matches(js, /ov-sb-toast/, '小提示条');
   matches(js, /clearTimeout\(sbNoticeTimer\)/, '提示条自动收起');
+  matches(js, /queueScoreboardClick\(click\)/, '点击进入队列');
+  matches(js, /sbClickQueue/, '连点排队不丢弃');
   assert(!/ov-sb-panel|ov-sb-grid|data-sb-enemy|data-sb-spell|pointerdown|contextmenu|overlay-scoreboard:on|overlay-scoreboard:failed|overlay-scoreboard:off/.test(js), '不再绘制计分板网格/遮挡层，也不再有交互三态/长按');
 });
 

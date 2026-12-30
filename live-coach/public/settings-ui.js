@@ -18,7 +18,7 @@
     ['about', '关于我们']
   ];
   var ICONS = { appearance: 'contrast', general: 'sliders', assistant: 'layers', voice: 'volume', about: 'info' };
-  var APP_VERSION = '3.3';
+  var APP_VERSION = '3.3.1';
   var state = { tab: 'appearance', backdrop: null, modal: null, inline: false, resetPending: false, lastFocus: null, update: { phase: 'idle', checking: false, cancelling: false, autoCheck: true, ignoredVersion: '', lastCheckAt: '', currentVersion: APP_VERSION, available: null, ready: null, laterAck: false, manualShown: false, error: '', errorPrefix: '', received: 0, total: 0, percent: -1, saveName: '', startAt: 0, dismissedVersion: '' } };
 
   function pane(key, inner, active) {

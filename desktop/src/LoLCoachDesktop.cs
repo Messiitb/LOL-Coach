@@ -23,7 +23,7 @@ namespace LoLCoach.Desktop
     internal static class Program
     {
         internal const string AppTitle = "LOL Coach";
-        internal const string ExpectedVersion = "3.3";
+        internal const string ExpectedVersion = "3.3.1";
         internal const string UpdateManifestUrl = "https://github.com/Messiitb/LOL-Coach/releases/latest/download/update.json";
         internal const string BaseUrl = "http://127.0.0.1:8768/";
         internal const string HudUrl = "http://127.0.0.1:8768/hud.html";
@@ -2627,10 +2627,16 @@ exit 0
             bool shopDown = IsShopHotkeyDown();
             bool escDown = (NativeMethods.GetAsyncKeyState(0x1B) & 0x8000) != 0;
             bool tabDown = (NativeMethods.GetAsyncKeyState(0x09) & 0x8000) != 0;
-            bool leftMouse = (NativeMethods.GetAsyncKeyState(0x01) & 0x8000) != 0;
-            bool rightMouse = (NativeMethods.GetAsyncKeyState(0x02) & 0x8000) != 0;
-            bool leftEdge = leftMouse && !_mouseLeftWasDown;
-            bool rightEdge = rightMouse && !_mouseRightWasDown;
+            short leftState = NativeMethods.GetAsyncKeyState(0x01);
+            short rightState = NativeMethods.GetAsyncKeyState(0x02);
+            // 最低位 (0x0001) 表示「自上次调用以来按下过」：50ms 轮询间隔内按下又松开的快速点击也补获，
+            // 避免玩家点计分板图标偶尔没反应。
+            bool leftMouse = (leftState & 0x8000) != 0;
+            bool rightMouse = (rightState & 0x8000) != 0;
+            bool leftTap = !leftMouse && (leftState & 0x0001) != 0;
+            bool rightTap = !rightMouse && (rightState & 0x0001) != 0;
+            bool leftEdge = (leftMouse && !_mouseLeftWasDown) || leftTap;
+            bool rightEdge = (rightMouse && !_mouseRightWasDown) || rightTap;
             _mouseLeftWasDown = leftMouse;
             _mouseRightWasDown = rightMouse;
             bool inGame = _overlayDesired && GameOverlayForm.IsGameForeground();
@@ -2661,7 +2667,8 @@ exit 0
                     Log("scoreboard click observed: " + (rightEdge ? "right" : "left") + " at " + local.X + "," + local.Y
                         + " overlay " + _overlay.Width + "x" + _overlay.Height
                         + " scale=" + _gameConfigScale.ToString(CultureInfo.InvariantCulture)
-                        + " mirrored=" + (_gameConfigMirrored ? "1" : "0"));
+                        + " mirrored=" + (_gameConfigMirrored ? "1" : "0")
+                        + ((rightEdge ? rightTap : leftTap) ? " (fast tap)" : ""));
                     _overlay.PostScoreboardClick(rightEdge ? "r" : "l", local.X, local.Y,
                         _overlay.Width, _overlay.Height, _gameConfigScale, _gameConfigMirrored);
                 }

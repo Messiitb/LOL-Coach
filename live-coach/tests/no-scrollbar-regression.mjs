@@ -130,6 +130,6 @@ check('README 记录滚动条修订与 35 套测试',
   && readme.includes('tests/no-scrollbar-regression.mjs')
   && readme.includes('35 套'),
   'README 顶部未同步');
-check('版本号保持 3.2', readme.includes('版本：3.3') && !readme.includes('版本：2.19'));
+check('版本号保持 3.2', readme.includes('版本：3.3.1') && !readme.includes('版本：2.19'));
 
 console.log(`ALL PASS (${passed} checks)`);

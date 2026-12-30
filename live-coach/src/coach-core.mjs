@@ -4,7 +4,7 @@
  */
 import { analyzeComposition, TAG_META } from '../vendor/engine.mjs';
 import { buildRecommendation } from '../vendor/loadout.mjs';
-import { buildOpggRecommendation } from './opgg-loadout.mjs';
+import { buildOpggRecommendation, roleFromLivePosition, defaultRoleForChampion, roleKeyOf } from './opgg-loadout.mjs';
 import { extractScreenSignals, extractCastAnnouncements, cleanOcrLines, compactForMatch } from '../public/screen-core.mjs';
 import { buildShopAdvisor, buildEnemyWatch, estimatedCooldown, buildNowPlan } from './decision-engine.mjs';
 import { POSITION_TO_LANE, MY_LANE_SCOPE } from './bp-lanes.mjs';
@@ -77,8 +77,15 @@ function samePlayer(a, b) {
 }
 function spellName(value) {
   if (!value) return '';
-  const raw = String(value);
-  return SPELL_NAMES[raw] ?? value.displayName ?? value.name ?? raw;
+  if (typeof value !== 'object') {
+    const raw = String(value);
+    return SPELL_NAMES[raw] ?? raw;
+  }
+  if (value.displayName) return value.displayName;
+  if (value.name) return value.name;
+  // 只带 rawDisplayName（如 SummonerSmite）时映射为中文规范名，避免原始英文名混进双招数据。
+  const raw = String(value.rawDisplayName ?? '');
+  return SPELL_NAMES[raw] ?? SPELL_NAMES[raw.replace(/^Summoner/i, '')] ?? raw;
 }
 
 /** 把官方 Live Client Data 的本地化字段兼容地规范化。 */
@@ -195,17 +202,21 @@ export function compactRec(rec) {
 }
 
 /** 赛前或实时阵容的本地规则推演。所有说明均为训练参考，不是胜率预测。 */
-export function buildPrep(ctx, { ownId, laneIds = [], enemyIds = [], allyIds = [] }) {
+export function buildPrep(ctx, { ownId, laneIds = [], enemyIds = [], allyIds = [], role }) {
   const own = findChampion(ctx, ownId);
   if (!own) return { available: false, message: '请选择一个英雄，生成赛前预案。' };
+  const roleKey = role ? roleKeyOf(role) : defaultRoleForChampion(ctx, own.id);
   const unique = arr => [...new Set(arr.map(id => findChampion(ctx, id)).filter(Boolean).map(c => c.id))];
   const lane = unique(laneIds).filter(id => id !== own.id);
   const rosterEnemies = unique(enemyIds.length ? enemyIds : lane).filter(id => id !== own.id);
   const rosterAllies = unique(allyIds).filter(id => id !== own.id && !rosterEnemies.includes(id));
   // 引擎的 allyIds 是五个位置索引数组；教练只使用阵容名单，因此按顺序填入未占用位置。
-  const result = analyzeComposition(ctx.dataset, { myRole: 'adc', myId: own.id, enemyIds: rosterEnemies, allyIds: rosterAllies });
+  const result = analyzeComposition(ctx.dataset, { myRole: roleKey, myId: own.id, enemyIds: rosterEnemies, allyIds: rosterAllies });
   let rec = null;
-  try { rec = buildOpggRecommendation(result, 'adc', ctx) ?? buildRecommendation(result, ctx.builds, 'adc'); } catch { rec = null; }
+  try {
+    rec = buildOpggRecommendation(result, roleKey, ctx) ?? buildRecommendation(result, ctx.builds, roleKey);
+    if (!rec) rec = buildRecommendation(result, ctx.builds, defaultRoleForChampion(ctx, own.id));
+  } catch { rec = null; }
   const byChampId = new Map(result.enemies.map(e => [e.champion.id, e]));
   const laneCards = lane.map(id => byChampId.get(id)).filter(Boolean);
   const focusCards = laneCards.length ? laneCards : result.enemies.slice(0, 2);
@@ -302,6 +313,11 @@ export function normalizeLiveSnapshot(raw, ctx, { mode = 'live', nowMs = Date.no
   if (!ownRaw && players.length === 1) ownRaw = players[0];
   if (!ownRaw) return { error: '已连上本地接口，但暂时无法把「当前玩家」对应到十名英雄中。', mode, nowMs };
   const ownChamp = findChampion(ctx, ownRaw);
+  // 本局自己的分路：优先官方十人/activePlayer 的 position（如 UTILITY=辅助、BOTTOM=下路），
+  // 缺失时按英雄职业标签推断，避免把辅助/中单/上单英雄一律当作 ADC 去取 OP.GG 出装。
+  const ownRole = roleFromLivePosition(ownRaw.position ?? ownRaw.teamPosition ?? ownRaw.individualPosition
+    ?? active.position ?? active.teamPosition ?? active.individualPosition)
+    || defaultRoleForChampion(ctx, ownChamp?.id);
   const team = ownRaw.team ?? '';
   const make = p => plainPlayer(ctx, p, team);
   const ownPublic = make(ownRaw);
@@ -334,7 +350,7 @@ export function normalizeLiveSnapshot(raw, ctx, { mode = 'live', nowMs = Date.no
   else if (!ownChamp) error = `识别到当前英雄为 ${ownRaw.championName ?? '未知'}，本机 16.24.1 资料库尚无该英雄，暂时显示基础计时。`;
   else {
     try {
-      const draft = { myRole: 'adc', myId: ownChamp.id, enemyIds: enemiesRaw.map(p => findChampion(ctx, p)?.id).filter(Boolean), allyIds: alliesRaw.map(p => findChampion(ctx, p)?.id).filter(Boolean) };
+      const draft = { myRole: ownRole, myId: ownChamp.id, enemyIds: enemiesRaw.map(p => findChampion(ctx, p)?.id).filter(Boolean), allyIds: alliesRaw.map(p => findChampion(ctx, p)?.id).filter(Boolean) };
       const result = analyzeComposition(ctx.dataset, draft);
       const cardMap = new Map(result.enemies.map(e => [e.champion.id, e]));
       analysis = {
@@ -345,17 +361,21 @@ export function normalizeLiveSnapshot(raw, ctx, { mode = 'live', nowMs = Date.no
         const card = cardMap.get(e.championId);
         e.threat = { level: card.level.label, tone: card.level.tone, keyPoint: card.keyPoint, summary: card.summary, archetypes: card.archetypes.map(a => a.label), topAbilities: card.threats.slice(0, 3).map(t => ({ key: t.key, name: t.name, tags: t.tags.map(x => x.label), tip: t.tips?.[0] ?? '', severity: t.severity, cdText: t.cdText, cd: Array.isArray(t.cd) ? t.cd.map(Number).filter(Number.isFinite) : [] })) };
       }
-      try { rec = buildOpggRecommendation(result, 'adc', ctx) ?? buildRecommendation(result, ctx.builds, 'adc'); } catch { rec = null; }
+      try {
+        rec = buildOpggRecommendation(result, ownRole, ctx) ?? buildRecommendation(result, ctx.builds, ownRole);
+        // 该英雄在该位置暂无任何数据（非常规分路）时，回退到英雄本命路线，避免推荐空白。
+        if (!rec) rec = buildRecommendation(result, ctx.builds, defaultRoleForChampion(ctx, ownChamp?.id));
+      } catch { rec = null; }
       // 官方接口在部分模式给出 position，有时只有本地化称号。有位置时直接取敌方下路；
       // 缺位置时才按职业标签粗筛，不能把无分路的匹配度说成官方分路。
       const positioned = enemiesRaw.filter(p => ['BOTTOM', 'UTILITY'].includes(String(p.position || '').toUpperCase())).map(p => findChampion(ctx, p)).filter(Boolean);
       const guessedLane = positioned.length ? positioned.map(c => c.id) : enemiesRaw.filter(p => { const c = findChampion(ctx, p); return c && (c.roles.includes('辅助') || c.roles.includes('射手')); }).map(p => findChampion(ctx, p).id);
-      prep = buildPrep(ctx, { ownId: ownChamp.id, laneIds: guessedLane.length ? guessedLane : [], enemyIds: enemies.map(e => e.championId).filter(Boolean), allyIds: allies.map(e => e.championId).filter(Boolean) });
+      prep = buildPrep(ctx, { ownId: ownChamp.id, role: ownRole, laneIds: guessedLane.length ? guessedLane : [], enemyIds: enemies.map(e => e.championId).filter(Boolean), allyIds: allies.map(e => e.championId).filter(Boolean) });
     } catch (e) { error = `本地规则分析暂时没有完成：${e.message}`; }
   }
   const compact = compactRec(rec);
   // 装备进度推荐：OP.GG 出装（核心路线 + 后续装）为候选池，结合敌方护甲估算修正，再按 Item Progression 逻辑给出下一件购买。
-  const opggEntry = ownChamp && ctx?.opggBuilds?.get(`${Number(ownChamp.id)}:adc`) || null;
+  const opggEntry = ownChamp && ctx?.opggBuilds?.get(`${Number(ownChamp.id)}:${ownRole}`) || null;
   const armorEnemies = enemiesRaw.map(p => {
     const c = findChampion(ctx, p);
     return { championId: c?.id ?? null, name: c?.name ?? String(p?.championName ?? ''), level: clampNum(p?.level, 1), items: normalizeItems(ctx, p?.items).map(it => ({ id: it.id, count: it.count })) };

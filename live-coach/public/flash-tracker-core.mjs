@@ -41,6 +41,17 @@ export const TRACKER_SPELLS = Object.freeze([
 
 export const TRACKER_STORAGE_KEY = 'lolcoach-flash-tracker-v1';
 export const TRACKER_DEFAULT_SPELLS = Object.freeze(['闪现', '引燃']);
+/** 分路默认双招：打野默认带惩戒（旧版所有路统一「闪现+引燃」的默认值按未自定义迁移）。 */
+export const TRACKER_LANE_DEFAULT_SPELLS = Object.freeze({
+  TOP: Object.freeze(['闪现', '引燃']),
+  JUNGLE: Object.freeze(['闪现', '惩戒']),
+  MIDDLE: Object.freeze(['闪现', '引燃']),
+  BOTTOM: Object.freeze(['闪现', '引燃']),
+  UTILITY: Object.freeze(['闪现', '引燃']),
+});
+export function trackerLaneDefaultSpells(lane) {
+  return TRACKER_LANE_DEFAULT_SPELLS[String(lane ?? '').toUpperCase()] ?? TRACKER_DEFAULT_SPELLS;
+}
 export const TRACKER_SCALE_DEFAULT = 1;
 export const TRACKER_SCALE_MIN = 0.5;
 export const TRACKER_SCALE_MAX = 1.5;
@@ -54,7 +65,13 @@ export function trackerSpell(key) {
   if (!text) return null;
   const exact = spellByKey.get(text) || spellByLower.get(text.toLowerCase());
   if (exact) return exact;
-  const alias = { flash: '闪现', ignite: '引燃', teleport: '传送', heal: '治疗', ghost: '疾跑', exhaust: '虚弱', cleanse: '净化', barrier: '屏障', smite: '惩戒', 治疗术: '治疗', 幽灵疾步: '疾跑' };
+  const alias = {
+    flash: '闪现', ignite: '引燃', teleport: '传送', heal: '治疗', ghost: '疾跑', exhaust: '虚弱',
+    cleanse: '净化', barrier: '屏障', smite: '惩戒', 治疗术: '治疗', 幽灵疾步: '疾跑',
+    // 实时接口/存档里偶尔出现原始名（rawDisplayName，如 SummonerSmite / SummonerFlash）
+    summonerflash: '闪现', summonerignite: '引燃', summonerteleport: '传送', summonerheal: '治疗',
+    summonerghost: '疾跑', summonerexhaust: '虚弱', summonercleanse: '净化', summonerbarrier: '屏障', summonersmite: '惩戒',
+  };
   const mapped = alias[text.toLowerCase()];
   return mapped ? spellByKey.get(mapped) : null;
 }
@@ -85,7 +102,7 @@ export function normalizeLanePosition(value) {
 
 export function defaultTrackerConfig() {
   const lanes = {};
-  for (const lane of TRACKER_LANES) lanes[lane] = { spells: [...TRACKER_DEFAULT_SPELLS], cosmicInsight: false, ionianBoots: false };
+  for (const lane of TRACKER_LANES) lanes[lane] = { spells: [...trackerLaneDefaultSpells(lane)], cosmicInsight: false, ionianBoots: false };
   return { scale: TRACKER_SCALE_DEFAULT, lanes };
 }
 
@@ -101,12 +118,16 @@ export function normalizeTrackerConfig(raw) {
   for (const lane of TRACKER_LANES) {
     const src = rawLanes[lane];
     if (!src || typeof src !== 'object' || Array.isArray(src)) continue;
+    const laneDefaults = trackerLaneDefaultSpells(lane);
     const srcSpells = Array.isArray(src.spells) ? src.spells : [];
+    let spells = [0, 1].map(i => {
+      const found = trackerSpell(srcSpells[i]);
+      return found ? found.key : laneDefaults[i];
+    });
+    // 旧版每路统一默认「闪现+引燃」；主窗口已没有编辑入口，旧默认值按未自定义处理，打野位迁移为「闪现+惩戒」。
+    if (lane === 'JUNGLE' && spells[0] === '闪现' && spells[1] === '引燃') spells = ['闪现', '惩戒'];
     base.lanes[lane] = {
-      spells: [0, 1].map(i => {
-        const found = trackerSpell(srcSpells[i]);
-        return found ? found.key : TRACKER_DEFAULT_SPELLS[i];
-      }),
+      spells,
       cosmicInsight: Boolean(src.cosmicInsight),
       ionianBoots: Boolean(src.ionianBoots),
     };
@@ -190,10 +211,29 @@ export function buildTrackerModel({ config, snapshot, flash, now = Date.now(), l
     const enemyId = enemy ? (watch?.unitKey ? String(watch.unitKey) : String(enemy.championId ?? enemy.apiId ?? '')) : '';
     const haste = computeHaste(laneCfg.cosmicInsight, laneCfg.ionianBoots);
     const watchSummoners = Array.isArray(watch?.summoners) ? watch.summoners : [];
+    const laneDefaults = trackerLaneDefaultSpells(lane);
+    const observedSlots = [0, 1].map(slot => {
+      const entry = watchSummoners[slot];
+      const observedRaw = entry && typeof entry === 'object' ? (entry.key || entry.name) : '';
+      return trackerSpell(observedRaw);
+    });
+    // 实时接口偶尔把两个召唤师技能槽都给成同一个（例如人机 bot 数据）——整对观测不可信，按分路默认回退。
+    const observedPairDuplicated = Boolean(observedSlots[0] && observedSlots[1] && observedSlots[0].key === observedSlots[1].key);
+    const observed = observedPairDuplicated ? [null, null] : observedSlots;
+    const configured = [0, 1].map(slot => trackerSpell(laneCfg.spells[slot]) || trackerSpell(laneDefaults[slot]) || TRACKER_SPELLS[slot === 1 ? 1 : 0]);
+    const picked = [0, 1].map(slot => observed[slot] || configured[slot]);
+    if (picked[0].key === picked[1].key) {
+      // 两槽不展示同一个技能：把未观测的那个槽换成该路默认中不同的技能（如打野的惩戒→闪现）。
+      for (const slot of [1, 0]) {
+        if (observed[slot]) continue;
+        const other = picked[1 - slot].key;
+        const alt = [trackerSpell(laneDefaults[0]), trackerSpell(laneDefaults[1]), ...TRACKER_SPELLS].find(s => s && s.key !== other);
+        if (alt) { picked[slot] = alt; break; }
+      }
+    }
     const spells = [0, 1].map(slot => {
-      const observedRaw = watchSummoners[slot] && typeof watchSummoners[slot] === 'object' ? (watchSummoners[slot].key || watchSummoners[slot].name) : '';
-      const observedSpell = trackerSpell(observedRaw);
-      const spell = observedSpell || trackerSpell(laneCfg.spells[slot]) || TRACKER_SPELLS[0];
+      const observedSpell = observed[slot];
+      const spell = picked[slot];
       const baseCooldownSec = spell.baseCooldownSec;
       const cooldownSec = calcCooldown(baseCooldownSec, haste);
 

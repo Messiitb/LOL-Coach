@@ -4,7 +4,7 @@
 // （上/下 22、中 18、打野 20 秒）估算步行回线，走到 0 隐藏；非对线敌人完全不出现；无死亡/回线语音cue。
 import fs from 'node:fs';
 import { buildContext, normalizeLiveSnapshot, CoachSession } from '../src/coach-core.mjs';
-import { buildLiveAssistant, laneOpponentsFor, LANE_RETURN_SECONDS } from '../src/live-assistant.mjs';
+import { buildLiveAssistant, laneOpponentsFor, LANE_RETURN_SECONDS, LANE_RETURN_DISPLAY_END_SEC } from '../src/live-assistant.mjs';
 import { COACH_VOICE_EVENT_TEXTS } from '../public/coach-voice-lines.mjs';
 
 const dataset = JSON.parse(fs.readFileSync(new URL('../public/assets/data/champions.json', import.meta.url), 'utf8'));
@@ -236,6 +236,31 @@ const allySup = player('璐璐', { championId: '117', roles: ['辅助'], positio
   ok(hudSource.includes('timerBoard?.returns') && hudSource.includes('阵亡中') && hudSource.includes('回线 ${r.clockText}') && !hudSource.includes('returnLaneSec') && !hudSource.includes('respawns'), '置顶小窗：我方保留复活秒数、对线敌方阵亡只写「阵亡中」、回线显示倒计时');
   ok(!coreSource.includes('COACH_VOICE_EVENT_TEXTS.respawn') && !coreSource.includes('key: `respawn:') && !coreSource.includes('enemyDeathsToRespawns'), 'coach-core 不再产生死亡倒计时语音cue');
   ok(assistantSource.includes('export const LANE_RETURN_SECONDS') && assistantSource.includes('export function laneOpponentsFor') && !assistantSource.includes('RETURN_LANE_ESTIMATE_SEC') && assistantSource.includes('RETURN_DISPLAY_OFFSET_SEC = 2'), 'live-assistant 导出分路固定秒数与对线对象函数，并统一回线显示减 2 秒');
+}
+
+// 9) 20:00 起不再显示回线提示（游戏时钟 1200 秒）：数据层不下发 returns，浮层 / 主页面 / 置顶小窗同步隐藏；双招与技能计时不受影响。
+{
+  eq(LANE_RETURN_DISPLAY_END_SEC, 1200, '回线提示在 20:00（1200 秒）截止');
+  const coach = new CoachSession('live');
+  coach.observe(snap(1185, ownBot, [allySup], setDead(makeEnemies(), '51', true, 5)));
+  coach.observe(snap(1190, ownBot, [allySup], makeEnemies()));
+  const row = coach.publicState(2_000_000 + 1190 * 1000).assistant.timerBoard.returns.find(r => r.championId === '51');
+  ok(row && row.remainingSec === 20 && row.clockText === '00:20', '20:00 之前：回线提示照常显示（复活后按分路估算）');
+  coach.observe(snap(1199, ownBot, [allySup], makeEnemies()));
+  const late = coach.publicState(2_000_000 + 1199 * 1000).assistant.timerBoard.returns.find(r => r.championId === '51');
+  ok(late && late.remainingSec === 11 && late.clockText === '00:11', '19:59 时回线提示仍然正常倒计时');
+  coach.observe(snap(1200, ownBot, [allySup], makeEnemies()));
+  const at2000 = coach.publicState(2_000_000 + 1200 * 1000).assistant.timerBoard;
+  eq(at2000.returns, [], '20:00 整起回线行不再显示（即使估算还没走完）');
+  ok(Array.isArray(at2000.summoners) && Array.isArray(at2000.abilities), '20:00 后双招 / 英雄技能计时数据仍保留');
+  coach.observe(snap(1210, ownBot, [allySup], setDead(makeEnemies(), '89', true, 5)));
+  coach.observe(snap(1215, ownBot, [allySup], makeEnemies()));
+  coach.observe(snap(1217, ownBot, [allySup], makeEnemies()));
+  eq(coach.publicState(2_000_000 + 1217 * 1000).assistant.timerBoard.returns, [], '20:00 之后复活的敌人同样不显示回线提示');
+  const read = rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const appSource2 = read('../public/app.mjs');
+  const overlaySource2 = read('../public/overlay.js');
+  ok(overlaySource2.includes('showLaneReturns') && overlaySource2.includes('< 20 * 60') && appSource2.includes('showLaneReturns') && appSource2.includes('< 20 * 60'), '前端浮层与主页面按 20:00 截止隐藏回线提示');
 }
 
 console.log(`LANE_RETURN_REGRESSION ${passed}/${passed} PASS`);

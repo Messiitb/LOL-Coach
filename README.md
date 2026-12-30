@@ -4,9 +4,16 @@
 
 LOL Coach 是一款面向英雄联盟 ADC 玩家的本地对局辅助与复盘软件：选人阶段给 BP 建议，对线期读取你这台电脑的公开对局信息与屏幕画面给出提示，赛后用 VOD 复盘台生成报告。所有数据都在你自己的电脑上处理——不读游戏内存、不读战争迷雾、不读真实敌方冷却、不发送游戏指令、不碰键鼠。
 
-当前版本：**v3.3** ｜ 平台：Windows 10 / 11 x64（需安装 WebView2 Runtime，Win11 通常自带） ｜ 安装包约 200 MB
+当前版本：**v3.3.1** ｜ 平台：Windows 10 / 11 x64（需安装 WebView2 Runtime，Win11 通常自带） ｜ 安装包约 220 MB
 
 ![LOL Coach 设置界面](live-coach/docs/preview-v3.0-settings-update-check.png)
+
+## v3.3.1 更新
+
+- **版本号升至 v3.3.1 并重新打包发布**：把 v3.3 之后的四项续修一并收进发布包——① 装备推荐按英雄实际分路取 OP.GG 出装（辅助锤石不再显示 ADC 装备）；② 对局回线提示在 20:00 截止；③ 修复原生计分板快速点击「按了没反应」（补获 0x0001 按下位 + 点击排队）；④ 修复 02 LOL 助手 / 03 VOD 复盘台 / 04 局内浮窗设置页空闲态误显隐藏更新控件（`settings.css` 顶部 `[hidden]{display:none!important}` 兜底）。
+- **版本统一**：桌面壳 `ExpectedVersion`、`server.mjs` 的 `APP_VERSION`、`lol-assistant-service.mjs`、`settings-ui.js` 与首页 / LOL 助手 / VOD 复盘台版本号全部为 **3.3.1**；桌面壳、全部测试断言与文档同步更新，历史 3.3 / 3.2 修订记录保留。
+- **自动更新兼容三段版本号**：v3.3 及更早版本内置的检查逻辑按版本段比较（缺失段视为 0），可正确识别 `3.3.1` 为更新；更新清单 `update.json` 指向 `LOL-Coach-v3.3.1-win-x64.zip` 与 GitHub Releases v3.3.1。
+- 重建发布包 `dist\LOL-Coach-v3.3.1-win-x64.zip`、`dist\update.json`、`dist\SHA256SUMS.txt` 并发布 GitHub Releases v3.3.1；全量 45 套 Node 回归 45/45 通过。
 
 ## v3.3 更新
 
@@ -105,7 +112,7 @@ LOL Coach 是一款面向英雄联盟 ADC 玩家的本地对局辅助与复盘�
 
 - 软件完全在本机运行；对局报告、语音文件、缓存均保存在 `live-coach-data/`，不随仓库分发。
 - 本仓库不包含任何账号、密钥或令牌。
-- 桌面版只有在你点击「检查更新」或「立即更新」时才会访问 GitHub Releases（读取 `update.json`、下载安装包），不上传任何本机数据；浏览器版检查更新只读本机清单。
+- 桌面版在开启「启动时自动检查更新」（默认开启）时，启动约 10 秒后会访问 GitHub Releases 读取 `update.json`，每天最多 1 次；关闭后只有在你点击「检查更新」或「立即更新」时才会访问 GitHub Releases（读取 `update.json`、下载安装包）。两种方式都不上传任何本机数据；浏览器版检查更新只读本机清单。
 
 ## 许可
 

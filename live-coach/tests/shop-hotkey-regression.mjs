@@ -78,7 +78,7 @@ check('C# 仍只在游戏前台响应商店键，Tab/Esc 不变', tick.includes(
 check('app 动态取 state.hotkeys.label 并注入提示', app.includes('function shopHotkeyLabel()') && app.includes('serverState?.hotkeys?.label') && app.includes('esc(shopHotkeyLabel())') && app.includes('已阅读你的游戏内商店键') === false && app.includes('已读取你的游戏内商店键') && app.includes('打开游戏商店时'));
 check('主页面/商店浮层文案不再硬写按 P', !/按 P/.test(indexHtml) && !/按 P/.test(app) && !/按 P/.test(shopJs) && !/按 P/.test(overlayJs));
 check('商店浮层说明“按你的游戏商店键”弹出（首页已精简）', overlayJs.includes('按你的游戏商店键') && app.includes('esc(shopHotkeyLabel())'));
-check('三份 README 与版本同步到 3.1 并写清热键来源', liveReadme.includes('版本：3.3') && liveReadme.includes('evtOpenShop') && liveReadme.includes('当前') && liveReadme.includes('V') && rootReadme.includes('v3.3') && rootReadme.includes('evtOpenShop') && desktopReadme.includes('（v3.3）') && desktopReadme.includes('evtOpenShop'));
-check('服务端/主页面/桌面壳版本 3.1', server.includes("APP_VERSION = '3.3'") && indexHtml.includes('v3.3') && desktop.includes('ExpectedVersion = "3.3"'));
+check('三份 README 与版本同步到 3.1 并写清热键来源', liveReadme.includes('版本：3.3.1') && liveReadme.includes('evtOpenShop') && liveReadme.includes('当前') && liveReadme.includes('V') && rootReadme.includes('v3.3.1') && rootReadme.includes('evtOpenShop') && desktopReadme.includes('（v3.3.1）') && desktopReadme.includes('evtOpenShop'));
+check('服务端/主页面/桌面壳版本 3.1', server.includes("APP_VERSION = '3.3.1'") && indexHtml.includes('v3.3.1') && desktop.includes('ExpectedVersion = "3.3.1"'));
 
 console.log('SHOP_HOTKEY_REGRESSION ' + passed + '/' + passed + ' PASS');

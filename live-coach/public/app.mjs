@@ -2144,10 +2144,16 @@ function renderEconomyRows(e) {
 }
 function renderTimerBoardHtml(a) {
   const tb = a?.timerBoard || { returns: [], summoners: [], abilities: [] };
-  const returns = (tb.returns || []).map(r => `<span class="la-timer-chip" title="${esc(r.name)} 回线估算（复活后步行回线 ${esc(r.returnSec ?? '')} 秒）">
+  // 20:00（游戏时钟 1200 秒）起不再显示回线提示：隐藏回线列与相关文案，双招 / 英雄技能列保留。
+  const timerGameTime = Math.max(0, Number(a?.gameTime) || 0);
+  const showLaneReturns = timerGameTime < 20 * 60;
+  const returnSubhead = showLaneReturns
+    ? '对线敌人回线（复活后步行估算）· 敌方双招（聊天播报自动计时 / 手动报点）· 英雄技能报点'
+    : '敌方双招（聊天播报自动计时 / 手动报点）· 英雄技能报点';
+  const returns = showLaneReturns ? (tb.returns || []).map(r => `<span class="la-timer-chip" title="${esc(r.name)} 回线估算（复活后步行回线 ${esc(r.returnSec ?? '')} 秒）">
     <img src="${esc(iconSrc(r.portrait))}" alt="">
     <span class="la-timer-txt"><small>${esc(r.name)}${r.level ? ` · Lv.${esc(r.level)}` : ''} · 回线</small><b>${esc(r.clockText)}</b></span>
-  </span>`).join('');
+  </span>`).join('') : '';
   const summoners = (tb.summoners || []).map(f => `<span class="la-timer-chip${f.ready ? ' is-ready' : ''}" title="${esc(f.championName)} ${esc(f.name)} 估算冷却（聊天播报自动计时或手动报点）">
     <span class="la-timer-duo"><img src="${esc(iconSrc(f.portrait))}" alt=""><img class="la-timer-mini" src="${esc(iconSrc(f.icon))}" alt=""></span>
     <span class="la-timer-txt"><small>${esc(f.championName)} · ${esc(f.name)}</small><b>${esc(f.clockText || '—')}</b></span>
@@ -2157,9 +2163,9 @@ function renderTimerBoardHtml(a) {
     <span class="la-timer-txt"><small>${esc(f.championName)} · ${esc(f.name)}</small><b>${esc(f.clockText || '—')}</b></span>
   </span>`).join('');
   return `<section class="la-timers" aria-label="对局计时">
-    <div class="la-subhead"><strong>对局计时</strong><small>对线敌人回线（复活后步行估算）· 敌方双招（聊天播报自动计时 / 手动报点）· 英雄技能报点</small></div>
+    <div class="la-subhead"><strong>对局计时</strong><small>${returnSubhead}</small></div>
     <div class="la-timer-cols">
-      <div class="la-timer-col"><span class="la-timer-k">回线</span><div class="la-timer-chips">${returns || '<span class="la-timer-empty">对线敌人复活后才开始回线计时</span>'}</div></div>
+      ${showLaneReturns ? `<div class="la-timer-col"><span class="la-timer-k">回线</span><div class="la-timer-chips">${returns || '<span class="la-timer-empty">对线敌人复活后才开始回线计时</span>'}</div></div>` : ''}
       <div class="la-timer-col"><span class="la-timer-k">英雄技能</span><div class="la-timer-chips">${abilities || '<span class="la-timer-empty">还没有英雄技能报点；在右侧「敌方技能」里点一下</span>'}</div></div>
       <div class="la-timer-col"><span class="la-timer-k">双招</span><div class="la-timer-chips">${summoners || '<span class="la-timer-empty">还没有召唤师技能计时；聊天框出现「XX使用了闪现」会自动开始，也可在右侧「敌方技能」里点一下</span>'}</div></div>
     </div>
@@ -2180,6 +2186,7 @@ function renderLiveAssistantHtml(a) {
   const lane = a.lane || null;
   const objLabel = { idle: '击杀后估算', waiting: '估算刷新', soon: '快刷新', due: '估算已到' };
   const dead = Array.isArray(a.dead) ? a.dead : [];
+  const laneReturnVisible = Math.max(0, Number(a.gameTime) || 0) < 20 * 60;
   const timerBoardHtml = renderTimerBoardHtml(a);
   const eco = a.economy || null;
   const alert = a.itemAlert || null;
@@ -2188,7 +2195,7 @@ function renderLiveAssistantHtml(a) {
   const deadHtml = dead.length
     ? `<ul class="la-dead-list">${dead.map(d => d.side === 'ally'
       ? `<li class="is-ally"><span class="la-dead-side">我方</span><strong>${esc(d.name)}</strong><em>${d.secondsLeft ? `${esc(d.secondsLeft)} 秒后复活` : '即将复活'}</em></li>`
-      : `<li class="is-enemy"><span class="la-dead-side">对线</span><strong>${esc(d.name)}</strong><em>阵亡中 · 复活后开始回线计时</em></li>`).join('')}</ul>`
+      : `<li class="is-enemy"><span class="la-dead-side">对线</span><strong>${esc(d.name)}</strong><em>${laneReturnVisible ? '阵亡中 · 复活后开始回线计时' : '阵亡中'}</em></li>`).join('')}</ul>`
     : '<p class="la-muted">公开数据里暂时没有我方阵亡或对线敌方阵亡。</p>';
   let laneBody = '<p class="la-muted">公开数据暂未返回双方下路英雄，稍后会自动显示。</p>';
   if (lane?.available) {

@@ -4,6 +4,12 @@
    本文件不被 hextech-theme.js 调色，所有颜色直接取自 hextech.css 令牌。
    ========================================================================= */
 
+/* 设置弹窗在 02/03/04 页也会加载本文件（这些页没有 styles.css 的全局规则），
+   必须兜底 [hidden]，否则 .btn/.new-pill 等 display 会覆盖浏览器默认 hidden。 */
+[hidden] {
+  display: none !important;
+}
+
 .settings-backdrop {
   position: fixed;
   inset: 0;

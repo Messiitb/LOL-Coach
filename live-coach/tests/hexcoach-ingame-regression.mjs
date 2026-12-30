@@ -228,6 +228,12 @@ const raw = {
 const normalized = normalizeLiveSnapshot(raw, ctx, { mode: 'live', nowMs: now });
 const nWard = normalized.enemies?.find(e => e.championId === '89' || e.name === '蕾欧娜')?.items?.find(i => i.id === '2055');
 ok(Boolean(nWard) && nWard.name === '控制守卫（真眼）' && nWard.gold === 75 && nWard.icon === '/assets/icons/control-ward.svg' && nWard.count === 2, 'normalizeLiveSnapshot 将 itemID 2055 规范化为真眼（75 金 + 本地 svg）');
+// 6b) 召唤师技能只带 rawDisplayName（如 SummonerSmite）时映射为中文规范名，而不是把英文名直接透传。
+const rawSpells = JSON.parse(JSON.stringify(raw));
+rawSpells.allPlayers[1].summonerSpells = { summonerSpellOne: { rawDisplayName: 'SummonerFlash' }, summonerSpellTwo: { rawDisplayName: 'SummonerSmite' } };
+const normSpells = normalizeLiveSnapshot(rawSpells, ctx, { mode: 'live', nowMs: now });
+const enemySpells = normSpells.enemies?.find(e => e.name === '蕾欧娜')?.summoners ?? [];
+eq(enemySpells, ['闪现', '惩戒'], 'rawDisplayName（SummonerFlash/SummonerSmite）转为中文双招名');
 
 // 7) CoachSession：首次建基线，之后装备栏新增真眼会进入 itemWatch / 局内助手。
 const coach = new CoachSession('live');

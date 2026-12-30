@@ -63,7 +63,7 @@
       if (!next || !next.ok) throw new Error('bad payload');
       renderTop(next);
       const version = document.querySelector('.cc-version');
-      if (version) version.textContent = `v${next.version || '3.3'}`;
+      if (version) version.textContent = `v${next.version || '3.3.1'}`;
       hasRendered = true;
     } catch (err) {
       const top = $('laTopConnectionText');

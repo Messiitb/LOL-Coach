@@ -96,6 +96,9 @@ await test('trackerSpell：中文规范名、英文别名与未知技能', () =>
   eq(trackerSpell('ignite')?.key, '引燃');
   eq(trackerSpell('惩戒')?.baseCooldownSec, 15);
   eq(trackerSpell('治疗术')?.key, '治疗');
+  eq(trackerSpell('SummonerSmite')?.key, '惩戒', 'rawDisplayName 原始名（SummonerSmite）映射为惩戒');
+  eq(trackerSpell('SummonerFlash')?.key, '闪现');
+  eq(trackerSpell('summonerheal')?.key, '治疗');
   eq(trackerSpell('未知技能'), null);
   eq(trackerSpell(''), null);
   eq(trackerSpell(null), null);
@@ -120,7 +123,10 @@ await test('分路别名归一化与徽标（TOP/JG/MID/ADC/SUP）', () => {
 await test('默认配置与配置规整（缩放 0.5–1.5、非法数据回退、脏值夹取）', () => {
   const def = defaultTrackerConfig();
   eq(def.scale, 1);
-  for (const lane of TRACKER_LANES) eq(def.lanes[lane], { spells: ['闪现', '引燃'], cosmicInsight: false, ionianBoots: false });
+  for (const lane of TRACKER_LANES) eq(def.lanes[lane], { spells: lane === 'JUNGLE' ? ['闪现', '惩戒'] : ['闪现', '引燃'], cosmicInsight: false, ionianBoots: false });
+  eq(normalizeTrackerConfig({ lanes: { JUNGLE: { spells: ['闪现', '引燃'] } } }).lanes.JUNGLE.spells, ['闪现', '惩戒'], '旧版统一默认「闪现+引燃」在打野位迁移为「闪现+惩戒」');
+  eq(normalizeTrackerConfig({ lanes: { TOP: { spells: ['闪现', '引燃'] } } }).lanes.TOP.spells, ['闪现', '引燃']);
+  eq(normalizeTrackerConfig({ lanes: { JUNGLE: { spells: ['引燃', '传送'] } } }).lanes.JUNGLE.spells, ['引燃', '传送'], '非旧默认的自定义保持不变');
   eq(normalizeTrackerConfig(null).scale, 1);
   eq(normalizeTrackerConfig('garbage').scale, 1);
   eq(normalizeTrackerConfig({ scale: 5 }).scale, 1.5, '上限夹取 1.5');
@@ -178,6 +184,20 @@ await test('buildTrackerModel：优先使用敌方携带的召唤师技能（obs
   assert(top.spells.every(s => s.observed), 'observed 标记用于禁用技能下拉');
   const mid = model.lanes.find(l => l.lane === 'MIDDLE');
   eq(mid.spells.map(s => s.spellKey), ['引燃', '闪现'], '阿狸：上格=第一个技能（引燃），下格=闪现');
+  const jg = model.lanes.find(l => l.lane === 'JUNGLE');
+  eq(jg.spells.map(s => s.spellKey), ['闪现', '惩戒'], '李青观测到两个相同技能（重复）时不采信，打野按默认「闪现+惩戒」显示');
+  assert(jg.spells.every(s => !s.observed), '重复观测应被丢弃');
+  const single = buildTrackerModel({
+    config: defaultTrackerConfig(),
+    snapshot: {
+      enemies: [makeEnemy('JUNGLE', 64, '李青')],
+      enemyWatch: [{ unitKey: '64', championId: 64, name: '李青', summoners: [{ kind: 'summoner', key: '惩戒', name: '惩戒', tracked: true }], abilities: [] }],
+    },
+    flash: null,
+  });
+  const jgSingle = single.lanes.find(l => l.lane === 'JUNGLE');
+  eq(jgSingle.spells.map(s => s.spellKey), ['惩戒', '闪现'], '只观测到一个技能时另一槽按分路默认补位且不重复');
+  assert(jgSingle.spells[0].observed && !jgSingle.spells[1].observed, '单槽观测标记正确');
   const noWatch = buildTrackerModel({
     config: normalizeTrackerConfig({ lanes: { BOTTOM: { spells: ['闪现', '治疗'] } } }),
     snapshot: { enemies: [makeEnemy('BOTTOM', 202, '烬')], enemyWatch: [] },

@@ -4,8 +4,30 @@
  * 区别在于：核心路线、鞋子、起手装、符文、召唤师技能全部直接取自 OP.GG 归一化结果 build，
  * 不再经过知识驱动出装引擎（build-engine / recommendLoadout）二次改写。
  */
-const ROLE_NAMES = { top: '上单', jungle: '打野', mid: '中单', adc: '下路', support: '辅助' };
-const roleKeyOf = role => (ROLE_NAMES[role] ? role : 'adc');
+export const ROLE_NAMES = Object.freeze({ top: '上单', jungle: '打野', mid: '中单', adc: '下路', support: '辅助' });
+export function roleKeyOf(role) {
+  const key = String(role ?? '').trim().toLowerCase();
+  return ROLE_NAMES[key] ? key : 'adc';
+}
+const LIVE_POSITION_ROLE = Object.freeze({
+  TOP: 'top', JUNGLE: 'jungle', MID: 'mid', MIDDLE: 'mid',
+  BOTTOM: 'adc', BOT: 'adc', ADC: 'adc', UTILITY: 'support', SUPPORT: 'support',
+});
+/** 官方 Live Client 位置 → 本模块角色 key；未知位置返回空字符串。 */
+export function roleFromLivePosition(position) {
+  return LIVE_POSITION_ROLE[String(position ?? '').trim().toUpperCase()] || '';
+}
+const CHAMPION_ROLE_TAGS = [['辅助', 'support'], ['射手', 'adc'], ['法师', 'mid'], ['刺客', 'mid'], ['战士', 'top'], ['坦克', 'top']];
+/** 拿不到官方位置时，按英雄资料库的职业标签给出默认角色（辅助英雄优先辅助，其次射手/法师/刺客/战士/坦克）。 */
+export function defaultRoleForChampion(ctx, championId) {
+  const c = ctx?.champsById?.get?.(String(championId ?? ''));
+  const roles = Array.isArray(c?.roles) ? c.roles : [];
+  for (const role of roles) {
+    const hit = CHAMPION_ROLE_TAGS.find(([tag]) => String(role).includes(tag));
+    if (hit) return hit[1];
+  }
+  return 'adc';
+}
 const pct = value => `${Math.round((Number(value) || 0) * 100)}%`;
 const num = value => (Number.isFinite(Number(value)) ? Number(value) : 0);
 
@@ -186,8 +208,11 @@ function resolveChampion(ctx, ...candidates) {
   return null;
 }
 
-/** 从 Live Client 原始快照中提取「本局自己」的英雄与位置（用于预取 OP.GG 出装）。拿不到返回 null。 */
-export function liveRecommendationKey(raw, ctx, role = 'adc') {
+/**
+ * 从 Live Client 原始快照中提取「本局自己」的英雄与位置（用于预取 OP.GG 出装）。拿不到返回 null。
+ * 位置优先级：十人名单里自己（或 activePlayer）的 position/teamPosition → 显式 fallbackRole → 英雄职业标签 → adc。
+ */
+export function liveRecommendationKey(raw, ctx, fallbackRole) {
   const active = raw?.activePlayer ?? {};
   const players = Array.isArray(raw?.allPlayers) ? raw.allPlayers : [];
   const namesOf = p => [p?.summonerName, p?.riotIdGameName, p?.riotId, p?.riotIdFull, p?.rawSummonerName].filter(Boolean).map(v => String(v).toLowerCase());
@@ -203,5 +228,10 @@ export function liveRecommendationKey(raw, ctx, role = 'adc') {
   if (!pick) return null;
   const champ = resolveChampion(ctx, pick.rawChampionName, pick.championName, pick.apiId, pick.id, active.rawChampionName, active.championName);
   if (!champ?.id) return null;
-  return { championId: Number(champ.id), role: roleKeyOf(role) };
+  const position = pick.position ?? pick.teamPosition ?? pick.individualPosition
+    ?? active.position ?? active.teamPosition ?? active.individualPosition;
+  const fallbackKey = String(fallbackRole ?? '').trim().toLowerCase();
+  const role = roleFromLivePosition(position)
+    || (ROLE_NAMES[fallbackKey] ? fallbackKey : defaultRoleForChampion(ctx, champ.id));
+  return { championId: Number(champ.id), role };
 }

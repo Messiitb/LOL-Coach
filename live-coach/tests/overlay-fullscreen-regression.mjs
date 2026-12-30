@@ -34,8 +34,8 @@ check('C# 用用户游戏商店键的按下沿开商店、Esc 关闭、按住 Ta
 check('C# 保留原有点击穿透样式且浮层不需要激活', desktop.includes('0x00000020 | 0x00000080 | 0x08000000 | 0x00080000') && desktop.includes('ShowWithoutActivation'));
 check('app 已移除常驻简报按钮与 toggle-hud 协议，且不再走画中画', !app.includes('hudPopoutBtn') && !app.includes("postMessage('toggle-hud')") && !app.includes('documentPictureInPicture'));
 check('主页面 HUD 开关说明所有局内 HUD 一张透明浮层', app.includes('所有局内 HUD 都在游戏画面上的一张透明浮层里'));
-check('版本号统一为 3.1', server.includes("const APP_VERSION = '3.3';") && indexHtml.includes('<b>v3.3</b>') && desktop.includes('ExpectedVersion = "3.3"'));
-check('三份 README 与代码版本同步到 3.1', liveReadme.includes('版本：3.3') && liveReadme.includes('同一张透明浮层') && rootReadme.includes('v3.3') && rootReadme.includes('同一张透明浮层') && desktopReadme.includes('（v3.3）') && desktopReadme.includes('一张透明浮层'));
+check('版本号统一为 3.1', server.includes("const APP_VERSION = '3.3.1';") && indexHtml.includes('<b>v3.3.1</b>') && desktop.includes('ExpectedVersion = "3.3.1"'));
+check('三份 README 与代码版本同步到 3.1', liveReadme.includes('版本：3.3.1') && liveReadme.includes('同一张透明浮层') && rootReadme.includes('v3.3.1') && rootReadme.includes('同一张透明浮层') && desktopReadme.includes('（v3.3.1）') && desktopReadme.includes('一张透明浮层'));
 check('v2.1 截图在 docs 中', ['preview-v2.1-overlay-hud.png', 'preview-v2.1-overlay-shop.png', 'preview-v2.1-overlay-economy.png', 'preview-v2.1-overlay-brief.png'].every(f => fs.existsSync(new URL('../docs/' + f, import.meta.url))));
 
 

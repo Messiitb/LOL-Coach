@@ -11,6 +11,7 @@ import { buildItemProgression } from '../src/item-progression.mjs';
 import {
   opggRecFromEntry, buildOpggRecommendation, kickChampionRecommendation,
   ensureChampionRecommendation, liveRecommendationKey,
+  roleFromLivePosition, defaultRoleForChampion,
 } from '../src/opgg-loadout.mjs';
 import {
   itemArmorValue, estimateEnemyArmor, buildShopAdviceWithOpgg,
@@ -168,6 +169,28 @@ const result = { myAdc: jinx };
   eq(liveRecommendationKey(rawRawOnly, ctx, 'jungle'), { championId: 64, role: 'jungle' }, 'rawChampionName 可解析国际服英雄与位置参数');
   eq(liveRecommendationKey({ activePlayer: {}, allPlayers: [] }, ctx, 'adc'), null, '无自己英雄信息时返回 null');
   eq(liveRecommendationKey({ activePlayer: { summonerName: 'x' }, allPlayers: [{ summonerName: 'x', championName: '不存在的英雄', rawChampionName: 'game_character_displayname_Nope' }] }, ctx, 'adc'), null, '未知英雄返回 null');
+
+  // 位置 → 角色：必须按本局自己的真实位置取 OP.GG 出装，不能再把所有人硬编码成 ADC。
+  eq(roleFromLivePosition('UTILITY'), 'support', 'LIVE 位置 UTILITY 映射为 support');
+  eq(roleFromLivePosition('BOTTOM'), 'adc', 'LIVE 位置 BOTTOM 映射为 adc');
+  eq(roleFromLivePosition('MIDDLE'), 'mid', 'LIVE 位置 MIDDLE 映射为 mid');
+  eq(roleFromLivePosition('JUNGLE'), 'jungle', 'LIVE 位置 JUNGLE 映射为 jungle');
+  eq(roleFromLivePosition('TOP'), 'top', 'LIVE 位置 TOP 映射为 top');
+  eq(roleFromLivePosition(''), '', '未知位置返回空字符串');
+  eq(defaultRoleForChampion(ctx, 412), 'support', '锤石无位置信息时按职业兜底为 support');
+  eq(defaultRoleForChampion(ctx, 222), 'adc', '金克丝无位置信息时按职业兜底为 adc');
+  const rawThreshSupport = {
+    activePlayer: { summonerName: 'Messiitb#22541', championName: '魂锁典狱长' },
+    allPlayers: [{ summonerName: 'Messiitb#22541', championName: '魂锁典狱长', rawChampionName: 'game_character_displayname_Thresh', team: 'CHAOS', position: 'UTILITY' }],
+  };
+  eq(liveRecommendationKey(rawThreshSupport, ctx), { championId: 412, role: 'support' }, '辅助锤石 UTILITY 位置解析为 support');
+  const rawThreshNoPos = { activePlayer: { championName: '魂锁典狱长', rawChampionName: 'game_character_displayname_Thresh' }, allPlayers: [{ championName: '魂锁典狱长', rawChampionName: 'game_character_displayname_Thresh', team: 'CHAOS' }] };
+  eq(liveRecommendationKey(rawThreshNoPos, ctx), { championId: 412, role: 'support' }, '无位置字段时按英雄职业给出 support');
+  const rawJinxSupport = {
+    activePlayer: { summonerName: '我', championName: '暴走萝莉' },
+    allPlayers: [{ summonerName: '我', championName: '暴走萝莉', rawChampionName: 'game_character_displayname_Jinx', team: 'ORDER', position: 'UTILITY' }],
+  };
+  eq(liveRecommendationKey(rawJinxSupport, ctx), { championId: 222, role: 'support' }, '真实位置优先于英雄职业：辅助位金克丝按 support 取数据');
 }
 
 // ---------- ③ 敌方护甲估算与排序修正 ----------
@@ -321,6 +344,52 @@ function equalAdviceCommon(adv) {
   ok(snapFb.rec?.build?.engine && snapFb.rec.build.engine !== 'opgg', '无 OP.GG 缓存时 rec 回退本地出装引擎');
 }
 
+// ---------- ⑤ 非 ADC 位置：辅助锤石必须拿 OP.GG SUPPORT 出装，而不是硬编码 ADC ----------
+{
+  const ctx3 = buildContext(dataset, builds, {});
+  ctx3.shop = shopData;
+  ctx3.ddragon = ddFake;
+  ctx3.opggBuilds = new Map([
+    ['412:support', entry({
+      championId: 412, position: 'SUPPORT',
+      stats: { play: 495764, winRate: 0.509977, pickRate: 0.130935, banRate: 0.109568 },
+      core: [{ ids: [3190, 3109, 3050], play: 12000, winRate: 0.53, pickRate: 0.4 }],
+      boots: [{ ids: [3009], play: 20000, winRate: 0.52, pickRate: 0.7 }],
+      starter: [{ ids: [2003, 2003], play: 30000, winRate: 0.5, pickRate: 0.9 }],
+    }, { championId: 412, role: 'support' })],
+    ['412:adc', entry({
+      championId: 412, position: 'ADC',
+      core: [{ ids: [6676, 3031, 3094], play: 3000, winRate: 0.5, pickRate: 0.3 }],
+      boots: [{ ids: [3006], play: 3000, winRate: 0.5, pickRate: 0.9 }],
+      starter: [{ ids: [1055, 2003], play: 3000, winRate: 0.5, pickRate: 0.9 }],
+    }, { championId: 412, role: 'adc' })],
+  ]);
+  const rawSupport = {
+    gameData: { gameTime: 900, gameMode: 'CLASSIC', mapNumber: 11 },
+    activePlayer: { summonerName: 'Messiitb#22541', championName: '锤石', currentGold: 1160, level: 14, championStats: { maxHealth: 3050, currentHealth: 0, maxMana: 806, mana: 610 }, items: [{ itemID: 3869, count: 1 }] },
+    allPlayers: [
+      { summonerName: 'Messiitb#22541', championName: '锤石', rawChampionName: 'game_character_displayname_Thresh', team: 'CHAOS', position: 'UTILITY', level: 14, items: [{ itemID: 3869, count: 1 }] },
+      { summonerName: '友下', championName: '金克丝', rawChampionName: 'game_character_displayname_Jinx', team: 'CHAOS', position: 'BOTTOM', level: 12, items: [] },
+      { summonerName: '敌下', championName: '皮城女警', rawChampionName: 'game_character_displayname_Caitlyn', team: 'ORDER', position: 'BOTTOM', level: 12, items: [] },
+      { summonerName: '敌辅', championName: '曙光女神', rawChampionName: 'game_character_displayname_Leona', team: 'ORDER', position: 'UTILITY', level: 10, items: [] },
+    ],
+    events: { Events: [] },
+  };
+  const snapSupport = normalizeLiveSnapshot(rawSupport, ctx3, { mode: 'live', nowMs: Date.now() });
+  eq(snapSupport.error, null, '辅助锤石快照无错误');
+  eq(snapSupport.own?.champion?.id, '412', '快照识别自己英雄为锤石 412');
+  eq(snapSupport.own?.position, 'UTILITY', '快照保留官方位置 UTILITY');
+  eq(snapSupport.rec?.role, 'support', '辅助锤石 rec.role 为 support，不再硬编码 adc');
+  eq(snapSupport.rec?.build?.planId, 'opgg-support', '辅助锤石 rec.build.planId 为 opgg-support');
+  eq(snapSupport.rec?.build?.core?.map(i => i.id), ['3190', '3109', '3050'], '辅助锤石核心出装来自 OP.GG SUPPORT 路线');
+  eq(snapSupport.shop?.source?.provider, 'opgg', '辅助锤石商店推荐来源为 OP.GG');
+  eq(snapSupport.shop?.build_path?.map(p => p.id), ['3190', '3109', '3050'], '辅助锤石商店路线使用 SUPPORT 核心而非 ADC 路线');
+  ok(!snapSupport.shop?.build_path?.some(p => ['6676', '3031', '3094'].includes(p.id)), '辅助锤石不会出现 ADC 专属装备');
+  ok(!String(snapSupport.shop?.note ?? '').includes('收集者'), '辅助锤石 note 不再提示 ADC 装备收集者');
+  eq(snapSupport.prep?.rec?.role, 'support', '辅助锤石赛前预案 rec.role 为 support');
+  eq(snapSupport.shop?.situation?.enemies?.length, 2, '辅助锤石商店护甲估算覆盖 2 名敌方下路/辅助');
+}
+
 {
   const shopJs = fs.readFileSync(new URL('../public/shop.js', import.meta.url), 'utf8');
   const overlayJs = fs.readFileSync(new URL('../public/overlay.js', import.meta.url), 'utf8');
@@ -335,7 +404,8 @@ function equalAdviceCommon(adv) {
   ok(decisionJs.includes('buildShopAdviceWithOpgg') && !decisionJs.includes('build-engine/'), 'decision-engine 接入 OP.GG 商店推荐且不依赖旧 build-engine');
   const serverJs = fs.readFileSync(new URL('../server.mjs', import.meta.url), 'utf8');
   ok(serverJs.includes('createOpggCache') && serverJs.includes('createDdragonCache') && serverJs.includes('kickLiveRecommendation'), 'server 接入 OP.GG 预取与 Data Dragon 缓存');
-  ok(serverJs.includes('ensureChampionRecommendation(ctx, ids[0]') && serverJs.includes("ensureChampionRecommendation(ctx, ids[0], 'adc', 4500)"), 'server /api/prep 预取 OP.GG 出装');
+  ok(serverJs.includes('ensureChampionRecommendation(ctx, ids[0], role, 4500)') && serverJs.includes('defaultRoleForChampion(ctx, ids[0])'), 'server /api/prep 按英雄职业或 role 参数预取 OP.GG 出装');
+  ok(serverJs.includes('kickChampionRecommendation(ctx, key.championId, key.role)') && !serverJs.includes("liveRecommendationKey(raw, ctx, 'adc')"), 'server 实时预取使用真实位置角色');
 }
 
 console.log(`\n${passed} PASS`);
