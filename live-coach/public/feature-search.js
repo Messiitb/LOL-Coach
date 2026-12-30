@@ -271,7 +271,7 @@
   add('settings-volume', '设置', '播报音量', '调节语音播报的音量大小', 'volume', 'yinliang bobo voice volume', '设置', settingsOpen('voice', { targets: ['#voiceVolumeRange'] }));
   add('settings-about', '设置', '关于我们', '软件版本与数据说明', 'info', 'guanyu about banben version', '设置', settingsOpen('about', { targets: ['.settings-pane-head'] }));
   add('settings-facts', '设置', '版本与数据说明', '查看软件版本与本机数据存放说明', 'info', 'banben shuju shuoming about version', '设置', settingsOpen('about', { targets: ['.settings-about', '.settings-facts'] }));
-  add('settings-update', '设置', '检查更新', '离线检查软件更新（读取本机更新清单，不联网）', 'refresh', 'jiancha gengxin check update banben about', '设置', settingsOpen('about', { targets: ['#settingsUpdateRow', '#settingsCheckUpdateBtn'] }));
+  add('settings-update', '设置', '检查更新', '桌面版联网检查 GitHub 最新发布并一键下载更新；浏览器版离线读取本机更新清单', 'refresh', 'jiancha gengxin check update banben about shengji github', '设置', settingsOpen('about', { targets: ['#settingsUpdateRow', '#settingsCheckUpdateBtn'] }));
 
   // 浮窗与悬浮层
   add('float-bp', '浮窗与悬浮层', '打开 BP 实时教练浮窗', '立即打开跟随选人的 BP 实时教练独立浮窗', 'popout', 'dakai bp xuanren fuchuang floating coach chuangkou', '执行', function () { openBpWindow(); });

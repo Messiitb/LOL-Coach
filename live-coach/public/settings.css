@@ -727,6 +727,77 @@ input[type="checkbox"].settings-switch:focus-visible,
   text-underline-offset: 3px;
 }
 
+.settings-update-meta {
+  margin: 0 0 6px;
+  color: var(--hx-muted);
+  font-size: 11.5px;
+}
+
+.settings-update-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.settings-update-install-btn {
+  min-width: 128px;
+  justify-content: center;
+}
+
+.settings-update-install-btn[disabled] {
+  opacity: .65;
+  cursor: default;
+}
+
+.settings-update-install-btn.is-loading > .ui-ic {
+  animation: settings-update-spin 1s linear infinite;
+}
+
+.settings-update-progress {
+  margin: -4px 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--hx-line);
+  border-radius: 2px;
+  background: var(--hx-panel-2);
+}
+
+.settings-update-bar {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--hx-line);
+}
+
+.settings-update-bar > span {
+  display: block;
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--hx-gold-fill, #E60012), var(--hx-gold, #FF4D55));
+  transition: width .25s ease;
+}
+
+.settings-update-bar.is-indeterminate > span {
+  width: 100%;
+  opacity: .55;
+  animation: settings-update-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes settings-update-indeterminate {
+  0%, 100% { opacity: .28; }
+  50% { opacity: .7; }
+}
+
+.settings-update-progress small {
+  display: block;
+  margin-top: 6px;
+  color: var(--hx-muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
 /* ---------- 语音设置 ---------- */
 .settings-voice-head h3 {
   margin: 0 0 4px;

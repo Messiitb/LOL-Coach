@@ -1,5 +1,5 @@
 // 运行：D:\LoL-ADC-Training\runtime\node.exe D:\LoL-ADC-Training\live-coach\tests\no-scrollbar-regression.mjs
-// v3.0：取消全部右侧滚动条，页面上下翻页只保留滚轮/触控板。
+// v3.1：取消全部右侧滚动条，页面上下翻页只保留滚轮/触控板。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -130,6 +130,6 @@ check('README 记录滚动条修订与 35 套测试',
   && readme.includes('tests/no-scrollbar-regression.mjs')
   && readme.includes('35 套'),
   'README 顶部未同步');
-check('版本号保持 3.0', readme.includes('版本：3.0') && !readme.includes('版本：2.19'));
+check('版本号保持 3.1', readme.includes('版本：3.1') && !readme.includes('版本：2.19'));
 
 console.log(`ALL PASS (${passed} checks)`);

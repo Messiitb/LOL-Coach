@@ -1,5 +1,5 @@
 // 运行：D:\LoL-ADC-Training\runtime\node.exe D:\LoL-ADC-Training\live-coach\tests\lol-assistant-regression.mjs
-// v3.0：LOL 助手仅保留状态条与 LOL 悬浮窗 / 只最小化游戏窗口快捷操作 + 独立 LOL 悬浮窗。
+// v3.1：LOL 助手仅保留状态条与 LOL 悬浮窗 / 只最小化游戏窗口快捷操作 + 独立 LOL 悬浮窗。
 import fs from 'node:fs';
 import {
   LOL_ASSISTANT_INFO, evaluatePlayer, parsePlayerStats, analyzeLiveGame,
@@ -56,10 +56,10 @@ check('LCU 取数白名单：选人/召唤师/对局历史，去掉未使用的�
 check('悬浮窗接入 LOL 助手：独立开关+顶部块+只读接口', overlay.includes("message === 'overlay-lol:1'") && overlay.includes("message === 'overlay-lol:0'") && overlay.includes('function lolTipHtml()') && overlay.includes("fetch('/api/lol-assistant'") && overlay.includes('ov-lol-tip'));
 check('LOL 助手页有 LOL 悬浮窗 / 只最小化游戏窗口按钮并走桌面消息桥', ['laOverlayBtn', 'laMinGameBtn', 'laOverlayState'].every(id => html.includes(`id="${id}"`)) && js.includes("postMessage('toggle-lol-overlay')") && js.includes("postMessage('minimize-game-window')") && js.includes("data.indexOf('lol-overlay:')") && js.includes("postMessage('lol-overlay-query')"));
 check('桌面宿主实现 lol 浮层开关、查询、状态回传与只最小化游戏窗口', desktop.includes('private bool _lolOverlayOpen;') && desktop.includes('case "toggle-lol-overlay":') && desktop.includes('case "lol-overlay-query":') && desktop.includes('case "minimize-game-window":') && desktop.includes('SendLolOverlayState()') && desktop.includes('"lol-overlay:" + (_lolOverlayOpen ? "1" : "0")') && desktop.includes('private void ToggleLolOverlay()') && desktop.includes('private void MinimizeGameWindow()') && desktop.includes('PostState(bool hud, bool shop, bool economy, bool lol)'));
-check('版本统一 3.0（server/index/lol/desktop）且文档同步', server.includes("const APP_VERSION = '3.0'") && index.includes('v3.0') && html.includes('v3.0') && desktop.includes('ExpectedVersion = "3.0"') && liveReadme.includes('版本：3.0') && rootReadme.includes('v3.0') && desktopReadme.includes('（v3.0）'));
+check('版本统一 3.1（server/index/lol/desktop）且文档同步', server.includes("const APP_VERSION = '3.1'") && index.includes('v3.1') && html.includes('v3.1') && desktop.includes('ExpectedVersion = "3.1"') && liveReadme.includes('版本：3.1') && rootReadme.includes('v3.1') && desktopReadme.includes('（v3.1）'));
 check('README 文档包含 LOL 助手 / 独立悬浮窗 / 只最小化游戏窗口说明', liveReadme.includes('07 LOL 助手') && liveReadme.includes('LOL 悬浮窗') && liveReadme.includes('只最小化游戏窗口') && rootReadme.includes('07 LOL 助手') && rootReadme.includes('只最小化游戏窗口') && desktopReadme.includes('toggle-lol-overlay') && desktopReadme.includes('minimize-game-window'));
 check('4 张 2.2 预览图存在', ['scout', 'live', 'adapters', 'mobile'].every(n => exists(`../docs/preview-v2.2-lol-assistant-${n}.png`)));
-check('版本 3.0 不改动 2.1 全屏浮层六块与 2.1 核心边界', overlay.includes('gameOverlayRoot') && overlay.includes('ov-timers') && overlay.includes('ov-econ') && desktop.includes('GameOverlayForm') && html.includes('本地只读'));
+check('版本 3.1 不改动 2.1 全屏浮层六块与 2.1 核心边界', overlay.includes('gameOverlayRoot') && overlay.includes('ov-timers') && overlay.includes('ov-econ') && desktop.includes('GameOverlayForm') && html.includes('本地只读'));
 check('局内浮窗设置已迁到 LOL 助手页：总开关 / 五个逐块开关 / 独立浮窗入口与脚本', html.includes('id="laFloatSettings"') && html.includes('局内浮窗设置') && ['setOverlayEnabled', 'setFxBrief', 'setFxTimers', 'setFxAlerts', 'setFxShop', 'setFxEconomy', 'fxOpenBp', 'setLolOverlay', 'fxLolBadge', 'laFxToast'].every(id => html.includes(`id="${id}"`)) && html.includes('src="/floating-settings.js"') && read('../public/floating-settings.js').includes('window.LiveCoachSettings'));
 check('设置弹窗不再有浮窗设置页签，旧 ?settings=floating 跳转到 LOL 助手页', (() => { const ui = read('../public/settings-ui.js'); return !ui.includes("['floating', '浮窗设置']") && !ui.includes('function floatingHtml') && ui.includes("location.replace('/lol-assistant.html#laFloatSettings')"); })());
 check('功能搜索的浮窗设置入口改为在 LOL 助手页定位', featureSearch.includes('function assistantFloat(selector)') && featureSearch.includes("assistantFloat('#setOverlayEnabled')") && !featureSearch.includes("settingsOpen('floating'"));

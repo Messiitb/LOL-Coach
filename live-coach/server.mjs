@@ -48,7 +48,7 @@ const shopData = JSON.parse(await readFile(join(PUBLIC_DIR, 'assets/data/shop.js
 async function iconSet(sub) { try { return new Set((await readdir(join(PUBLIC_DIR, 'assets/build-icons', sub))).filter(x => x.endsWith('.png')).map(x => x.replace(/\.png$/, ''))); } catch { return new Set(); } }
 const ctx = buildContext(dataset, builds, { items: await iconSet('items'), runes: await iconSet('runes') });
 ctx.shop = shopData;
-const APP_VERSION = '3.0';
+const APP_VERSION = '3.1';
 const lcu = new LcuReadOnly(ctx);
 const lolAssistant = new LolAssistantService(ctx, lcu);
 const lolClient = new LolClientService(ctx, lcu);

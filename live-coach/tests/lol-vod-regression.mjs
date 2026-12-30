@@ -1,4 +1,4 @@
-// v3.0：VOD 复盘台（LoL-AI-Coach 本地内嵌）回归。
+// v3.1：VOD 复盘台（LoL-AI-Coach 本地内嵌）回归。
 // 验证本地副本、四区页面、接口、原 Python 脚本接入与工具状态；不写真实记录、不发外网。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,8 +48,8 @@ check('02 四区导航/四个面板/四区标题', ['frames', 'records', 'stats'
 // 03 主入口（教练中心已移除）
 check('03 主页面 03 VOD 入口，教练中心入口已移除', indexHtml.includes('id="tabLolVod"') && indexHtml.includes('href="/lol-vod.html"') && indexHtml.includes('03</span>VOD 复盘台') && !indexHtml.includes('tabCoachCenter'));
 
-// 04 版本 3.0 全链路
-check('04 版本 3.0 全链路同步', server.includes("const APP_VERSION = '3.0';") && indexHtml.includes('v3.0') && html.includes('v3.0') && desktop.includes('ExpectedVersion = "3.0"') && liveReadme.includes('版本：3.0') && rootReadme.includes('v3.0') && desktopReadme.includes('（v3.0）'));
+// 04 版本 3.1 全链路
+check('04 版本 3.1 全链路同步', server.includes("const APP_VERSION = '3.1';") && indexHtml.includes('v3.1') && html.includes('v3.1') && desktop.includes('ExpectedVersion = "3.1"') && liveReadme.includes('版本：3.1') && rootReadme.includes('v3.1') && desktopReadme.includes('（v3.1）'));
 
 // 05 原文方法文档未删减
 const vendorDocs = ['SKILL.md', 'references/video.md', 'references/coaching.md', 'references/records.md', 'references/reporting.md'].map((rel) => read(`vendor/lol-ai-coach/lol-vod-review/${rel}`));

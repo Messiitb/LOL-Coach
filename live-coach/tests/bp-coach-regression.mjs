@@ -121,7 +121,7 @@ ok(noEnemyBp.coach.candidates.length === 3, '无敌人信息仍能给出 3 个�
 ok(noEnemyBp.coach.candidates.every(c => !c.matchup?.good?.length && !c.matchup?.bad?.length), '未亮敌方时不捏造对位好打/难打');
 ok(noEnemyBp.coach.candidates.every(c => c.summonerSpells?.list?.length === 2 && c.runes?.keystone), '无敌人信息时候选仍附符文与双招');
 
-// 7. 推荐人选同时看“双方阵容 + 对线英雄”（3.0）：对线只取对位分路的已亮敌人，阵容结论写入每个候选
+// 7. 推荐人选同时看“双方阵容 + 对线英雄”（3.1）：对线只取对位分路的已亮敌人，阵容结论写入每个候选
 const laneNames = hoverBp.coach.compSummary.laneOpponents.map(x => x.name);
 eq(laneNames, ['凯特琳', '蕾欧娜'], '对线英雄只取对位分路（下路+辅助）已亮的敌人');
 ok(hoverBp.coach.candidates.every(c => c.compFit && typeof c.compFit.label === 'string' && c.compFit.label.length > 0 && c.compFit.label !== undefined), '每个候选都带整局阵容适配结论标签');
@@ -177,7 +177,7 @@ eq(topWaitBp.coach.myLane?.label, '上单', '上单等待对线英雄时仍识�
 eq(topWaitBp.coach.compSummary.laneOpponents, [], '对线英雄未亮时不拿别路敌人凑对位');
 ok(topWaitBp.coach.candidates.length === 3 && topWaitBp.coach.candidates.every(c => !c.matchup?.good?.length && !c.matchup?.bad?.length), '对线英雄未亮时不做对位好打/难打判断');
 
-// 9. 我是 ADC 且我方辅助已亮：三名候选按「与当前辅助的搭配度」优先（3.0 修订）
+// 9. 我是 ADC 且我方辅助已亮：三名候选按「与当前辅助的搭配度」优先（3.1 修订）
 function assistBp({ support = '', local = '', localPos = 'bottom', assigned = true, enemies = false, lockedLocal = false } = {}) {
   const myTeam = [
     ally(0, '奥恩', 'top'), ally(1, '', 'jungle'), ally(2, '', 'middle'),

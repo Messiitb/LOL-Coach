@@ -1,5 +1,5 @@
 // 运行：D:\LoL-ADC-Training\runtime\node.exe D:\LoL-ADC-Training\live-coach\tests\startup-animation-regression.mjs
-// v3.0：桌面启动加载界面使用 LOL Coach 透明 WebM 动画，只播放一次并停在最后一帧等待主界面就绪。
+// v3.1：桌面启动加载界面使用 LOL Coach 透明 WebM 动画，只播放一次并停在最后一帧等待主界面就绪。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,12 +121,12 @@ check('启动动画在屏幕中央的小透明窗播放，主窗口离屏隐藏�
   && /width:\s*100vw/.test(css) && /height:\s*100vh/.test(css)
   && !/58vw/.test(css) && !/58vh/.test(css),
   '缺少居中小透明启动窗、主窗口离屏隐藏、动画结束后恢复主窗口或缩小动画的逻辑');
-check('README 已记录启动动画与验证边界，版本号仍为 3.0',
+check('README 已记录启动动画与验证边界，版本号仍为 3.1',
   readmeTop.includes('启动动画') && readmeTop.includes('loading.html') && readmeTop.includes('停在最后一帧')
   && readmeTop.includes('startup-animation-regression')
   && readmeTop.includes('transparent.mov') && readmeTop.includes('小透明窗')
-  && desktop.includes('internal const string ExpectedVersion = "3.0";')
-  && readmeTop.includes('版本：3.0'),
+  && desktop.includes('internal const string ExpectedVersion = "3.1";')
+  && readmeTop.includes('版本：3.1'),
   'README 或版本号未同步');
 
 console.log('STARTUP_ANIMATION_REGRESSION ' + passed + '/' + passed + ' PASS');

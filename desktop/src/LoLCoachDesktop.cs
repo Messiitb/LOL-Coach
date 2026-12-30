@@ -1,15 +1,19 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -19,7 +23,8 @@ namespace LoLCoach.Desktop
     internal static class Program
     {
         internal const string AppTitle = "LOL Coach";
-    internal const string ExpectedVersion = "3.0";
+        internal const string ExpectedVersion = "3.1";
+        internal const string UpdateManifestUrl = "https://github.com/Messiitb/LOL-Coach/releases/latest/download/update.json";
         internal const string BaseUrl = "http://127.0.0.1:8768/";
         internal const string HudUrl = "http://127.0.0.1:8768/hud.html";
         internal const string OverlayUrl = "http://127.0.0.1:8768/overlay.html";
@@ -28,8 +33,13 @@ namespace LoLCoach.Desktop
         internal const string BpLanesUrl = "http://127.0.0.1:8768/?laneswin=1";
 
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
+            if (args != null && args.Length >= 2 && args[0] == "--update-selftest")
+            {
+                UpdateManager.RunSelfTest(args);
+                return;
+            }
             bool createdNew;
             using (var mutex = new Mutex(true, @"Local\LoLCoachDesktop.SingleInstance", out createdNew))
             {
@@ -76,6 +86,655 @@ namespace LoLCoach.Desktop
                 dir = Path.GetDirectoryName(dir);
             }
             return null;
+        }
+    }
+
+    internal sealed class UpdateInfo
+    {
+        internal string Version = "";
+        internal string Title = "";
+        internal readonly List<string> Notes = new List<string>();
+        internal string Url = "";
+        internal string Sha256 = "";
+        internal string PageUrl = "";
+        internal string PublishedAt = "";
+        internal long Size;
+    }
+
+    internal sealed class UpdateCheckOutcome
+    {
+        internal bool Ok;
+        internal string Error = "";
+        internal string ErrorCode = "";
+        internal UpdateInfo Info;
+        internal bool HasUpdate;
+        internal string CurrentVersion = Program.ExpectedVersion;
+    }
+
+    internal static class UpdateManager
+    {
+        internal static string ManifestUrl()
+        {
+            try
+            {
+                string env = Environment.GetEnvironmentVariable("LIVE_COACH_UPDATE_URL");
+                if (!string.IsNullOrEmpty(env) && env.Trim().Length > 0) return env.Trim();
+            }
+            catch { }
+            return Program.UpdateManifestUrl;
+        }
+
+        private static void EnsureTls()
+        {
+            try
+            {
+                ServicePointManager.SecurityProtocol = ServicePointManager.SecurityProtocol | SecurityProtocolType.Tls12;
+            }
+            catch { }
+        }
+
+        internal static int CompareVersions(string a, string b)
+        {
+            string[] pa = SplitVersion(a);
+            string[] pb = SplitVersion(b);
+            int n = Math.Max(pa.Length, pb.Length);
+            for (int i = 0; i < n; i++)
+            {
+                long x = i < pa.Length ? ParseVersionPart(pa[i]) : 0;
+                long y = i < pb.Length ? ParseVersionPart(pb[i]) : 0;
+                if (x != y) return x < y ? -1 : 1;
+            }
+            return 0;
+        }
+
+        private static string[] SplitVersion(string v)
+        {
+            if (v == null) return new string[0];
+            string s = v.Trim();
+            if (s.StartsWith("v", StringComparison.OrdinalIgnoreCase)) s = s.Substring(1);
+            return s.Split(new char[] { '.', '-', '+', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        private static long ParseVersionPart(string part)
+        {
+            long n = 0;
+            int i = 0;
+            while (i < part.Length && part[i] >= '0' && part[i] <= '9')
+            {
+                if (n < 100000000000L) n = n * 10 + (part[i] - '0');
+                i++;
+            }
+            return n;
+        }
+
+        internal static bool IsValidVersion(string v)
+        {
+            if (string.IsNullOrEmpty(v)) return false;
+            string s = v.Trim();
+            if (s.StartsWith("v", StringComparison.OrdinalIgnoreCase)) s = s.Substring(1);
+            if (s.Length == 0) return false;
+            bool digit = false;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                if (c >= '0' && c <= '9') { digit = true; continue; }
+                if (c == '.') continue;
+                return false;
+            }
+            return digit;
+        }
+
+        private static string GetStringValue(Dictionary<string, object> obj, string key)
+        {
+            object v;
+            if (!obj.TryGetValue(key, out v) || v == null) return "";
+            return Convert.ToString(v, CultureInfo.InvariantCulture) ?? "";
+        }
+
+        private static long GetLongValue(Dictionary<string, object> obj, string key)
+        {
+            object v;
+            if (!obj.TryGetValue(key, out v) || v == null) return 0;
+            try { return Convert.ToInt64(v, CultureInfo.InvariantCulture); }
+            catch { return 0; }
+        }
+
+        private static string NormalizeHttpUrl(string raw)
+        {
+            string s = (raw ?? "").Trim();
+            if (s.Length == 0) return "";
+            Uri uri;
+            if (!Uri.TryCreate(s, UriKind.Absolute, out uri)) return "";
+            if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) return "";
+            return uri.ToString();
+        }
+
+        private const string RepoPrefix = "https://github.com/Messiitb/LOL-Coach/";
+        private const string ReleaseDownloadPrefix = "https://github.com/Messiitb/LOL-Coach/releases/download/";
+
+        private static bool SameOrigin(string a, string b)
+        {
+            try
+            {
+                Uri ua = new Uri(a);
+                Uri ub = new Uri(b);
+                return string.Equals(ua.Scheme, ub.Scheme, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(ua.Host, ub.Host, StringComparison.OrdinalIgnoreCase)
+                    && ua.Port == ub.Port;
+            }
+            catch { return false; }
+        }
+
+        // 安装包下载地址必须来自官方 GitHub 仓库的 releases/download 路径；
+        // 仅当清单地址本身被覆盖（--update-selftest 或 LIVE_COACH_UPDATE_URL 本地调试）时放宽为与清单同源。
+        internal static bool IsTrustedDownloadUrl(string url, string manifestUrl)
+        {
+            string u = NormalizeHttpUrl(url);
+            if (u.Length == 0) return false;
+            string m = NormalizeHttpUrl(manifestUrl);
+            if (m.Length == 0) return false;
+            if (m.StartsWith(RepoPrefix, StringComparison.OrdinalIgnoreCase))
+                return u.StartsWith(ReleaseDownloadPrefix, StringComparison.OrdinalIgnoreCase);
+            return SameOrigin(u, m);
+        }
+
+        internal static bool IsTrustedPageUrl(string pageUrl, string manifestUrl)
+        {
+            string p = NormalizeHttpUrl(pageUrl);
+            if (p.Length == 0) return false;
+            string m = NormalizeHttpUrl(manifestUrl);
+            if (m.Length == 0) return false;
+            if (m.StartsWith(RepoPrefix, StringComparison.OrdinalIgnoreCase))
+                return p.StartsWith(RepoPrefix, StringComparison.OrdinalIgnoreCase);
+            return SameOrigin(p, m);
+        }
+
+        private static string DescribeNetError(Exception ex)
+        {
+            WebException wex = ex as WebException;
+            if (wex != null)
+            {
+                HttpWebResponse resp = wex.Response as HttpWebResponse;
+                if (resp != null && (int)resp.StatusCode == 404)
+                    return "更新服务器上还没有可用的更新清单（可能尚未发布新版本）。";
+                if (wex.Status == WebExceptionStatus.Timeout)
+                    return "连接更新服务器超时，请检查网络后重试。";
+                if (wex.Status == WebExceptionStatus.NameResolutionFailure ||
+                    wex.Status == WebExceptionStatus.ConnectFailure ||
+                    wex.Status == WebExceptionStatus.TrustFailure ||
+                    wex.Status == WebExceptionStatus.SecureChannelFailure)
+                    return "无法连接更新服务器（github.com），请检查网络或代理设置后重试。";
+                return "无法连接更新服务器（github.com），请检查网络后重试。";
+            }
+            return ex.Message;
+        }
+
+        private static string HttpGetText(string url, int timeoutMs)
+        {
+            EnsureTls();
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = "GET";
+            req.Timeout = timeoutMs;
+            req.ReadWriteTimeout = timeoutMs;
+            req.AllowAutoRedirect = true;
+            req.KeepAlive = false;
+            req.Proxy = null;
+            req.UserAgent = "LOLCoach/" + Program.ExpectedVersion + " (+https://github.com/Messiitb/LOL-Coach)";
+            req.Accept = "application/json, text/plain, */*";
+            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+            using (Stream stream = resp.GetResponseStream())
+            using (StreamReader sr = new StreamReader(stream, Encoding.UTF8))
+            {
+                return sr.ReadToEnd();
+            }
+        }
+
+        internal static UpdateInfo ParseManifest(string text, out string error)
+        {
+            error = "";
+            if (string.IsNullOrEmpty(text)) { error = "更新清单内容为空"; return null; }
+            Dictionary<string, object> obj = null;
+            try
+            {
+                JavaScriptSerializer ser = new JavaScriptSerializer();
+                ser.MaxJsonLength = 1024 * 1024;
+                obj = ser.DeserializeObject(text) as Dictionary<string, object>;
+            }
+            catch { error = "更新清单不是合法 JSON"; return null; }
+            if (obj == null) { error = "更新清单格式不正确"; return null; }
+            UpdateInfo info = new UpdateInfo();
+            info.Version = (GetStringValue(obj, "version") ?? "").Trim();
+            if (info.Version.StartsWith("v", StringComparison.OrdinalIgnoreCase)) info.Version = info.Version.Substring(1);
+            if (!IsValidVersion(info.Version)) { error = "更新清单缺少有效的版本号"; return null; }
+            info.Title = GetStringValue(obj, "title").Trim();
+            info.Url = NormalizeHttpUrl(GetStringValue(obj, "url"));
+            info.PageUrl = NormalizeHttpUrl(GetStringValue(obj, "pageUrl"));
+            if (info.PageUrl.Length == 0) info.PageUrl = NormalizeHttpUrl(GetStringValue(obj, "htmlUrl"));
+            info.Sha256 = GetStringValue(obj, "sha256").Trim().ToLowerInvariant();
+            if (info.Sha256.Length > 0 && !Regex.IsMatch(info.Sha256, "^[0-9a-f]{64}$")) info.Sha256 = "";
+            info.PublishedAt = GetStringValue(obj, "publishedAt").Trim();
+            info.Size = GetLongValue(obj, "size");
+            if (info.Size < 0) info.Size = 0;
+            object notesRaw = null;
+            obj.TryGetValue("notes", out notesRaw);
+            if (notesRaw != null)
+            {
+                string notesStr = notesRaw as string;
+                if (notesStr != null)
+                {
+                    string[] lines = notesStr.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+                    for (int i = 0; i < lines.Length && info.Notes.Count < 12; i++)
+                    {
+                        string line = lines[i].Trim();
+                        if (line.Length > 0) info.Notes.Add(line);
+                    }
+                }
+                else
+                {
+                    IEnumerable en = notesRaw as IEnumerable;
+                    if (en != null)
+                    {
+                        foreach (object item in en)
+                        {
+                            if (item == null) continue;
+                            string line = Convert.ToString(item, CultureInfo.InvariantCulture);
+                            if (line != null && line.Trim().Length > 0) info.Notes.Add(line.Trim());
+                            if (info.Notes.Count >= 12) break;
+                        }
+                    }
+                }
+            }
+            return info;
+        }
+
+        internal static UpdateCheckOutcome Check(string manifestUrl)
+        {
+            UpdateCheckOutcome outcome = new UpdateCheckOutcome();
+            outcome.CurrentVersion = Program.ExpectedVersion;
+            string normalized = NormalizeHttpUrl(manifestUrl);
+            if (normalized.Length == 0)
+            {
+                outcome.Ok = false;
+                outcome.ErrorCode = "UPDATE_MANIFEST_URL";
+                outcome.Error = "更新清单地址无效。";
+                return outcome;
+            }
+            try
+            {
+                string text = HttpGetText(normalized, 15000);
+                string perr;
+                UpdateInfo info = ParseManifest(text, out perr);
+                if (info == null)
+                {
+                    outcome.Ok = false;
+                    outcome.ErrorCode = "UPDATE_MANIFEST_INVALID";
+                    outcome.Error = perr;
+                    return outcome;
+                }
+                if (info.Url.Length > 0 && !IsTrustedDownloadUrl(info.Url, normalized))
+                    info.Url = "";
+                if (info.PageUrl.Length > 0 && !IsTrustedPageUrl(info.PageUrl, normalized))
+                    info.PageUrl = "";
+                outcome.Ok = true;
+                outcome.Info = info;
+                outcome.HasUpdate = CompareVersions(info.Version, Program.ExpectedVersion) > 0;
+                return outcome;
+            }
+            catch (Exception ex)
+            {
+                outcome.Ok = false;
+                outcome.ErrorCode = "UPDATE_NETWORK";
+                outcome.Error = DescribeNetError(ex);
+                return outcome;
+            }
+        }
+
+        internal static bool Download(string url, string destPath, long expectedSize, Action<long, long> onProgress, out string error)
+        {
+            error = "";
+            string normalized = NormalizeHttpUrl(url);
+            if (normalized.Length == 0) { error = "更新清单缺少有效的安装包下载地址。"; return false; }
+            string part = destPath + ".part";
+            try
+            {
+                string dir = Path.GetDirectoryName(destPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                if (File.Exists(part)) File.Delete(part);
+                EnsureTls();
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(normalized);
+                req.Method = "GET";
+                req.Timeout = 30000;
+                req.ReadWriteTimeout = 30000;
+                req.AllowAutoRedirect = true;
+                req.KeepAlive = false;
+                req.Proxy = null;
+                req.UserAgent = "LOLCoach/" + Program.ExpectedVersion + " (+https://github.com/Messiitb/LOL-Coach)";
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (Stream input = resp.GetResponseStream())
+                using (FileStream output = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    long total = resp.ContentLength > 0 ? resp.ContentLength : expectedSize;
+                    byte[] buffer = new byte[131072];
+                    long received = 0;
+                    DateTime lastReport = DateTime.MinValue;
+                    int n;
+                    while ((n = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        output.Write(buffer, 0, n);
+                        received += n;
+                        if (onProgress != null)
+                        {
+                            DateTime now = DateTime.UtcNow;
+                            if ((now - lastReport).TotalMilliseconds >= 250)
+                            {
+                                lastReport = now;
+                                onProgress(received, total);
+                            }
+                        }
+                    }
+                    if (onProgress != null) onProgress(received, total);
+                    if (expectedSize > 0 && received != expectedSize)
+                    {
+                        error = "下载的安装包大小与更新清单不一致（可能下载不完整），请重试。";
+                        output.Close();
+                        try { File.Delete(part); } catch { }
+                        return false;
+                    }
+                }
+                if (File.Exists(destPath)) File.Delete(destPath);
+                File.Move(part, destPath);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                try { if (File.Exists(part)) File.Delete(part); } catch { }
+                error = "下载更新失败：" + DescribeNetError(ex);
+                return false;
+            }
+        }
+
+        internal static bool VerifyFile(string path, long expectedSize, string expectedSha256, out string actualSha256, out string error)
+        {
+            actualSha256 = "";
+            error = "";
+            if (string.IsNullOrEmpty(expectedSha256) || !Regex.IsMatch(expectedSha256, "^[0-9a-fA-F]{64}$"))
+            {
+                error = "更新清单缺少有效的 SHA256 校验值，无法验证安装包。";
+                return false;
+            }
+            try
+            {
+                FileInfo fi = new FileInfo(path);
+                if (!fi.Exists) { error = "下载的安装包不存在。"; return false; }
+                if (expectedSize > 0 && fi.Length != expectedSize)
+                {
+                    error = "安装包大小与更新清单不一致，文件可能损坏。";
+                    return false;
+                }
+                using (SHA256 sha = SHA256.Create())
+                using (FileStream fs = File.OpenRead(path))
+                {
+                    byte[] hash = sha.ComputeHash(fs);
+                    StringBuilder sb = new StringBuilder(hash.Length * 2);
+                    for (int i = 0; i < hash.Length; i++) sb.Append(hash[i].ToString("x2", CultureInfo.InvariantCulture));
+                    actualSha256 = sb.ToString();
+                }
+                if (!string.Equals(actualSha256, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    error = "安装包 SHA256 校验失败，文件可能损坏或已被篡改，已停止更新。";
+                    return false;
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = "校验安装包失败：" + ex.Message;
+                return false;
+            }
+        }
+
+        internal static string ExtractAndLocate(string zipPath, string stagingDir, out string error)
+        {
+            error = "";
+            try
+            {
+                if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, true);
+                Directory.CreateDirectory(stagingDir);
+                using (ZipArchive archive = ZipFile.OpenRead(zipPath))
+                {
+                    foreach (ZipArchiveEntry entry in archive.Entries)
+                    {
+                        string name = (entry.FullName ?? "").Replace('\\', '/');
+                        if (name.Length == 0) continue;
+                        if (name.StartsWith("/", StringComparison.Ordinal) || name.Contains(":"))
+                        {
+                            error = "更新包包含不安全的路径：" + name;
+                            return null;
+                        }
+                        string[] segs = name.Split('/');
+                        for (int i = 0; i < segs.Length; i++)
+                        {
+                            if (segs[i] == "..")
+                            {
+                                error = "更新包包含不安全的路径：" + name;
+                                return null;
+                            }
+                        }
+                    }
+                }
+                ZipFile.ExtractToDirectory(zipPath, stagingDir);
+                string found = FindAppRoot(stagingDir, 0);
+                if (found == null)
+                {
+                    error = "更新包缺少必要的程序文件（runtime\\node.exe 与 live-coach\\server.mjs）。";
+                    return null;
+                }
+                return found;
+            }
+            catch (Exception ex)
+            {
+                error = "解压更新包失败：" + ex.Message;
+                return null;
+            }
+        }
+
+        private static string FindAppRoot(string dir, int depth)
+        {
+            if (depth > 3) return null;
+            try
+            {
+                if (File.Exists(Path.Combine(dir, "runtime\\node.exe")) &&
+                    File.Exists(Path.Combine(dir, "live-coach\\server.mjs")))
+                    return dir;
+                string[] subs = Directory.GetDirectories(dir);
+                for (int i = 0; i < subs.Length; i++)
+                {
+                    string found = FindAppRoot(subs[i], depth + 1);
+                    if (found != null) return found;
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private const string ApplyScriptSource =
+@"param([string]$Root, [string]$Stage, [string]$AppPid, [string]$RestartExe, [string]$Log, [string]$Zip)
+$ErrorActionPreference = 'Continue'
+function Write-Log([string]$m) { try { Add-Content -LiteralPath $Log -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $m) -Encoding UTF8 } catch {} }
+Write-Log ('updater start pid=' + $AppPid + ' root=' + $Root + ' stage=' + $Stage)
+$oldPid = 0
+try { $oldPid = [int]$AppPid } catch { $oldPid = 0 }
+if ($oldPid -gt 0) {
+  for ($i = 0; $i -lt 240; $i++) {
+    $p = Get-Process -Id $oldPid -ErrorAction SilentlyContinue
+    if (-not $p) { break }
+    Start-Sleep -Milliseconds 500
+  }
+}
+Write-Log 'old app exited'
+$rootPrefix = $Root.TrimEnd('\') + '\'
+try {
+  Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase) } | ForEach-Object {
+    try { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; Write-Log ('stopped helper pid=' + $_.ProcessId + ' ' + $_.Name) } catch {}
+  }
+} catch { Write-Log ('stop helpers warning: ' + $_.Exception.Message) }
+Start-Sleep -Milliseconds 900
+$exclude = @('live-coach-data', 'reports', 'lol-vod', 'downloads', 'dist', 'logs', '.git', '.agent-teams')
+$rc = 0
+try {
+  & robocopy.exe $Stage $Root /E /R:2 /W:1 /XD $exclude /NFL /NDL /NJH /NJS /NP | Out-Null
+  $rc = $LASTEXITCODE
+} catch { Write-Log ('robocopy error: ' + $_.Exception.Message); $rc = 16 }
+Write-Log ('robocopy rc=' + $rc)
+if ($rc -ge 8) {
+  Write-Log 'update copy failed; relaunching current version'
+  try { Start-Process -FilePath $RestartExe -WorkingDirectory $Root } catch { Write-Log ('relaunch failed: ' + $_.Exception.Message) }
+  exit 1
+}
+try {
+  $devDesktop = Join-Path $Root 'desktop'
+  if ((Test-Path -LiteralPath (Join-Path $devDesktop 'LoLCoach.exe')) -and (Test-Path -LiteralPath (Join-Path $Stage 'LoLCoach.exe'))) {
+    foreach ($f in @('LoLCoach.exe', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll')) {
+      $s = Join-Path $Stage $f
+      if (Test-Path -LiteralPath $s) { Copy-Item -LiteralPath $s -Destination (Join-Path $devDesktop $f) -Force }
+    }
+  }
+} catch { Write-Log ('dev desktop sync warning: ' + $_.Exception.Message) }
+try { if ($Zip -and (Test-Path -LiteralPath $Zip)) { Remove-Item -LiteralPath $Zip -Force -ErrorAction SilentlyContinue } } catch {}
+try { Remove-Item -LiteralPath $Stage -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+Write-Log ('update complete; launching ' + $RestartExe)
+try { Start-Process -FilePath $RestartExe -WorkingDirectory $Root } catch { Write-Log ('relaunch failed: ' + $_.Exception.Message) }
+exit 0
+";
+
+        internal static bool LaunchApply(string root, string stageAppRoot, int appPid, string restartExe, string zipPath, out string error)
+        {
+            error = "";
+            try
+            {
+                string updateDir = Path.Combine(root, "live-coach-data", "update");
+                Directory.CreateDirectory(updateDir);
+                string scriptPath = Path.Combine(updateDir, "apply-update.ps1");
+                string logPath = Path.Combine(updateDir, "update.log");
+                File.WriteAllText(scriptPath, ApplyScriptSource, new UTF8Encoding(false));
+                string ps = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell\\v1.0\\powershell.exe");
+                if (!File.Exists(ps)) ps = "powershell.exe";
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = ps;
+                psi.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + scriptPath + "\" -Root \"" + root.TrimEnd('\\') + "\" -Stage \"" + stageAppRoot.TrimEnd('\\') + "\" -AppPid " + appPid + " -RestartExe \"" + restartExe + "\" -Log \"" + logPath + "\" -Zip \"" + zipPath + "\"";
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.WorkingDirectory = root;
+                Process.Start(psi);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = "无法启动更新安装程序：" + ex.Message;
+                return false;
+            }
+        }
+
+        internal static void RunSelfTest(string[] args)
+        {
+            string outFile = args.Length >= 2 ? args[1] : "";
+            string manifest = args.Length >= 3 ? args[2] : ManifestUrl();
+            Dictionary<string, object> result = new Dictionary<string, object>();
+            result["ok"] = false;
+            result["manifestUrl"] = manifest;
+            result["currentVersion"] = Program.ExpectedVersion;
+            result["platform"] = "desktop";
+            try
+            {
+                UpdateCheckOutcome outcome = Check(manifest);
+                result["checkOk"] = outcome.Ok;
+                result["hasUpdate"] = outcome.Ok && outcome.HasUpdate;
+                result["online"] = true;
+                if (!outcome.Ok)
+                {
+                    result["error"] = outcome.Error;
+                    result["code"] = outcome.ErrorCode;
+                }
+                else
+                {
+                    UpdateInfo info = outcome.Info;
+                    result["latestVersion"] = info.Version;
+                    result["title"] = info.Title;
+                    result["notes"] = info.Notes.ToArray();
+                    result["size"] = info.Size;
+                    result["url"] = info.Url;
+                    result["pageUrl"] = info.PageUrl;
+                    result["sha256"] = info.Sha256;
+                    if (!outcome.HasUpdate)
+                    {
+                        result["ok"] = true;
+                    }
+                    else
+                    {
+                        string tmp = Path.Combine(Path.GetTempPath(), "LoLCoachUpdateSelfTest-" + Process.GetCurrentProcess().Id);
+                        string zip = Path.Combine(tmp, "package.zip");
+                        string downloadError = "";
+                        Action<long, long> progress = delegate(long received, long total)
+                        {
+                            result["lastReceived"] = received;
+                            result["lastTotal"] = total;
+                        };
+                        bool got = Download(info.Url, zip, info.Size, progress, out downloadError);
+                        result["downloaded"] = got;
+                        if (!got)
+                        {
+                            result["error"] = downloadError;
+                        }
+                        else
+                        {
+                            string actualHash = "";
+                            string verifyError = "";
+                            bool verified = VerifyFile(zip, info.Size, info.Sha256, out actualHash, out verifyError);
+                            result["verified"] = verified;
+                            result["actualSha256"] = actualHash;
+                            if (!verified)
+                            {
+                                result["error"] = verifyError;
+                            }
+                            else
+                            {
+                                string extractError = "";
+                                string stage = Path.Combine(tmp, "staging");
+                                string appRoot = ExtractAndLocate(zip, stage, out extractError);
+                                result["extracted"] = appRoot != null;
+                                if (appRoot == null)
+                                {
+                                    result["error"] = extractError;
+                                }
+                                else
+                                {
+                                    result["packageRoot"] = Path.GetFileName(appRoot.TrimEnd('\\'));
+                                    result["hasNode"] = File.Exists(Path.Combine(appRoot, "runtime\\node.exe"));
+                                    result["hasServer"] = File.Exists(Path.Combine(appRoot, "live-coach\\server.mjs"));
+                                    result["hasExe"] = File.Exists(Path.Combine(appRoot, "LoLCoach.exe"));
+                                    result["ok"] = true;
+                                }
+                            }
+                        }
+                        try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch { }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                result["ok"] = false;
+                result["error"] = ex.Message;
+            }
+            try
+            {
+                if (!string.IsNullOrEmpty(outFile))
+                {
+                    string dir = Path.GetDirectoryName(outFile);
+                    if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                    File.WriteAllText(outFile, new JavaScriptSerializer().Serialize(result), new UTF8Encoding(false));
+                }
+            }
+            catch { }
         }
     }
 
@@ -412,6 +1071,7 @@ namespace LoLCoach.Desktop
         private bool _hudPreference = true;
         private bool _closeToTray = true;
         private string _themeMode = "light";
+        private volatile bool _updateApplying;
 
         internal MainForm(string root)
         {
@@ -1049,6 +1709,12 @@ namespace LoLCoach.Desktop
                     break;
                 case "minimize-game-window":
                     MinimizeGameWindow();
+                    break;
+                case "update-check":
+                    RunUpdateCheck();
+                    break;
+                case "update-install":
+                    RunUpdateInstall();
                     break;
             }
         }
@@ -2180,6 +2846,174 @@ namespace LoLCoach.Desktop
                 _shopGameLinked = false;
                 Log("shop overlay closed by host");
             }
+        }
+
+        private void SendUpdateJson(Dictionary<string, object> payload)
+        {
+            if (payload == null) return;
+            string json;
+            try { json = new JavaScriptSerializer().Serialize(payload); }
+            catch { return; }
+            Action send = delegate
+            {
+                try
+                {
+                    if (!_closing && _webView != null && _webView.CoreWebView2 != null)
+                        _webView.CoreWebView2.PostWebMessageAsString(json);
+                }
+                catch { }
+            };
+            try
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                if (InvokeRequired) BeginInvoke(send); else send();
+            }
+            catch { }
+        }
+
+        private void SendUpdateStage(string stage, string message, int percent, long received, long total)
+        {
+            Dictionary<string, object> payload = new Dictionary<string, object>();
+            payload["kind"] = "update-progress";
+            payload["stage"] = stage;
+            payload["message"] = message;
+            payload["percent"] = percent;
+            payload["received"] = received;
+            payload["total"] = total;
+            SendUpdateJson(payload);
+        }
+
+        private void FailUpdate(string message)
+        {
+            _updateApplying = false;
+            Log("update failed: " + message);
+            Dictionary<string, object> payload = new Dictionary<string, object>();
+            payload["kind"] = "update-progress";
+            payload["stage"] = "error";
+            payload["message"] = message;
+            SendUpdateJson(payload);
+        }
+
+        private void RunUpdateCheck()
+        {
+            if (_updateApplying) return;
+            Log("update check requested");
+            string manifestUrl = UpdateManager.ManifestUrl();
+            Task.Run(delegate
+            {
+                UpdateCheckOutcome outcome = UpdateManager.Check(manifestUrl);
+                Dictionary<string, object> payload = new Dictionary<string, object>();
+                payload["kind"] = "update-result";
+                payload["ok"] = outcome.Ok;
+                payload["online"] = true;
+                payload["currentVersion"] = Program.ExpectedVersion;
+                payload["hasUpdate"] = outcome.Ok && outcome.HasUpdate;
+                payload["desktop"] = true;
+                if (!outcome.Ok)
+                {
+                    payload["latestVersion"] = "";
+                    payload["message"] = "检查更新失败：" + outcome.Error;
+                    payload["error"] = outcome.Error;
+                    payload["code"] = outcome.ErrorCode;
+                    Log("update check failed: " + outcome.Error);
+                }
+                else
+                {
+                    UpdateInfo info = outcome.Info;
+                    payload["latestVersion"] = info.Version;
+                    payload["title"] = info.Title;
+                    payload["notes"] = info.Notes.ToArray();
+                    payload["size"] = info.Size;
+                    payload["pageUrl"] = info.PageUrl;
+                    payload["publishedAt"] = info.PublishedAt;
+                    payload["message"] = outcome.HasUpdate
+                        ? ("发现新版本 v" + info.Version + "（当前 v" + Program.ExpectedVersion + "）")
+                        : ("当前已是最新版本 v" + Program.ExpectedVersion);
+                    Log("update check ok: latest=" + info.Version + " hasUpdate=" + (outcome.HasUpdate ? "1" : "0"));
+                }
+                SendUpdateJson(payload);
+            });
+        }
+
+        private void RunUpdateInstall()
+        {
+            if (_updateApplying) return;
+            _updateApplying = true;
+            Log("update install requested");
+            Task.Run(delegate
+            {
+                try
+                {
+                    SendUpdateStage("checking", "正在获取最新版本信息…", -1, 0, 0);
+                    UpdateCheckOutcome outcome = UpdateManager.Check(UpdateManager.ManifestUrl());
+                    if (!outcome.Ok) { FailUpdate(outcome.Error); return; }
+                    if (!outcome.HasUpdate)
+                    {
+                        FailUpdate("当前已是最新版本 v" + Program.ExpectedVersion + "，无需更新。");
+                        return;
+                    }
+                    UpdateInfo info = outcome.Info;
+                    if (string.IsNullOrEmpty(info.Url))
+                    {
+                        FailUpdate("更新清单缺少安装包下载地址，无法自动更新。");
+                        return;
+                    }
+                    if (string.IsNullOrEmpty(info.Sha256))
+                    {
+                        FailUpdate("更新清单缺少 SHA256 校验值，无法验证安装包，已停止更新。");
+                        return;
+                    }
+                    string updateDir = Path.Combine(_root, "live-coach-data", "update");
+                    Directory.CreateDirectory(updateDir);
+                    string zipPath = Path.Combine(updateDir, "download-v" + info.Version + ".zip");
+                    SendUpdateStage("downloading", "正在下载新版本 v" + info.Version + "…", 0, 0, info.Size);
+                    Action<long, long> progress = delegate(long received, long total)
+                    {
+                        int pct = total > 0 ? (int)Math.Min(100, received * 100 / total) : -1;
+                        SendUpdateStage("downloading", "正在下载新版本 v" + info.Version + "…", pct, received, total);
+                    };
+                    string downloadError = "";
+                    bool downloaded = UpdateManager.Download(info.Url, zipPath, info.Size, progress, out downloadError);
+                    if (!downloaded) { FailUpdate(downloadError); return; }
+                    SendUpdateStage("verifying", "下载完成，正在校验更新包（SHA256）…", 100, info.Size, info.Size);
+                    string actualHash = "";
+                    string verifyError = "";
+                    bool verified = UpdateManager.VerifyFile(zipPath, info.Size, info.Sha256, out actualHash, out verifyError);
+                    if (!verified) { FailUpdate(verifyError); return; }
+                    SendUpdateStage("extracting", "校验通过，正在解压更新包…", 100, info.Size, info.Size);
+                    string stagingDir = Path.Combine(updateDir, "staging-v" + info.Version);
+                    string extractError = "";
+                    string appRoot = UpdateManager.ExtractAndLocate(zipPath, stagingDir, out extractError);
+                    if (appRoot == null) { FailUpdate(extractError); return; }
+                    string restartExe = Application.ExecutablePath;
+                    int pid = Process.GetCurrentProcess().Id;
+                    string applyError = "";
+                    bool launched = UpdateManager.LaunchApply(_root, appRoot, pid, restartExe, zipPath, out applyError);
+                    if (!launched) { FailUpdate(applyError); return; }
+                    Log("update v" + info.Version + " staged at " + appRoot + "; restarting via apply-update.ps1");
+                    SendUpdateStage("installing", "下载并校验完成，正在安装并重启软件…", 100, info.Size, info.Size);
+                    try { Thread.Sleep(500); } catch { }
+                    try
+                    {
+                        BeginInvoke(new Action(delegate
+                        {
+                            _exiting = true;
+                            _updateApplying = false;
+                            try { Close(); } catch { try { Application.Exit(); } catch { } }
+                        }));
+                    }
+                    catch
+                    {
+                        _exiting = true;
+                        _updateApplying = false;
+                        try { Close(); } catch { }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    FailUpdate("更新过程出错：" + ex.Message);
+                }
+            });
         }
 
         private void StopOwnedServer()

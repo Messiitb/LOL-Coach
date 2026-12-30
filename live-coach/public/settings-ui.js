@@ -18,7 +18,7 @@
     ['about', '关于我们']
   ];
   var ICONS = { appearance: 'contrast', general: 'sliders', assistant: 'layers', voice: 'volume', about: 'info' };
-  var state = { tab: 'appearance', backdrop: null, modal: null, inline: false, resetPending: false, lastFocus: null, updateBusy: false };
+  var state = { tab: 'appearance', backdrop: null, modal: null, inline: false, resetPending: false, lastFocus: null, updateBusy: false, updateInstalling: false, updateAvailable: false, updateInfo: null };
 
   function pane(key, inner, active) {
     return '<section class="settings-pane' + (active ? ' is-active' : '') + '" data-settings-pane="' + key + '" id="settingsPane-' + key + '" role="tabpanel" aria-labelledby="settingsTab-' + key + '"' + (active ? '' : ' hidden') + '>\n' + inner + '\n</section>';
@@ -76,50 +76,155 @@
     ].join('\n');
   }
 
+  function desktopUpdateBridge() {
+    try {
+      return (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function' && typeof window.chrome.webview.addEventListener === 'function') ? window.chrome.webview : null;
+    } catch (e) { return null; }
+  }
+  var DESKTOP_UPDATE = !!desktopUpdateBridge();
+
   function aboutHtml() {
+    var idle = DESKTOP_UPDATE
+      ? '当前版本 v3.1 · 联网检查 GitHub 最新版本，可一键下载并更新'
+      : '当前版本 v3.1 · 离线检查本机更新清单，不联网';
     return [
       '<div class="settings-pane-head"><h3>关于我们</h3><p>LOL Coach · 本机只读的 ADC 对局教练</p></div>',
-      '<div class="settings-about"><div class="settings-about-mark" data-ui-icon="info" aria-hidden="true"></div><div><b>LOL Coach <span>v3.0</span></b><small>只读公开数据 · 数据与语音都在这台电脑上处理</small></div></div>',
-      '<div class="settings-row settings-update-row" id="settingsUpdateRow"><span class="settings-row-text"><b>软件更新</b><small id="settingsUpdateStatus" role="status" aria-live="polite">当前版本 v3.0 · 离线检查本机更新清单，不联网</small></span><button type="button" class="btn ghost settings-update-btn" id="settingsCheckUpdateBtn" data-ui-icon="refresh">检查更新</button></div>',
+      '<div class="settings-about"><div class="settings-about-mark" data-ui-icon="info" aria-hidden="true"></div><div><b>LOL Coach <span>v3.1</span></b><small>只读公开数据 · 数据与语音都在这台电脑上处理</small></div></div>',
+      '<div class="settings-row settings-update-row" id="settingsUpdateRow"><span class="settings-row-text"><b>软件更新</b><small id="settingsUpdateStatus" role="status" aria-live="polite">' + idle + '</small></span><button type="button" class="btn ghost settings-update-btn" id="settingsCheckUpdateBtn" data-ui-icon="refresh">检查更新</button></div>',
       '<div class="settings-update-result" id="settingsUpdateResult" hidden></div>',
+      '<div class="settings-update-progress" id="settingsUpdateProgress" hidden><div class="settings-update-bar" id="settingsUpdateBar" role="progressbar" aria-label="更新进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="settingsUpdateBarFill"></span></div><small id="settingsUpdateProgressText" aria-live="polite"></small></div>',
       '<p class="settings-about-text">从 BP、对线到复盘，只读取官方接口公开给玩家的本机数据与本机资料；不读内存、不读战争迷雾、不读取真实敌方冷却，不发送游戏指令、不碰键鼠。冷却计时、回线时间与经济参考值都是估算。</p>',
-      '<ul class="settings-facts"><li>离线语音包「御姐教练」120 句，可在「语音设置」启用、停用或逐句管理</li><li>版本号 v3.0</li><li>设置、复盘与语音文件只保存在这台电脑</li></ul>'
+      '<ul class="settings-facts"><li>离线语音包「御姐教练」120 句，可在「语音设置」启用、停用或逐句管理</li><li>版本号 v3.1</li><li>设置、复盘与语音文件只保存在这台电脑</li></ul>'
     ].join('\n');
   }
 
-  function clearUpdateResult() {
+  function updateEls() {
     var root = state.modal;
-    if (!root) return;
-    var result = root.querySelector('#settingsUpdateResult');
-    if (result) {
-      while (result.firstChild) result.removeChild(result.firstChild);
-      result.hidden = true;
+    if (!root) return null;
+    return {
+      btn: root.querySelector('#settingsCheckUpdateBtn'),
+      row: root.querySelector('#settingsUpdateRow'),
+      status: root.querySelector('#settingsUpdateStatus'),
+      result: root.querySelector('#settingsUpdateResult'),
+      install: root.querySelector('#settingsUpdateInstallBtn'),
+      progress: root.querySelector('#settingsUpdateProgress'),
+      bar: root.querySelector('#settingsUpdateBar'),
+      fill: root.querySelector('#settingsUpdateBarFill'),
+      progressText: root.querySelector('#settingsUpdateProgressText')
+    };
+  }
+
+  function formatBytes(n) {
+    n = Number(n);
+    if (!isFinite(n) || n <= 0) return '';
+    if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+    if (n >= 1024) return Math.round(n / 1024) + ' KB';
+    return Math.round(n) + ' B';
+  }
+
+  function setUpdateBusy(busy) {
+    state.updateBusy = !!busy;
+    var el = updateEls();
+    if (!el || !el.btn) return;
+    el.btn.disabled = !!busy;
+    if (busy) {
+      el.btn.classList.add('is-loading');
+      el.btn.setAttribute('aria-busy', 'true');
+    } else {
+      el.btn.classList.remove('is-loading');
+      el.btn.removeAttribute('aria-busy');
+    }
+    var ib = el.install || (el.result ? el.result.querySelector('#settingsUpdateInstallBtn') : null);
+    if (!ib) return;
+    ib.disabled = !!busy;
+    if (busy && state.updateInstalling) {
+      ib.classList.add('is-loading');
+      ib.setAttribute('aria-busy', 'true');
+      ib.textContent = '正在更新…';
+    } else {
+      ib.classList.remove('is-loading');
+      ib.removeAttribute('aria-busy');
+      ib.textContent = '立即更新';
     }
   }
 
+  function clearUpdateResult() {
+    var el = updateEls();
+    if (!el || !el.result) return;
+    while (el.result.firstChild) el.result.removeChild(el.result.firstChild);
+    el.result.hidden = true;
+  }
+
+  function setProgress(percent, text) {
+    var el = updateEls();
+    if (!el || !el.progress) return;
+    el.progress.hidden = false;
+    var pct = (typeof percent === 'number' && isFinite(percent)) ? Math.max(0, Math.min(100, Math.round(percent))) : -1;
+    if (el.bar) {
+      if (pct >= 0) el.bar.setAttribute('aria-valuenow', String(pct));
+      el.bar.classList.toggle('is-indeterminate', pct < 0);
+    }
+    if (el.fill) el.fill.style.width = (pct >= 0 ? pct : 100) + '%';
+    if (el.progressText) el.progressText.textContent = text || '';
+  }
+
+  function hideProgress() {
+    var el = updateEls();
+    if (!el || !el.progress) return;
+    el.progress.hidden = true;
+    if (el.fill) el.fill.style.width = '0%';
+    if (el.bar) {
+      el.bar.setAttribute('aria-valuenow', '0');
+      el.bar.classList.remove('is-indeterminate');
+    }
+    if (el.progressText) el.progressText.textContent = '';
+  }
+
   function renderUpdateResult(d) {
-    var root = state.modal;
-    if (!root) return;
-    var result = root.querySelector('#settingsUpdateResult');
-    if (!result) return;
+    var el = updateEls();
+    if (!el || !el.result) return;
+    var result = el.result;
     while (result.firstChild) result.removeChild(result.firstChild);
     if (!d || !d.hasUpdate) { result.hidden = true; return; }
     var title = document.createElement('p');
     title.className = 'settings-update-title';
     title.textContent = d.title || ('新版本 v' + (d.latestVersion || '') + ' 已发布');
     result.appendChild(title);
+    var metaParts = [];
+    if (d.publishedAt) metaParts.push('发布日期：' + String(d.publishedAt).slice(0, 10));
+    var sizeText = formatBytes(d.size);
+    if (sizeText) metaParts.push('安装包大小：' + sizeText);
+    if (metaParts.length) {
+      var meta = document.createElement('p');
+      meta.className = 'settings-update-meta';
+      meta.textContent = metaParts.join(' · ');
+      result.appendChild(meta);
+    }
     var notes = Array.isArray(d.notes) ? d.notes : [];
     if (notes.length) {
       var ul = document.createElement('ul');
       ul.className = 'settings-update-notes';
-      notes.slice(0, 8).forEach(function (n) {
+      notes.slice(0, 12).forEach(function (n) {
         var li = document.createElement('li');
         li.textContent = String(n);
         ul.appendChild(li);
       });
       result.appendChild(ul);
     }
-    if (d.url && /^https?:\/\//i.test(d.url)) {
+    if (d.desktop) {
+      var actions = document.createElement('div');
+      actions.className = 'settings-update-actions';
+      var install = document.createElement('button');
+      install.type = 'button';
+      install.className = 'btn settings-update-install-btn';
+      install.id = 'settingsUpdateInstallBtn';
+      install.setAttribute('data-ui-icon', 'download');
+      install.textContent = '立即更新';
+      install.addEventListener('click', runUpdateInstall);
+      actions.appendChild(install);
+      result.appendChild(actions);
+    } else if (d.url && /^https?:\/\//i.test(d.url)) {
       var link = document.createElement('a');
       link.className = 'settings-update-link';
       link.href = d.url;
@@ -132,19 +237,28 @@
   }
 
   function runUpdateCheck() {
-    var root = state.modal;
-    if (!root || state.updateBusy) return;
-    var btn = root.querySelector('#settingsCheckUpdateBtn');
-    var row = root.querySelector('#settingsUpdateRow');
-    var status = root.querySelector('#settingsUpdateStatus');
-    if (!btn || !row || !status) return;
-    state.updateBusy = true;
-    btn.disabled = true;
-    btn.classList.add('is-loading');
-    btn.setAttribute('aria-busy', 'true');
-    row.classList.remove('is-available', 'is-error');
+    var el = updateEls();
+    if (!el || !el.btn || !el.row || !el.status) return;
+    if (state.updateBusy) return;
+    state.updateAvailable = false;
+    state.updateInfo = null;
+    state.updateInstalling = false;
+    setUpdateBusy(true);
+    el.row.classList.remove('is-available', 'is-error');
     clearUpdateResult();
-    status.textContent = '正在检查更新…';
+    hideProgress();
+    el.status.textContent = '正在检查更新…';
+    var bridge = desktopUpdateBridge();
+    if (bridge) {
+      try {
+        bridge.postMessage('update-check');
+      } catch (e) {
+        setUpdateBusy(false);
+        el.row.classList.add('is-error');
+        el.status.textContent = '检查更新失败：' + ((e && e.message) || '无法连接桌面更新服务，请稍后重试');
+      }
+      return;
+    }
     fetch('/api/update/check', { method: 'POST', headers: { 'x-live-coach': '1' }, cache: 'no-store' })
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) { return { status: res.status, data: data || {} }; });
@@ -152,27 +266,143 @@
       .then(function (r) {
         var d = r.data || {};
         if (r.status !== 200 || !d.ok) throw new Error(d.message || '检查更新失败');
-        var cur = d.currentVersion || '3.0';
+        var cur = d.currentVersion || '3.1';
         if (d.hasUpdate) {
-          row.classList.add('is-available');
-          status.textContent = d.message || ('发现新版本 v' + (d.latestVersion || '') + '（当前 v' + cur + '）');
+          state.updateAvailable = true;
+          state.updateInfo = d;
+          el.row.classList.add('is-available');
+          el.status.textContent = d.message || ('发现新版本 v' + (d.latestVersion || '') + '（当前 v' + cur + '）');
           renderUpdateResult(d);
           flash('发现新版本 v' + (d.latestVersion || ''));
         } else {
-          status.textContent = d.message || ('当前已是最新版本 v' + cur);
+          el.status.textContent = d.message || ('当前已是最新版本 v' + cur);
           flash('当前已是最新版本');
         }
       })
       .catch(function (err) {
-        row.classList.add('is-error');
-        status.textContent = '检查更新失败：' + ((err && err.message) || '无法连接本机服务，请稍后重试');
+        el.row.classList.add('is-error');
+        el.status.textContent = '检查更新失败：' + ((err && err.message) || '无法连接本机服务，请稍后重试');
       })
       .then(function () {
-        state.updateBusy = false;
-        btn.disabled = false;
-        btn.classList.remove('is-loading');
-        btn.removeAttribute('aria-busy');
+        setUpdateBusy(false);
       });
+  }
+
+  function runUpdateInstall() {
+    var el = updateEls();
+    if (!el || state.updateBusy) return;
+    var bridge = desktopUpdateBridge();
+    if (!bridge) return;
+    state.updateInstalling = true;
+    if (el.row) el.row.classList.remove('is-available', 'is-error');
+    setUpdateBusy(true);
+    if (el.status) el.status.textContent = '准备更新…';
+    clearUpdateResult();
+    setProgress(-1, '正在准备更新…');
+    try {
+      bridge.postMessage('update-install');
+    } catch (e) {
+      state.updateInstalling = false;
+      hideProgress();
+      if (el.row) el.row.classList.add('is-error');
+      if (el.status) el.status.textContent = '更新失败：' + ((e && e.message) || '无法连接桌面更新服务，请稍后重试');
+      if (state.updateInfo) renderUpdateResult(state.updateInfo);
+      setUpdateBusy(false);
+    }
+  }
+
+  function handleDesktopUpdateResult(d) {
+    var el = updateEls();
+    if (!el) { state.updateInstalling = false; state.updateBusy = false; return; }
+    state.updateInstalling = false;
+    if (!el.row || !el.status) { setUpdateBusy(false); return; }
+    el.row.classList.remove('is-available', 'is-error');
+    hideProgress();
+    if (!d.ok) {
+      state.updateAvailable = false;
+      state.updateInfo = null;
+      clearUpdateResult();
+      setUpdateBusy(false);
+      el.row.classList.add('is-error');
+      el.status.textContent = d.message || ('检查更新失败：' + (d.error || '无法连接更新服务器，请检查网络后重试'));
+      return;
+    }
+    var cur = d.currentVersion || '3.1';
+    if (d.hasUpdate) {
+      state.updateAvailable = true;
+      state.updateInfo = d;
+      setUpdateBusy(false);
+      el.row.classList.add('is-available');
+      el.status.textContent = d.message || ('发现新版本 v' + (d.latestVersion || '') + '（当前 v' + cur + '）');
+      renderUpdateResult(d);
+      flash('发现新版本 v' + (d.latestVersion || ''));
+    } else {
+      state.updateAvailable = false;
+      state.updateInfo = null;
+      clearUpdateResult();
+      setUpdateBusy(false);
+      el.status.textContent = d.message || ('当前已是最新版本 v' + cur);
+      flash('当前已是最新版本');
+    }
+  }
+
+  function handleDesktopUpdateProgress(d) {
+    var el = updateEls();
+    if (!el) return;
+    var stage = String(d.stage || '');
+    if (stage === 'error') {
+      state.updateInstalling = false;
+      hideProgress();
+      if (el.row) {
+        el.row.classList.remove('is-available');
+        el.row.classList.add('is-error');
+      }
+      clearUpdateResult();
+      if (state.updateInfo) renderUpdateResult(state.updateInfo);
+      if (el.status) el.status.textContent = '更新失败：' + (d.message || '请稍后重试');
+      setUpdateBusy(false);
+      flash('更新失败');
+      return;
+    }
+    if (!state.updateInstalling) {
+      state.updateInstalling = true;
+      setUpdateBusy(true);
+    }
+    if (el.row) el.row.classList.remove('is-error');
+    var pct = (typeof d.percent === 'number') ? d.percent : -1;
+    var ver = (state.updateInfo && state.updateInfo.latestVersion) ? (' v' + state.updateInfo.latestVersion) : '';
+    if (stage === 'checking') {
+      if (el.status) el.status.textContent = '正在检查更新…';
+      setProgress(-1, d.message || '正在获取最新版本信息…');
+    } else if (stage === 'downloading') {
+      if (el.status) el.status.textContent = '正在下载新版本' + ver + (pct >= 0 ? '… ' + pct + '%' : '…');
+      var bytes = '';
+      if (d.total > 0 && d.received > 0) bytes = formatBytes(d.received) + ' / ' + formatBytes(d.total);
+      setProgress(pct, (d.message || '正在下载…') + (bytes ? ' ' + bytes : ''));
+    } else if (stage === 'verifying') {
+      if (el.status) el.status.textContent = '正在校验更新包（SHA256）…';
+      setProgress(100, d.message || '下载完成，正在校验更新包…');
+    } else if (stage === 'extracting') {
+      if (el.status) el.status.textContent = '正在解压更新包…';
+      setProgress(100, d.message || '正在解压更新包…');
+    } else if (stage === 'installing') {
+      if (el.status) el.status.textContent = '正在安装更新，软件即将自动重启…';
+      setProgress(100, d.message || '正在安装并重启软件…');
+    } else if (d.message) {
+      setProgress(pct, d.message);
+    }
+  }
+
+  function onDesktopUpdateMessage(event) {
+    var d = event && event.data;
+    if (d == null) return;
+    if (typeof d === 'string') {
+      if (d.charAt(0) !== '{') return;
+      try { d = JSON.parse(d); } catch (e) { return; }
+    }
+    if (!d || typeof d !== 'object' || typeof d.kind !== 'string') return;
+    if (d.kind === 'update-result') handleDesktopUpdateResult(d);
+    else if (d.kind === 'update-progress') handleDesktopUpdateProgress(d);
   }
 
   function buildModal(inline) {
@@ -475,6 +705,8 @@
       state.modal = state.backdrop.querySelector('.settings-modal');
     }
     bindControls(state.modal);
+    var updateBridge = desktopUpdateBridge();
+    if (updateBridge) { try { updateBridge.addEventListener('message', onDesktopUpdateMessage); } catch (e) {} }
     syncControls();
     S.onChange(function () { syncControls(); });
     var close = state.modal.querySelector('#settingsClose');

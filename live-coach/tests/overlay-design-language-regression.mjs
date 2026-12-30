@@ -1,5 +1,5 @@
 // 运行：D:\LoL-ADC-Training\runtime\node.exe D:\LoL-ADC-Training\live-coach\tests\overlay-design-language-regression.mjs
-// v3.0：局内浮窗（overlay / HUD 小窗 / 商店小窗）与主界面统一设计语言。
+// v3.1：局内浮窗（overlay / HUD 小窗 / 商店小窗）与主界面统一设计语言。
 // 只检查形态语言（圆角 / 胶囊 / 分层表面 / 字体），不要求改配色、DOM 或读取逻辑。
 import fs from 'node:fs';
 

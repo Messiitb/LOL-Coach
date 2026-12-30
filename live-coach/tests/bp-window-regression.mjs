@@ -1,5 +1,5 @@
 // 运行：runtime\node.exe live-coach\tests\bp-window-regression.mjs
-// 纯静态回归：v3.0 BP 侧栏浮窗（桌面宿主吸附客户端左缘 + 同源 ?bpwin=1 窄浮窗）。
+// 纯静态回归：v3.1 BP 侧栏浮窗（桌面宿主吸附客户端左缘 + 同源 ?bpwin=1 窄浮窗）。
 import fs from 'node:fs';
 
 const root = new URL('../../', import.meta.url);
@@ -37,34 +37,34 @@ check('独立窗改走 renderBpCompact 窄布局，对位分路窗走 renderBpLa
 check('窄布局含我方/敌方自动分路行与推定标注', app.includes('const rows = Array.isArray(bp.laneRows)') && app.includes('bpc-lane-row') && app.includes('敌方为推定 · 我方按客户端') && app.includes('bpc-own') && app.includes('bpc-cands'));
 check('窄布局样式含 312/420 自适应与小高度压缩', css.includes('.bpc-lane-row') && css.includes('@media (max-height: 760px)') && css.includes('@media (max-width: 360px)') && css.includes('body.bp-standalone #main'));
 check('lcu 读入分配位置并由 bp-lanes 推断敌方分路', lcu.includes("import { annotateBpLanes } from './bp-lanes.mjs';") && lcu.includes('assignedPosition: pos') && lcu.includes('annotateBpLanes(base, ctx)'));
-check('桌面宿主版本已同步到 3.0 且地址是 ?bpwin=1', desktop.includes('ExpectedVersion = "3.0"') && desktop.includes('BpUrl = "http://127.0.0.1:8768/?bpwin=1"'));
+check('桌面宿主版本已同步到 3.1 且地址是 ?bpwin=1', desktop.includes('ExpectedVersion = "3.1"') && desktop.includes('BpUrl = "http://127.0.0.1:8768/?bpwin=1"'));
 check('C# 接收 bp-window-show / bp-window-close 并调用 BpCoachForm', desktop.includes('case "bp-window-show":') && desktop.includes('case "bp-window-close":') && desktop.includes('new BpCoachForm(_env, Program.BpUrl)'));
 check('C# 窄浮窗：无边框、280×720、最窄 260×480、置顶不占任务栏', desktop.includes('Text = "LOL Coach · BP 实时教练"') && desktop.includes('TopMost = true;') && desktop.includes('FormBorderStyle = FormBorderStyle.None;') && desktop.includes('Width = 280;') && desktop.includes('Height = 720;') && desktop.includes('MinimumSize = new Size(260, 480);') && desktop.includes('ShowInTaskbar = false;') && desktop.includes('MinimizeBox = false;') && desktop.includes('MaximizeBox = false;'));
 check('C# 按客户端左侧空位自适应宽度并跟随高度', desktop.includes('private void SnapToLeagueClient()') && desktop.includes('int width = Math.Min(280, Math.Max(260, gap - 8));') && desktop.includes('int top = Math.Max(wa.Top, client.Top);') && desktop.includes('int height = Math.Min(client.Height, wa.Bottom - top);') && desktop.includes('_anchorTimer.Interval = 300;') && desktop.includes('_anchorTimer.Tick += delegate { SnapToLeagueClient(); };'));
 check('C# 找游戏客户端：枚举可见 LeagueClient 进程窗口，用 DWM 可见框并 fallback GetWindowRect', desktop.includes('TryFindLeagueClient') && desktop.includes('DwmGetWindowAttribute') && desktop.includes('EnumWindows') && desktop.includes('GetWindowThreadProcessId') && desktop.includes('processName.StartsWith("leagueclient")'));
 check('C# 再次打开会恢复最小化的独立窗', desktop.includes('_bp.WindowState == FormWindowState.Minimized') && desktop.includes('_bp.WindowState = FormWindowState.Normal;') && desktop.includes('_bp.Show();') && desktop.includes('_bp.Activate();') && desktop.includes('_bp.BringToFront();'));
 check('C# 独立窗只允许本机 URI；收到 close 消息关闭；FormClosed 清理引用', desktop.includes('if (!MainForm.IsLocalUri(ev.Uri)) ev.Cancel = true;') && desktop.includes('if (message == "bp-window-close")') && desktop.includes('b.FormClosed += OnBpClosed;'));
-check('桌面版本/主窗/三份文档已同步到 3.0', desktop.includes('3.0') && docs.includes('版本：3.0') && rootDocs.includes('v3.0') && desktopDocs.includes('（v3.0）'));
+check('桌面版本/主窗/三份文档已同步到 3.1', desktop.includes('3.1') && docs.includes('版本：3.1') && rootDocs.includes('v3.1') && desktopDocs.includes('（v3.1）'));
 check('README 仍保留 1.18 独立窗历史并新增 2.14 侧浮窗说明与验收', docs.includes('1.18.0 新增：**BP 实时教练独立窗口**') && docs.includes('2.14.0 新增：**BP 实时教练侧浮窗**') && docs.includes('2026-12-28 2.14.0 验收') && rootDocs.includes('BP 实时教练独立窗口（v1.18.0 新增）') && desktopDocs.includes('v1.18.0 新增「BP 实时教练」独立窗口') && desktopDocs.includes('v2.14.0：BP 独立窗改为侧浮窗'));
-check('server 页脚/版本与桌面期望一致', server.includes("APP_VERSION = '3.0'") && html.includes('v3.0') && desktop.includes('ExpectedVersion = "3.0"'));
+check('server 页脚/版本与桌面期望一致', server.includes("APP_VERSION = '3.1'") && html.includes('v3.1') && desktop.includes('ExpectedVersion = "3.1"'));
 check('docs 2.14 窄窗预览图在 docs 目录存在', ['preview-v2.14-bp-side-312.png', 'preview-v2.14-bp-side-420.png'].every(n => fs.existsSync(new URL('../docs/' + n, import.meta.url))));
 check('docs 1.18 三张历史预览仍保留', ['preview-v1.18-bp-standalone.png', 'preview-v1.18-bp-standalone-mobile.png', 'preview-v1.18-bp-window-entry.png'].every(n => fs.existsSync(new URL('../docs/' + n, import.meta.url))));
 
-// 3.0：BP 不再给“现在该做什么”，改为按双方阵容 + 对线英雄的“推荐人选”
+// 3.1：BP 不再给“现在该做什么”，改为按双方阵容 + 对线英雄的“推荐人选”
 check('主 BP 视图已删除「现在该干什么」区块与旧样式', !app.includes('现在该干什么') && !app.includes('bp-now') && !css.includes('.bp-now'));
 check('主 BP 视图为「推荐人选」：有辅助时按搭配优先、否则按双方阵容与对线英雄，候选带搭配/对位/阵容标签与依据', app.includes('按双方阵容与对线英雄${basisDetail') && app.includes('按当前辅助搭配优先') && app.includes('is-syn-') && app.includes('bp-candidates-grid') && app.includes('bp-cand-flag') && app.includes('const comp = c.compFit || {};') && app.includes('comp.label') && app.includes('bp-cand-flag is-comp-'));
 check('窄浮窗已删除「现在该做什么」区块与旧样式', !app.includes('bpc-now') && !css.includes('.bpc-now'));
 check('窄浮窗为「推荐人选」列表：有辅助时标题写按当前辅助搭配优先，逐候选展示搭配/对位/阵容标签与两行理由', app.includes('bpc-block bpc-cands bpc-recs') && app.includes('按双方阵容与对线英雄') && app.includes('按当前辅助搭配优先') && app.includes('is-syn-') && app.includes('bpc-rec-tag') && app.includes('bpc-rec-line') && app.includes('bpc-rec-basis') && css.includes('.bpc-recs') && css.includes('.bpc-rec-item') && css.includes('.bpc-rec-tag') && css.includes('.bpc-rec-line'));
 check('docs 2.18 新预览图在 docs 目录存在', ['preview-v2.18-bp-main-1386.png', 'preview-v2.18-bp-side-340.png'].every(n => fs.existsSync(new URL('../docs/' + n, import.meta.url))));
 
-// 3.0 修订：对线英雄按我方本局位置（assignedPosition）判定，而不是固定看敌方下路+辅助
+// 3.1 修订：对线英雄按我方本局位置（assignedPosition）判定，而不是固定看敌方下路+辅助
 const lanes = fs.readFileSync(new URL('../src/bp-lanes.mjs', import.meta.url), 'utf8');
 const bpCoach = fs.readFileSync(new URL('../src/bp-coach.mjs', import.meta.url), 'utf8');
 check('对线英雄判定跟随我方本局位置：位置解析与各位置范围集中在 bp-lanes', lanes.includes('export function resolveMyLane(bp)') && lanes.includes('export const MY_LANE_SCOPE') && lanes.includes('POSITION_TO_LANE') && lanes.includes('assignTeamLanes') && bpCoach.includes('resolveMyLane(bp)') && bpCoach.includes('myLane?.scope') && !bpCoach.includes("row?.key !== 'adc' && row?.key !== 'support'"));
 check('BP 教练输出 myLane，页面显示我方位置并对线英雄未亮时保守处理', bpCoach.includes('myLane: myLane ?') && bpCoach.includes('laneKnown && !laneFocused') && app.includes('coach.myLane') && app.includes('我方位置：') && app.includes('对线英雄未亮'));
 check('角色标签跟随客户端分配位置，不再写死「我的 ADC」', lcu.includes('我的 ${POS_ZH[pos] ??') && !lcu.includes("'我的 ADC'"));
 
-// 3.0 修订：我是 ADC 且我方辅助已亮时，三名候选人选按「与当前辅助的搭配度」优先
+// 3.1 修订：我是 ADC 且我方辅助已亮时，三名候选人选按「与当前辅助的搭配度」优先
 const synergy = fs.readFileSync(new URL('../src/bp-synergy.mjs', import.meta.url), 'utf8');
 check('辅助×ADC 搭配模块：透明规则表 + 经典搭档说明', synergy.includes('export function buildSynergy') && synergy.includes('export const ADC_TRAITS') && synergy.includes('SUPPORT_STYLES') && synergy.includes('SPECIAL') && synergy.includes('经典搭档'));
 check('BP 教练输出 assistSynergy：仅当本局是 ADC 且辅助已亮时启用，搭配分排在理由第一位', bpCoach.includes("from './bp-synergy.mjs'") && bpCoach.includes('assistSynergy') && bpCoach.includes('meIsAdc') && bpCoach.includes('useSynergy') && bpCoach.includes('buildSynergy(supportChamp, c)') && bpCoach.includes('synergy: synergy ?'));
@@ -93,6 +93,6 @@ check('窄浮窗锁定后只渲染攻略简要（bpc-guide）：已锁定英雄�
 check('syncBp 签名包含 myLane/assistSynergy 与 bans/banBasis/guide，位置、锁定与阵容变化会触发窄浮窗重绘', app.includes('bp?.coach?.myLane') && app.includes('bp?.coach?.assistSynergy') && app.includes('bp?.coach?.bans') && app.includes('bp?.coach?.banBasis') && app.includes('bp?.coach?.guide'));
 check('攻略简要与推荐禁用样式在 site-shell.css（bpc-guide/bpc-bans/行内图标），窄窗内容区仍铺满整窗', shellCss.includes('.bpc-bans') && shellCss.includes('.bpc-ban-item') && shellCss.includes('.bpc-guide') && shellCss.includes('.bpc-guide-tweak') && shellCss.includes('body.bp-standalone #bpOutput > .bpc-guide') && shellCss.includes('.bpc-guide .bpc-buildline em img'));
 check('BP 教练按本局位置输出 3 禁 + 3 选与锁定攻略：禁用按该位置 roleMeta 主流英雄的 weakCounters 汇总（排除已禁/已亮），位置未知退回全位置高选取；锁定时按该位置角色取加点/符文/双招/出装', bpCoach.includes('const ownLocked = Boolean(local?.locked || local?.championId)') && bpCoach.includes('weakCounters') && bpCoach.includes('roleMeta?.roles?.[roleKey]') && bpCoach.includes('const roleKey = myLane?.key') && bpCoach.includes('const shrunkWr = (win + 25) / (play + 50)') && bpCoach.includes('unavailable.has(String(c.id))') && bpCoach.includes('skillOrderFor(ownBase, roleKey)') && bpCoach.includes('buildRecommendation(analysis, ctx.builds, roleKey)') && bpCoach.includes("myRole: roleKey") && bpCoach.includes('laneTips') && bpCoach.includes('tweaks.push') && bpCoach.includes('bans: banList, banBasis, guide') && bpCoach.includes('对位样本：') && bpCoach.includes('版本高选取参考：') && bpCoach.includes('本位置主流参考：'));
-check('README 已记录 3.0 BP 浮窗推荐禁用与锁定攻略简要修订', docs.includes('推荐禁用') && docs.includes('已锁定英雄的攻略简要') && docs.includes('技能升级优先级'));
+check('README 已记录 3.1 BP 浮窗推荐禁用与锁定攻略简要修订', docs.includes('推荐禁用') && docs.includes('已锁定英雄的攻略简要') && docs.includes('技能升级优先级'));
 
 console.log(`ALL ${passed} PASS`);

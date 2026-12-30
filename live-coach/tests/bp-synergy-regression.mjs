@@ -1,5 +1,5 @@
 // 运行：runtime\node.exe live-coach\tests\bp-synergy-regression.mjs
-// BP 阶段辅助 × ADC 搭配规则回归（3.0 修订）：纯本地透明规则，不连接网络、不读实时胜率。
+// BP 阶段辅助 × ADC 搭配规则回归（3.1 修订）：纯本地透明规则，不连接网络、不读实时胜率。
 import fs from 'node:fs';
 import {
   ADC_TRAITS, adcTraits, buildSynergy, describeSupport, supportStyleLabel, supportStyles, synergyTier,

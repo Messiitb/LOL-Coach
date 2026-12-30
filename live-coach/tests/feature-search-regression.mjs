@@ -1,4 +1,4 @@
-// feature-search-regression.mjs — 顶栏全局功能搜索（设置按钮旁，3.0 修订，静态回归）
+// feature-search-regression.mjs — 顶栏全局功能搜索（设置按钮旁，3.1 修订，静态回归）
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,7 +89,7 @@ check('输入框聚焦态使用主题强调色与柔和光环', css.includes('--
 
 /* ---------- 既有约束保持不变 ---------- */
 check('首页仍保持精简（< 15500 字符）', index.length < 15500);
-check('版本号保持 3.0 不升版', server.includes("APP_VERSION = '3.0'") && index.includes('v3.0') && assistant.includes('v3.0') && vod.includes('v3.0'));
+check('版本号保持 3.1 不升版', server.includes("APP_VERSION = '3.1'") && index.includes('v3.1') && assistant.includes('v3.1') && vod.includes('v3.1'));
 check('不改动原有页面逻辑（app.mjs 仍以 voiceLabBtn 打开设置、设置页仍复用 voiceLabBackdrop）', app.includes("$('voiceLabBtn')") && app.includes('openVoiceLab') && settingsUi.includes("getElementById('voiceLabBackdrop')"));
 check('site-shell.css 仍保留顶栏三栏栅格与页面切换过渡', siteShellCss.includes('grid-template-columns') && siteShellCss.includes('.site-top-actions'));
 

@@ -1,6 +1,6 @@
 // 运行：runtime\node.exe live-coach\tests\coach-voice-regression.mjs
-// 纯静态回归：v3.0 起使用「御姐教练 · 本机离线语音包」（预合成 WAV），运行时不再依赖 VoiceStudio / VoxCPM；
-// v3.0 修订：语音设置界面支持管理多条本机离线语音（启用/停用、试听、导入、删除）。
+// 纯静态回归：v3.1 起使用「御姐教练 · 本机离线语音包」（预合成 WAV），运行时不再依赖 VoiceStudio / VoxCPM；
+// v3.1 修订：语音设置界面支持管理多条本机离线语音（启用/停用、试听、导入、删除）。
 import { existsSync, readFileSync } from 'node:fs';
 import {
   COACH_VOICE, COACH_VOICE_ID, COACH_VOICE_NAME, COACH_VOICE_BADGE, COACH_AUDITION_TEXT,
@@ -69,8 +69,8 @@ check('server 拒绝未知声线、提供语音管理接口并保留本机写请
 check('server /api/voice/say 返回离线包响应头并映射 VOX_NOT_IN_PACK=404', serverSource.includes("'X-Voice-Engine': 'voice-pack'") && serverSource.includes("'X-Voice-Cached': '1'") && serverSource.includes("code === 'VOX_NOT_IN_PACK' ? 404"));
 
 // 06 版本与删除清单
-check('版本统一到 3.0（server/主页面/LOL 助手/VOD/服务/桌面壳）', serverSource.includes("const APP_VERSION = '3.0';") && htmlSource.includes('v3.0') && read('../public/lol-assistant.html').includes('v3.0') && read('../public/lol-vod.html').includes('v3.0') && read('../src/lol-assistant-service.mjs').includes("version: '3.0'") && desktopSource.includes('ExpectedVersion = "3.0"'));
-check('三份 README 同步 v3.0 与离线语音包说明', liveReadme.includes('版本：3.0') && liveReadme.includes('离线语音包') && liveReadme.includes('御姐教练') && rootReadme.includes('v3.0') && desktopReadme.includes('v3.0'));
+check('版本统一到 3.1（server/主页面/LOL 助手/VOD/服务/桌面壳）', serverSource.includes("const APP_VERSION = '3.1';") && htmlSource.includes('v3.1') && read('../public/lol-assistant.html').includes('v3.1') && read('../public/lol-vod.html').includes('v3.1') && read('../src/lol-assistant-service.mjs').includes("version: '3.1'") && desktopSource.includes('ExpectedVersion = "3.1"'));
+check('三份 README 同步 v3.1 与离线语音包说明', liveReadme.includes('版本：3.1') && liveReadme.includes('离线语音包') && liveReadme.includes('御姐教练') && rootReadme.includes('v3.1') && desktopReadme.includes('v3.1'));
 check('旧 VoiceStudio 运行时文件/旧声线文件/旧测试已删除', !exists('../public/caitlyn-voice.mjs') && !exists('../src/voicestudio-voice.mjs') && !exists('../src/voice-bank.mjs') && !exists('../scripts/warm-voicestudio-cache.mjs') && !exists('./caitlyn-voice-regression.mjs') && !exists('./voicestudio-voice-regression.mjs'));
 check('新语音包生成/打包脚本与客户端文件存在', exists('../scripts/build-voice-pack.mjs') && exists('../scripts/package-voice-pack.mjs') && exists('../src/voice-pack.mjs') && exists('../src/voice-zip.mjs') && exists('../public/coach-voice-lines.mjs'));
 

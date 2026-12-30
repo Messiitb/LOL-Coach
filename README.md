@@ -4,7 +4,7 @@
 
 LOL Coach 是一款面向英雄联盟 ADC 玩家的本地对局辅助与复盘软件：选人阶段给 BP 建议，对线期读取屏幕信息给出提示，赛后用 VOD 复盘台生成报告。所有数据都在你自己的电脑上处理，不读内存、不碰键鼠、不发送游戏指令。
 
-当前版本：**v3.0** ｜ 平台：Windows 10 / 11 x64（需安装 WebView2 Runtime，Win11 自带） ｜ 安装包约 197 MB
+当前版本：**v3.1** ｜ 平台：Windows 10 / 11 x64（需安装 WebView2 Runtime，Win11 自带） ｜ 安装包约 198 MB
 
 ![LOL Coach 设置界面](live-coach/docs/preview-v3.0-settings-update-check.png)
 
@@ -15,6 +15,7 @@ LOL Coach 是一款面向英雄联盟 ADC 玩家的本地对局辅助与复盘�
 - **VOD 复盘台**：导入本地录屏，自动识别关键事件，生成可回看的复盘报告（时间轴 + 事件 + 建议）。
 - **离线语音教练**：默认「御姐教练」120 句离线语音包，可在设置里启用、停用或逐句管理。
 - **极简 Hextech 界面**：深色玻璃质感 + 正红点缀，设置（外观 / 常规 / 对局助手 / 语音 / 关于我们）集中管理。
+- **一键在线更新**：桌面版「设置 → 关于我们 → 检查更新」联网读取 GitHub Releases，发现新版本后点「立即更新」自动下载、校验 SHA256 并覆盖程序文件，保留个人数据。
 - **安全边界**：只读官方接口与玩家屏幕信息，不读内存、不读战争迷雾、不读真实敌方冷却，不发送游戏指令、不碰键鼠；冷却/回线时间与经济参考值均为估算。
 
 ## 下载与安装
@@ -38,8 +39,10 @@ LOL Coach 是一款面向英雄联盟 ADC 玩家的本地对局辅助与复盘�
   - `SHA256SUMS.txt`：安装包校验值
   - `update.json`：更新清单（版本号、标题、更新说明、下载地址、SHA256、文件大小、发布时间）
 - 应用内入口：**设置 → 关于我们 → 检查更新**。
-  - v3.0 的「检查更新」为离线清单检查（读取本机 `update.json` / `manifest.json`）。
-  - 基于 GitHub Releases 的联网检查、下载与安装为后续版本的更新器功能，接入后将直接从 `releases/latest/download/update.json` 读取清单并校验安装包 SHA256。
+  - v3.1 起桌面版（`LoLCoach.exe`）联网读取 `https://github.com/Messiitb/LOL-Coach/releases/latest/download/update.json`（HTTPS，跟随 302 跳转，15 秒超时），发现新版本后显示更新说明与 **「立即更新」** 按钮：桌面壳把安装包下载到 `live-coach-data/update/download-v<版本>.zip`，校验实际大小与 SHA256 后解压到 `live-coach-data/update/staging-v<版本>`（拒绝绝对路径、盘符与 `..` 路径穿越），再把应用脚本写到 `live-coach-data/update/apply-update.ps1` 并在窗口外重启自身、用 `robocopy /E` 覆盖程序文件后重新打开软件；日志写入 `live-coach-data/update/update.log`，个人数据目录 `live-coach-data/` 完整保留。
+  - 桌面壳只接受 `https://github.com/Messiitb/LOL-Coach/releases/download/` 前缀的安装包地址与本仓库的 `pageUrl`；可用环境变量 `LIVE_COACH_UPDATE_URL` 覆盖清单地址做本地测试（此时放宽为与清单同源）。`LoLCoach.exe --update-selftest <out.json> [manifestUrl]` 可无副作用自检。
+  - 浏览器直接打开 8768 时仍为离线清单检查（读取本机 `update.json` / `manifest.json`，不联网）。
+  - 更新包只替换程序文件；`live-coach-data/reports`、`lol-vod`、`downloads`、`dist`、`logs`、`.git`、`.agent-teams` 等目录不会被覆盖。
 - 发布新版本的步骤（维护者，使用 GitHub CLI）：
   1. 修改版本号（`live-coach/server.mjs` 的 `APP_VERSION`、桌面壳的 `ExpectedVersion` 等），提交并推送到 `main`；
   2. 执行一键发布脚本（自动重建发布包、生成 `dist/update.json` 与更新说明，并上传到 GitHub Releases）：
@@ -49,8 +52,8 @@ LOL Coach 是一款面向英雄联盟 ADC 玩家的本地对局辅助与复盘�
      ```
 
      脚本会创建标签 `vX.Y` 的 Release，上传 zip、`update.json`、`SHA256SUMS.txt`，并标记为 Latest。
-  3. 旧版本用户在应用内点击「检查更新」即可看到新版本与更新说明。
-  - `update.json` 字段：`version`、`title`、`notes`、`url`（安装包下载地址）、`sha256`、`size`、`publishedAt`。
+  3. 旧版本用户在应用内点击「检查更新」即可看到新版本，点击「立即更新」完成自动更新并重启。
+  - `update.json` 字段：`version`、`title`、`notes`、`url`（安装包下载地址）、`pageUrl`（Release 页面地址）、`sha256`、`size`、`publishedAt`。
 
 ## 仓库结构
 
@@ -86,7 +89,7 @@ LOL Coach 是一款面向英雄联盟 ADC 玩家的本地对局辅助与复盘�
 
 - 软件完全在本机运行；对局报告、语音文件、缓存均保存在 `live-coach-data/`，不随仓库分发。
 - 本仓库不包含任何账号、密钥或令牌。
-- 若后续启用在线更新检查，只会请求更新清单与安装包下载地址，不上传任何本机数据。
+- 桌面版只有在你点击「检查更新」或「立即更新」时才会访问 GitHub Releases（读取 update.json、下载安装包），不上传任何本机数据；浏览器版检查更新只读本机清单。
 
 ## 许可
 

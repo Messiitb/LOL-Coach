@@ -52,7 +52,7 @@ screen = coach.observeScreen({ lines: ['金克丝：对面治疗交了','金克�
 check('后续新文字仍可产生新建议', coach.feed.filter(x => x.category === 'screen').length === 5 && screen.lastSignals.some(s => s.type === 'enemy-summoner-heal'));
 screen = coach.stopScreen();
 check('停止后清空屏幕文字与活动状态', screen.active === false && screen.lines.length === 0 && screen.lastSignals.length === 0);
-// ===== 3.0 修订：聊天框「XX使用了YY」播报 → 自动启动对局计时（头像 + 技能图标 + 冷却倒计时） =====
+// ===== 3.1 修订：聊天框「XX使用了YY」播报 → 自动启动对局计时（头像 + 技能图标 + 冷却倒计时） =====
 const castOf = (line) => extractCastAnnouncements([line])[0] || null;
 check('播报解析：中文「使用了」+ 技能名', castOf('德莱厄斯使用了闪现')?.spell === '闪现' && castOf('德莱厄斯使用了闪现')?.left === '德莱厄斯');
 check('播报解析：带发送者/英雄前缀的播报仍能取出“谁使用了”', castOf('金克丝 (凯特琳): 德莱厄斯使用了闪现')?.spell === '闪现' && castOf('金克丝 (凯特琳): 德莱厄斯使用了闪现')?.left.endsWith('德莱厄斯'));

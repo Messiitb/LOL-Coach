@@ -76,6 +76,7 @@ $manifest = [ordered]@{
   title       = $title
   notes       = @($noteLines)
   url         = $downloadUrl
+  pageUrl     = "https://github.com/$Repo/releases/tag/$tag"
   sha256      = $hash
   size        = [int64]$item.Length
   publishedAt = $publishedAt
