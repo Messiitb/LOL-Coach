@@ -17,6 +17,7 @@ function check(name, ok) {
 const PUB = path.join(LC, 'public');
 const js = read(path.join(PUB, 'window-chrome.js'));
 const css = read(path.join(PUB, 'window-chrome.css'));
+const shellCss = read(path.join(PUB, 'site-shell.css'));
 const desktop = read(path.join(ROOT, 'desktop', 'src', 'LoLCoachDesktop.cs'));
 const server = read(path.join(LC, 'server.mjs'));
 const hexCss = read(path.join(PUB, 'hextech.css'));
@@ -54,7 +55,16 @@ check('resize 命中区只在真实桌面壳创建（预览不拦截页面边缘
 check('关闭按钮在预览无壳时不执行窗口动作', js.includes("if (preview && action === 'maximize') applyMaximized(!body.classList.contains('win-maximized'))") && js.includes("else if (action === 'close') send('window-close')"));
 check('window-chrome.css：作用域绑定 body.win-chrome-on（无 bpv 残留）', css.includes('body.win-chrome-on .topbar') && css.includes('body.win-chrome-on .cc-top') && css.includes('body.win-chrome-on .win-chrome') && !css.includes('bpv-header') && !css.includes('settings-entry-bpv') && !css.includes('win-chrome-page-bpv'));
 check('window-chrome.css：按钮 hover/active/focus-visible 与三色悬停态', css.includes('.win-chrome-btn:hover') && css.includes('.win-chrome-btn:focus-visible') && css.includes('.win-chrome-btn.win-chrome-close:hover') && css.includes('#E2463F') && css.includes('.win-chrome-btn.win-chrome-min:hover') && css.includes('.win-chrome-btn.win-chrome-max:hover'));
-check('window-chrome.css：三色圆点固定左上角，默认隐藏符号、悬停/聚焦浮现', css.includes('body.win-chrome-on .win-chrome') && css.includes('left: 16px;') && css.includes('top: 34px;') && css.includes('opacity: 0;') && css.includes('.win-chrome:hover .win-chrome-btn svg') && css.includes('.win-chrome-btn:focus-visible svg'));
+check('window-chrome.css：三色圆点固定左上角（方案 C top 18px），默认隐藏符号、悬停/聚焦浮现', css.includes('body.win-chrome-on .win-chrome') && css.includes('left: 16px;') && css.includes('top: 18px;') && css.includes('top: 34px;') && css.includes('opacity: 0;') && css.includes('.win-chrome:hover .win-chrome-btn svg') && css.includes('.win-chrome-btn:focus-visible svg'));
+check('site-shell.css：顶栏 Logo 去外框 B1（44×44 透明槽位 + 40px 纯准星 svg / 22px 字）', shellCss.includes('html body header.site-topbar .site-brand-mark') && shellCss.includes('width: 44px !important;') && shellCss.includes('height: 44px !important;') && shellCss.includes('width: 40px !important;') && shellCss.includes('height: 40px !important;') && shellCss.includes('border: 0 !important;') && shellCss.includes('background: transparent !important;') && shellCss.includes('box-shadow: none !important;') && !shellCss.includes('border-radius: 13px !important;') && shellCss.includes('font-size: 22px !important;'));
+const logoPages = {
+  'index.html': pages['index.html'],
+  'lol-assistant.html': pages['lol-assistant.html'],
+  'lol-vod.html': pages['lol-vod.html'],
+  'clean/index.html': read(path.join(PUB, 'clean', 'index.html')),
+};
+const logoSvgMatch = (h) => (h.match(/<span class="brand-mark site-brand-mark"[^>]*>(<svg[^>]*>[\s\S]*?<\/svg>)<\/span>/) || [])[1] || '';
+check('四页（01/02/03/04）顶栏 Logo SVG 均无内外两层框且用 --hx-ink 随深浅主题切换', Object.values(logoPages).length === 4 && Object.values(logoPages).every((h) => { const s = logoSvgMatch(h); return s.startsWith('<svg viewBox="64 64 384 384">') && !s.includes('<rect') && !s.includes('#F4EFE4') && !s.includes('fill="#000"') && s.includes('stroke="var(--hx-ink)"') && s.includes('fill="var(--hx-ink)"'); }));
 check('window-chrome.css：设置入口两页统一固定贴右上角（36px 圆形）', ['body.win-chrome-on .topbar .settings-icon-btn', 'body.win-chrome-on .cc-top .settings-entry'].every((s) => css.includes(s)) && css.includes('right: 16px;') && css.includes('width: 36px;') && css.includes('height: 36px;') && css.includes('font-size: 0;'));
 check('window-chrome.css：最大化时隐藏最大化图标/恢复图标按类切换', css.includes('body.win-chrome-on.win-maximized .win-chrome-btn .ic-max') && css.includes('body.win-chrome-on.win-maximized .win-chrome-btn .ic-restore') && css.includes('display: none'));
 check('window-chrome.css：resize 层 pointer-events none 外层 + 边角 auto + 8 个光标', css.includes('pointer-events: none;') && css.includes('pointer-events: auto;') && ['ns-resize', 'ew-resize', 'nwse-resize', 'nesw-resize'].every((c) => css.includes(c)) && css.includes('body.win-chrome-on.win-maximized .win-resize-zones'));
@@ -84,9 +94,9 @@ try {
 check('新 exe 内含 window-chrome 协议字符串（window-drag / window-resize: / window-maximize-toggle）', exeHasProto);
 check('server.mjs 无临时部署路由、desktop 目录无 staged 残留', !server.includes('/api/__win_shell') && !fs.existsSync(path.join(ROOT, 'desktop', 'LoLCoach.new.exe')));
 check('四份文档同步无边框 + 自绘标题栏修订', liveReadme.includes('自绘标题栏') && liveReadme.includes('window-chrome.js') && rootReadme.includes('无边框') && rootReadme.includes('window-chrome.js') && desktopReadme.includes('FormBorderStyle.None') && desktopReadme.includes('window-maximize-toggle') && desktopReadme.includes('0xE6E2EDF2') && handoff.includes('window-chrome.js') && handoff.includes('无边框'));
-check('四份文档保留 3.2 且无替换字符 U+FFFD', [liveReadme, rootReadme, desktopReadme, handoff].every((t) => t.includes('3.3.1') && !t.includes('\uFFFD')));
+check('四份文档保留 3.2 且无替换字符 U+FFFD', [liveReadme, rootReadme, desktopReadme, handoff].every((t) => t.includes('3.3.2') && !t.includes('\uFFFD')));
 check('window-glass 回归断言同步更新为新 tint', read(path.join(here, 'window-glass-regression.mjs')).includes('ApplyGlassBackdrop(this, 0xE6EDF6FA)'));
-check('版本号未升：server APP_VERSION = 3.1', server.includes("const APP_VERSION = '3.3.1'"));
+check('版本号未升：server APP_VERSION = 3.1', server.includes("const APP_VERSION = '3.3.2'"));
 
 if (fail) { console.log('FAIL WINDOW_CHROME_REGRESSION ' + pass + '/' + (pass + fail)); process.exit(1); }
 console.log('WINDOW_CHROME_REGRESSION ' + pass + '/' + (pass + fail) + ' PASS');

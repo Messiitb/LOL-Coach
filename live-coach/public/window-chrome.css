@@ -21,7 +21,7 @@ body.win-chrome-on .cc-top {
 /* ── 控制条：固定于左上角，不占标题栏流；右侧留给设置入口 ── */
 body.win-chrome-on .win-chrome {
   position: fixed;
-  top: 34px;
+  top: 18px;
   left: 16px;
   right: auto;
   transform: translateY(-50%);

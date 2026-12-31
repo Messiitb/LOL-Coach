@@ -7,10 +7,10 @@ import { buildItemProgression } from './item-progression.mjs';
 import { buildShopAdviceWithOpgg } from './shop-recommendation.mjs';
 
 /**
- * 装备进度推荐：
- * - 有 OP.GG 出装（options.opggEntry）时，核心路线/候选池取自 OP.GG，并按敌方护甲估算对护甲穿透成装提权，
- *   再用 LoL-desktop-overlay 的 Item Progression 逻辑算「下一件购买」（已拥有组件抵扣、够钱优先整件、不够钱先买组件）。
- * - 没有 OP.GG 数据时回退到原来的静态快照路线推演。
+ * 装备进度推荐（大件成装专用）：
+ * - 有 OP.GG 出装（options.opggEntry）时，在全量 15 套核心路线里按已出非鞋大件匹配锚定套，只显示未出大件成装（套内原顺序、不做属性权重改序）。
+ * - 没有 OP.GG 数据时回退本地静态核心路线，同样只推未出大件成装。
+ * - options.state 传入持久状态对象时，只在非鞋大件集合变化时重选锚定套，只买/卖小件不改顺序。
  */
 export function buildShopAdvisor(own, rec, shopData, options = {}) {
   if (options?.opggEntry) {
@@ -19,13 +19,15 @@ export function buildShopAdvisor(own, rec, shopData, options = {}) {
       if (advice) return advice;
     } catch { /* OP.GG 出装异常时回退到静态快照路线 */ }
   }
-  return buildItemProgression(own, rec, shopData);
+  return buildItemProgression(own, rec, shopData, options);
 }
 
 /** 将官方只读的召唤师技能、威胁技能整理成可手动记冷却的观察名单。 */
 export function buildEnemyWatch(enemies, builds) {
   const spells = Object.values(builds?.summonerSpells ?? {});
-  const alias = name => String(name ?? '').replace(/治疗术$/, '治疗').replace(/幽灵疾步$/, '疾跑');
+  // 旧译名与升级版技能名（实时接口里人机常带「原初惩戒」「解封的传送」）统一成规范名，便于匹配冷却/图标与计时。
+  const alias = name => String(name ?? '').replace(/治疗术$/, '治疗').replace(/幽灵疾步$/, '疾跑')
+    .replace(/^原初惩戒$/, '惩戒').replace(/^解封的传送$/, '传送');
   const spellFor = name => spells.find(s => alias(s.name) === alias(name) || s.name === name);
   return (enemies ?? []).map(enemy => {
     const summoners = (enemy.summoners ?? []).map(name => {
@@ -76,7 +78,7 @@ export function buildNowPlan(snapshot, { timers = {}, marks = [], now = Date.now
   const deadEnemies = (snapshot.enemies ?? []).filter(e => e.isDead);
   const deadAllies = (snapshot.allies ?? []).filter(a => a.isDead);
   const liveMarks = (marks ?? []).filter(m => m.remainingSec > 0);
-  // 装备进度：LoL-desktop-overlay 的 Item Progression Guide（核心路线 + 下一件购买）。
+  // 装备进度：只推未出大件成装（大件合成抵扣组件后差额）。
   const nextBuy = shop?.next_recommended_buy ?? null;
   const shopGold = Math.max(0, Math.floor(Number(shop?.currentGold ?? own.gold) || 0));
   const target = nextBuy ? {
@@ -86,12 +88,8 @@ export function buildNowPlan(snapshot, { timers = {}, marks = [], now = Date.now
     canAfford: (Number(nextBuy.gold_needed) || 0) <= 0,
     isCompletedItem: Boolean(nextBuy.is_completed_item),
   } : null;
-  const nextText = target ? (nextBuy.is_completed_item
-    ? `主线下一件「${target.name}」还差 ${target.remaining} 金。`
-    : `按装备进度下一件先买组件「${target.name}」，还差 ${target.remaining} 金。`) : '';
-  const buyText = target?.canAfford ? (nextBuy.is_completed_item
-    ? `你当前有 ${shopGold} 未花金币，已经够合成「${target.name}」。`
-    : `你当前有 ${shopGold} 未花金币，已经够买组件「${target.name}」。`) : '';
+  const nextText = target ? `下一件大件「${target.name}」还差 ${target.remaining} 金。` : '';
+  const buyText = target?.canAfford ? `你当前有 ${shopGold} 未花金币，已经够合成大件「${target.name}」。` : '';
   const focus = snapshot.enemies?.[0];
   const focusTip = focus?.threat?.keyPoint || '先数清能直接碰到你的敌方英雄，再决定站位。';
   const activeMark = liveMarks[0];

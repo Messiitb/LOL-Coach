@@ -7146,13 +7146,9 @@ body.hud-pip-body .hud-pip-empty p { margin: 8px 0 0; color: var(--hx-muted); fo
   .ft-lanes { grid-template-columns: 1fr; }
 }
 
-/* ===== v2.19 装备进度推荐（Item Progression）：主浮层与独立商店小窗统一深色卡片 ===== */
+/* ===== v2.19 装备进度推荐（未出大件路线）：主浮层与独立商店小窗统一深色卡片 ===== */
 .game-overlay-body .ov-shop .shop-progression,
 body.shop-body .shop-progression { color: var(--hx-ink); font-family: var(--hx-font-text); }
 .game-overlay-body .ov-shop .shop-prog-row,
 body.shop-body .shop-prog-row { border-radius: 12px; }
-.game-overlay-body .ov-shop .shop-prog-next,
-body.shop-body .shop-prog-next { border-radius: 14px; }
 body.shop-body .shop-shell.shop-progression { gap: 8px; }
-.game-overlay-body .ov-shop .shop-prog-note,
-body.shop-body .shop-prog-note { color: var(--hx-muted, #9fb3c8); font-family: var(--hx-font-text); }

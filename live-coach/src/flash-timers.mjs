@@ -56,17 +56,28 @@ export const SUMMONER_SPELLS = Object.freeze({
 });
 
 const SPELL_ALIASES = Object.freeze({
-  Flash: '闪现', flash: '闪现',
-  Cleanse: '净化', cleanse: '净化',
-  Barrier: '屏障', barrier: '屏障',
-  Exhaust: '虚弱', exhaust: '虚弱',
-  Heal: '治疗', heal: '治疗', '治疗术': '治疗',
-  Ignite: '引燃', ignite: '引燃',
-  Teleport: '传送', teleport: '传送',
-  Ghost: '疾跑', ghost: '疾跑', '幽灵疾步': '疾跑',
-  Smite: '惩戒', smite: '惩戒',
-  Clarity: '清晰术', clarity: '清晰术',
+  Flash: '闪现', flash: '闪现', SummonerFlash: '闪现',
+  Cleanse: '净化', cleanse: '净化', SummonerCleanse: '净化',
+  Barrier: '屏障', barrier: '屏障', SummonerBarrier: '屏障',
+  Exhaust: '虚弱', exhaust: '虚弱', SummonerExhaust: '虚弱',
+  Heal: '治疗', heal: '治疗', SummonerHeal: '治疗', '治疗术': '治疗',
+  Ignite: '引燃', ignite: '引燃', SummonerIgnite: '引燃',
+  Teleport: '传送', teleport: '传送', SummonerTeleport: '传送',
+  Ghost: '疾跑', ghost: '疾跑', SummonerGhost: '疾跑', '幽灵疾步': '疾跑',
+  Smite: '惩戒', smite: '惩戒', SummonerSmite: '惩戒',
+  Clarity: '清晰术', clarity: '清晰术', SummonerClarity: '清晰术',
+  // 实时接口里人机/升级版召唤师技能会带前缀（如「原初惩戒」「解封的传送」）。
+  '原初惩戒': '惩戒', '解封的传送': '传送', 'Unleashed Teleport': '传送', 'Primordial Smite': '惩戒',
 });
+
+/** 变体技能名（升级版/带前缀的本地化名或原始英文名）按关键词回退到规范名；长别名在前避免误匹配。 */
+const SPELL_KEYWORD_ALIASES = Object.freeze([
+  ['幽灵疾步', '疾跑'], ['治疗术', '治疗'], ['清晰术', '清晰术'],
+  ['闪现', '闪现'], ['引燃', '引燃'], ['点燃', '引燃'], ['治疗', '治疗'], ['传送', '传送'],
+  ['疾跑', '疾跑'], ['虚弱', '虚弱'], ['屏障', '屏障'], ['净化', '净化'], ['惩戒', '惩戒'],
+  ['teleport', '传送'], ['barrier', '屏障'], ['cleanse', '净化'], ['exhaust', '虚弱'], ['ignite', '引燃'],
+  ['clarity', '清晰术'], ['flash', '闪现'], ['ghost', '疾跑'], ['smite', '惩戒'], ['heal', '治疗'],
+]);
 
 /** 把召唤师技能名（中文规范名/英文别名/常见旧译名）规范化为中文名；未知返回原文。 */
 export function canonicalSpellName(value, fallback = '闪现') {
@@ -76,6 +87,8 @@ export function canonicalSpellName(value, fallback = '闪现') {
   if (SPELL_ALIASES[text]) return SPELL_ALIASES[text];
   const lower = text.toLowerCase();
   if (SPELL_ALIASES[lower]) return SPELL_ALIASES[lower];
+  const fuzzy = SPELL_KEYWORD_ALIASES.find(([fragment]) => lower.includes(fragment));
+  if (fuzzy) return fuzzy[1];
   return text;
 }
 

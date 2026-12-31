@@ -1,0 +1,195 @@
+{
+ "canonClicks": [
+  300,
+  1500,
+  2700
+ ],
+ "modes": {
+  "current": {
+   "mp4": "./trans-preview/main-current.mp4",
+   "width": 1280,
+   "height": 760,
+   "durationMs": 3850,
+   "clicksMs": [
+    300,
+    1500,
+    2700
+   ],
+   "clickPoints": [
+    [
+     613.5,
+     34.0
+    ],
+    [
+     746.5,
+     34.0
+    ],
+    [
+     480.5,
+     34.0
+    ]
+   ],
+   "clickLabels": [
+    "02LOL 助手",
+    "03VOD 复盘台",
+    "01主页"
+   ],
+   "sizeMB": 0.74
+  },
+  "A": {
+   "mp4": "./trans-preview/main-A.mp4",
+   "width": 1280,
+   "height": 760,
+   "durationMs": 3850,
+   "clicksMs": [
+    300,
+    1500,
+    2700
+   ],
+   "clickPoints": [
+    [
+     613.5,
+     34.0
+    ],
+    [
+     746.5,
+     34.0
+    ],
+    [
+     480.5,
+     34.0
+    ]
+   ],
+   "clickLabels": [
+    "02LOL 助手",
+    "03VOD 复盘台",
+    "01主页"
+   ],
+   "sizeMB": 0.81
+  },
+  "B": {
+   "mp4": "./trans-preview/main-B.mp4",
+   "width": 1280,
+   "height": 760,
+   "durationMs": 3850,
+   "clicksMs": [
+    300,
+    1500,
+    2700
+   ],
+   "clickPoints": [
+    [
+     613.5,
+     34.0
+    ],
+    [
+     746.5,
+     34.0
+    ],
+    [
+     480.5,
+     34.0
+    ]
+   ],
+   "clickLabels": [
+    "02LOL 助手",
+    "03VOD 复盘台",
+    "01主页"
+   ],
+   "sizeMB": 0.89
+  },
+  "C": {
+   "mp4": "./trans-preview/main-C.mp4",
+   "width": 1280,
+   "height": 760,
+   "durationMs": 3850,
+   "clicksMs": [
+    300,
+    1500,
+    2700
+   ],
+   "clickPoints": [
+    [
+     613.5,
+     34.0
+    ],
+    [
+     746.5,
+     34.0
+    ],
+    [
+     480.5,
+     34.0
+    ]
+   ],
+   "clickLabels": [
+    "02LOL 助手",
+    "03VOD 复盘台",
+    "01主页"
+   ],
+   "sizeMB": 0.79
+  },
+  "D": {
+   "mp4": "./trans-preview/main-D.mp4",
+   "width": 1280,
+   "height": 760,
+   "durationMs": 3850,
+   "clicksMs": [
+    300,
+    1500,
+    2700
+   ],
+   "clickPoints": [
+    [
+     613.5,
+     34.0
+    ],
+    [
+     746.5,
+     34.0
+    ],
+    [
+     480.5,
+     34.0
+    ]
+   ],
+   "clickLabels": [
+    "02LOL 助手",
+    "03VOD 复盘台",
+    "01主页"
+   ],
+   "sizeMB": 0.54
+  },
+  "E": {
+   "mp4": "./trans-preview/main-E.mp4",
+   "width": 1280,
+   "height": 760,
+   "durationMs": 3850,
+   "clicksMs": [
+    300,
+    1500,
+    2700
+   ],
+   "clickPoints": [
+    [
+     613.5,
+     34.0
+    ],
+    [
+     746.5,
+     34.0
+    ],
+    [
+     480.5,
+     34.0
+    ]
+   ],
+   "clickLabels": [
+    "02LOL 助手",
+    "03VOD 复盘台",
+    "01主页"
+   ],
+   "sizeMB": 0.82
+  }
+ }
+}

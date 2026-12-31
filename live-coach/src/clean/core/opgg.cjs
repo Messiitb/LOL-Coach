@@ -81,9 +81,9 @@ function normalizeBuild(data, championId, position, opts, version) {
     positions, runes,
     spells: (data.summoner_spells || []).slice(0, 3).map(entry),
     starter: (data.starter_items || []).slice(0, 2).map(entry),
-    core: (data.core_items || []).slice(0, 3).map(entry),
+    core: (data.core_items || []).slice(0, 15).map(entry),
     boots: (data.boots || []).slice(0, 2).map(entry),
-    last: (data.last_items || []).slice(0, 8).map(entry),
+    last: (data.last_items || []).slice(0, 30).map(entry),
     skills: { masteries: masteries ? masteries.ids : [], order: skill ? skill.order : [], winRate: skill ? rate(Number(skill.win) || 0, Number(skill.play) || 0) : null, pickRate: skill ? Number(skill.pick_rate) || 0 : 0 },
     counters: (data.counters || []).map(item => ({ championId: Number(item.champion_id), play: Number(item.play) || 0, win: Number(item.win) || 0 }))
   };

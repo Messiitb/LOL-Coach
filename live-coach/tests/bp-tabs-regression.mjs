@@ -1,6 +1,6 @@
 // 运行：runtime\node.exe live-coach\tests\bp-tabs-regression.mjs
 // 纯静态回归：2026-12-30 BP 独立窗（?bpwin=1）顶部改为与首页模式切换 / 局内浮窗同一设计语言的
-// 胶囊分段页签：01 推荐BP / 02 对位分路 / 03 对局看板。03 页改用纯净助手「对局看板」布局（我方 4 + 敌方 5），配色跟随本软件设计语言。
+// 胶囊分段页签：01 推荐BP / 02 对位分路 / 03 对局看板。03 页采用纯净助手「对局看板」卡片布局，仅显示我方四人（不含自己、不显示敌方战绩），配色跟随本软件设计语言。
 import fs from 'node:fs';
 
 const app = fs.readFileSync(new URL('../public/app.mjs', import.meta.url), 'utf8');
@@ -79,26 +79,31 @@ check('对位分路页保留分路行与“推定”小标；对局看板页保�
   app.includes('bpf-lane-row') && app.includes('bpf-tag is-inferred') &&
   app.includes('const data = bp?.alliesRecent || null;') &&
   app.includes('正在读取对局名单') && app.includes('等待对局名单'));
-check('对局看板页用纯净助手「对局看板」布局展示我方 4 人（不含自己）+ 敌方 5 人：卡片为对局英雄头像 + 姓名 + 分路 + 三列统计 + 标签 + 逐场胜负，配色跟随本软件设计语言',
+const histSrc = app.slice(app.indexOf('function bpfHistoryHtml(state)'), app.indexOf('function bpfRecHtml(state)'));
+check('对局看板页用纯净助手「对局看板」卡片布局仅展示我方 4 人（不含自己、不显示敌方战绩）：卡片为对局英雄头像 + 姓名 + 分路 + 三列统计 + 标签 + 逐场胜负，配色跟随本软件设计语言',
   app.includes("function bpfHistoryHtml(state)") &&
-  app.includes("title = '当前对局 · 双方九人'") &&
+  app.includes("title = '当前对局 · 我方四人'") &&
   app.includes("group('ally', '我方队伍', allyList, ' · 不含自己')") &&
-  app.includes("group('enemy', '敌方队伍', enemyList)") &&
-  app.includes('const enemyList = (Array.isArray(data.enemies) ? data.enemies : []).filter(p => p && !p.isSelf);') &&
+  !histSrc.includes("group('enemy'") && !histSrc.includes('enemyList') &&
+  !histSrc.includes('data.enemies') && !histSrc.includes('敌方队伍') &&
   app.includes("const allyList = (Array.isArray(data.allies) ? data.allies : []).filter(p => p && !p.isSelf);") &&
   app.includes('只展示近期英雄头像、KDA 与胜负') &&
   app.includes('cb-card') && app.includes('cb-stats') && app.includes('cb-games') && app.includes('cb-empty') &&
   app.includes('cb-tag is-role') && app.includes('cb-tag is-gold') && app.includes('cb-tag is-teal') &&
   app.includes('近期胜率') && app.includes('近期 KDA') && app.includes('本局英雄') &&
   app.includes('本英雄 ${champGames.length} 场') && app.includes('近 ${last3.length} 场 ${w} 胜') &&
-  app.includes("data-team=\"${side}\"") && app.includes('cb-dot${side === \'enemy\' ? \' is-enemy\' : \'\'}') &&
-  app.includes('当前对局 · 双方九人') && app.includes('双方玩家（我方四人 + 敌方五人，不含你自己）') &&
+  app.includes('data-team="${side}"') &&
+  app.includes('当前对局 · 我方四人') && app.includes('我方四人（不含你自己）') &&
+  app.includes('不含自己、不显示敌方') &&
   app.includes('is-anon') &&
   css.includes('body.bp-standalone .cb-card') && css.includes('body.bp-standalone .cb-stats') &&
   css.includes('body.bp-standalone .cb-games') && css.includes('body.bp-standalone .cb-res.is-win') &&
   css.includes('body.bp-standalone .cb-res.is-loss') && css.includes('body.bp-standalone .cb-empty') &&
   css.includes('body.bp-standalone .cb-tag.is-role') && css.includes('body.bp-standalone .cb-tag.is-teal') &&
   css.includes('body.bp-standalone .cb-stats strong.is-rate') && css.includes('color: var(--bpf-gold)'));
+check('对局看板签名 arSig 只纳入我方非自己队友字段，敌方战绩到达/变化不触发对局看板重绘',
+  app.includes('(Array.isArray(ar.allies) ? ar.allies : []).filter(p => p && !p.isSelf).map(p => [') &&
+  !app.includes('(Array.isArray(ar.allies) ? ar.allies : []).concat('));
 check('BP 浮窗防闪动：入场动画只在首次进入 / 切页时播放，同页数据刷新就地替换面板内容、不重建页签、不重播动画',
   css.includes('.bpf-panel.is-enter { animation: bpfPanelIn .18s ease both; }') &&
   !css.includes('.bpf-panel { animation: bpfPanelIn .18s ease both; }') &&

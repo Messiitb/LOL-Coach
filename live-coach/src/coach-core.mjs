@@ -4,7 +4,7 @@
  */
 import { analyzeComposition, TAG_META } from '../vendor/engine.mjs';
 import { buildRecommendation } from '../vendor/loadout.mjs';
-import { buildOpggRecommendation, roleFromLivePosition, defaultRoleForChampion, roleKeyOf } from './opgg-loadout.mjs';
+import { buildOpggRecommendation, roleFromLivePosition, defaultRoleForChampion, roleKeyOf, refreshChampionRecommendation } from './opgg-loadout.mjs';
 import { extractScreenSignals, extractCastAnnouncements, cleanOcrLines, compactForMatch } from '../public/screen-core.mjs';
 import { buildShopAdvisor, buildEnemyWatch, estimatedCooldown, buildNowPlan } from './decision-engine.mjs';
 import { POSITION_TO_LANE, MY_LANE_SCOPE } from './bp-lanes.mjs';
@@ -374,13 +374,37 @@ export function normalizeLiveSnapshot(raw, ctx, { mode = 'live', nowMs = Date.no
     } catch (e) { error = `本地规则分析暂时没有完成：${e.message}`; }
   }
   const compact = compactRec(rec);
-  // 装备进度推荐：OP.GG 出装（核心路线 + 后续装）为候选池，结合敌方护甲估算修正，再按 Item Progression 逻辑给出下一件购买。
+  // 装备进度推荐：在 OP.GG 全量 15 套核心路线中按已出非鞋大件匹配锚定套，只显示未出大件成装（套内原顺序，只推大件）。
   const opggEntry = ownChamp && ctx?.opggBuilds?.get(`${Number(ownChamp.id)}:${ownRole}`) || null;
   const armorEnemies = enemiesRaw.map(p => {
     const c = findChampion(ctx, p);
     return { championId: c?.id ?? null, name: c?.name ?? String(p?.championName ?? ''), level: clampNum(p?.level, 1), items: normalizeItems(ctx, p?.items).map(it => ({ id: it.id, count: it.count })) };
   });
-  const shop = buildShopAdvisor(own, compact, ctx.shop, opggEntry ? { opggEntry, enemies: armorEnemies, ddragon: ctx.ddragon, championName: ownChamp?.name ?? '' } : {});
+  let shopState = null;
+  if (ownChamp && ctx && typeof ctx === 'object') {
+    if (!(ctx.shopAdviceStates instanceof Map)) ctx.shopAdviceStates = new Map();
+    const stateKey = `${mode}:${Number(ownChamp.id)}:${ownRole}`;
+    shopState = ctx.shopAdviceStates.get(stateKey) || null;
+    // 新一局（游戏时间大幅回退）时重置锚定状态
+    if (shopState && Number(shopState.lastGameTime) > 0 && gt + 15 < Number(shopState.lastGameTime)) shopState = null;
+    if (!shopState) shopState = { lastGameTime: gt };
+    shopState.lastGameTime = gt;
+    ctx.shopAdviceStates.set(stateKey, shopState);
+  }
+  // OP.GG 预取刚到货时（此前用静态路线兜底），清一次 prevBigKey 让锚定套落到真实 OP.GG 15 套上
+  if (shopState && opggEntry && !shopState.hadOpgg) shopState.prevBigKey = null;
+  if (shopState) shopState.hadOpgg = Boolean(opggEntry);
+  const shop = buildShopAdvisor(own, compact, ctx.shop, {
+    ddragon: ctx.ddragon,
+    championName: ownChamp?.name ?? '',
+    enemies: armorEnemies,
+    ...(opggEntry ? { opggEntry } : {}),
+    ...(shopState ? { state: shopState } : {}),
+  });
+  // 非鞋大件集合变化（或首次出路线）时：本地结果已在上方同步生成（0ms），后台节流（5 分钟）联网刷新 OP.GG 最新数据
+  if (ownChamp && shop?._reselected && ctx) {
+    try { refreshChampionRecommendation(ctx, Number(ownChamp.id), ownRole); } catch { /* 后台刷新失败不影响本地推荐 */ }
+  }
   const enemyWatch = buildEnemyWatch(enemies, ctx.builds);
   const skillAdvice = adviseSkillLevel(ownChamp, level, active.abilities ?? ownRaw.abilities ?? {});
   return {
@@ -675,12 +699,12 @@ export class CoachSession {
       // 每两分钟最多一次节奏提醒；必须用 once 记录已发过的桶，而不是只当作限流 key。
       if (own.csPerMin > 0 && own.csPerMin < 5.5) this._push('info', `补刀节奏：当前 ${own.csPerMin.toFixed(1)} 刀/分`, '先别急着用技能清兵。每一波只追安全能补到的尾刀；下一局可把 6.0 刀/分作为阶段目标（被压线或频繁阵亡时先优先活着）。', { category: 'farm', once: `cs-${bucket}` });
     }
-    // 金币 -> 装备进度推荐（LoL-desktop-overlay Item Progression）：与商店卡同一份「核心路线 + 下一件购买」推算。
+    // 金币 -> 装备进度推荐：与商店卡同一份「只推未出大件」推算（组件按抵扣计入差额，不推荐单独买小件）。
     const nextBuy = s?.shop?.next_recommended_buy || null;
     const shopGold = Math.max(0, Math.round(Number(s?.shop?.currentGold ?? own.gold) || 0));
     if (s.gameTime >= 45 && shopGold > 0) {
       if (nextBuy && Number(nextBuy.gold_needed) <= 0) {
-        const alert = this._push('info', `身上 ${shopGold} 金币：可考虑回城更新`, `下一件购买「${nextBuy.item_name}」：${nextBuy.is_completed_item ? '现在够钱合成完整装备' : '现在够钱买下这件组件'}。若兵线允许，把它变成装备；低血/敌方打野位置不明时先退到安全处再回城。`, { category: 'build', key: `buy-${nextBuy.item_id}`, cooldown: 90000 });
+        const alert = this._push('info', `身上 ${shopGold} 金币：可考虑回城更新`, `下一件购买「${nextBuy.item_name}」：现在够钱合成这件大件（已按背包组件抵扣计算差额）。若兵线允许，把它变成装备；低血/敌方打野位置不明时先退到安全处再回城。`, { category: 'build', key: `buy-${nextBuy.item_id}`, cooldown: 90000 });
         if (alert) this.lastBuildSuggestion = nextBuy;
       } else if (nextBuy && shopGold >= 1300) {
         this._push('info', '金币别长期闲置', `当前有 ${shopGold} 金币未花。兵线允许就回城按装备进度购买组件或合成目标装备，不要让金币一直躺在口袋里打架。`, { category: 'build', key: 'gold-idle', cooldown: 120000 });

@@ -71,7 +71,7 @@ html body header.site-topbar .site-brand {
   justify-self: start !important;
   display: inline-flex !important;
   align-items: center !important;
-  gap: 12px !important;
+  gap: 13px !important;
   min-width: 0 !important;
   margin: 0 !important;
   padding: 0 !important;
@@ -89,27 +89,27 @@ html body header.site-topbar .site-brand-mark {
   display: grid !important;
   place-items: center !important;
   flex: none !important;
-  width: 34px !important;
-  height: 34px !important;
+  width: 44px !important;
+  height: 44px !important;
   margin: 0 !important;
   padding: 0 !important;
-  overflow: hidden !important;
-  border: 1px solid var(--hx-line) !important;
-  border-radius: 11px !important;
-  background: var(--hx-panel) !important;
-  box-shadow: var(--hx-shadow-soft) !important;
+  overflow: visible !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 html body header.site-topbar .site-brand-mark svg {
   display: block !important;
-  width: 28px !important;
-  height: 28px !important;
+  width: 40px !important;
+  height: 40px !important;
 }
 
 html body header.site-topbar .site-brand-name {
   display: block !important;
   font-family: var(--hx-font-display) !important;
-  font-size: 19px !important;
+  font-size: 22px !important;
   font-weight: 700 !important;
   line-height: 1 !important;
   letter-spacing: .01em !important;
@@ -747,4 +747,35 @@ body.bp-standalone #bpOutput > .bpc-own .bpc-build { display: none; }
   .bpc-guide-tweak { margin-top: 3px; padding-top: 3px; font-size: 9px; line-height: 1.42; }
   .bpc-guide-tweak img { width: 14px; height: 14px; }
   .bpc-guide-sub { font-size: 8px; }
+}
+
+/* ==========================================================================
+   方案 E「方向推页 · 保活丝滑版」（page-transitions.js）
+   - 顶栏 / 三圆点 / 搜索框完全不动，只对 #spaStage 内的页面容器做 GPU transform + opacity。
+   - 不触发 View Transition 整屏截图，也不会重载文档，因此无位图交接闪屏、无重解析卡顿。
+   ========================================================================== */
+#spaStage.spa-stage {
+  position: relative;
+  overflow-x: clip;
+}
+html body.spa-shell-ready .spa-page {
+  will-change: auto;
+}
+html body.spa-shell-ready .spa-page[hidden],
+html body.spa-shell-ready .spa-page.is-spa-out[hidden] {
+  display: none !important;
+}
+html body.spa-shell-ready .spa-page.is-spa-out {
+  pointer-events: none !important;
+}
+/* 保活模式下关闭旧的垂直淡入上浮，避免与方向推页动画叠加成双动画 */
+html body.spa-shell-ready #spaStage .view:not([hidden]),
+html body.spa-shell-ready #spaStage .cc-main .cc-panel.is-active {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html body.spa-shell-ready #spaStage .spa-page {
+    animation: none !important;
+    transition: none !important;
+  }
 }

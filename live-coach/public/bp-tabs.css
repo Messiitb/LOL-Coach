@@ -85,7 +85,12 @@ body.bp-standalone #bpOutput > .bpf-body { padding: 0 1px 1px; }
 
 .bpf-panel.is-enter { animation: bpfPanelIn .18s ease both; }
 @keyframes bpfPanelIn { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .bpf-panel.is-enter { animation: none; } }
+.bpf-panel.is-enter.bpf-dir-next { animation: bpfPanelDirNext .18s cubic-bezier(.22, 1, .36, 1) both; }
+.bpf-panel.is-enter.bpf-dir-prev { animation: bpfPanelDirPrev .18s cubic-bezier(.22, 1, .36, 1) both; }
+body.bp-standalone .bpf-body { overflow-x: clip; }
+@keyframes bpfPanelDirNext { from { opacity: 0; transform: translate3d(14px, 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes bpfPanelDirPrev { from { opacity: 0; transform: translate3d(-14px, 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@media (prefers-reduced-motion: reduce) { .bpf-panel.is-enter, .bpf-panel.is-enter.bpf-dir-next, .bpf-panel.is-enter.bpf-dir-prev { animation: none; } }
 
 /* ---- 03 历史战绩：紧凑卡片，复用本机客户端已公开的单双排最近战绩 ---- */
 .bpf-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 2px 5px; }

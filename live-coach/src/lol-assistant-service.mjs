@@ -208,7 +208,7 @@ export class LolAssistantService {
     const live = buildLiveAnalysisFromState(state, this.ctx);
     const phase = String(this.lcu?.lastState?.phase || 'none');
     return {
-    ok: true, version: '3.3.1', updatedAt: new Date().toISOString(),
+    ok: true, version: '3.3.2', updatedAt: new Date().toISOString(),
       adapters: LOL_ADAPTERS, activeAdapter: 'lol', adapterMethods: GAME_ADAPTER_METHODS,
       championPool: this.ctx?.dataset?.champions?.length ?? 0,
       client: { available: Boolean(this.lcu?.lastState?.available), active: Boolean(this.lcu?.lastState?.active), phase, phaseLabel: PHASE_ZH[phase] ?? '未连接客户端' },

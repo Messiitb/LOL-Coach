@@ -21,6 +21,8 @@ const PHASE_ZH = {
 };
 const POS_ZH = { top: '上单', jungle: '打野', middle: '中单', bottom: '射手', utility: '辅助' };
 const IDENTITY_NAME_MAX = 40;
+// 已经成功读到过客户端状态后，允许连续瞬时的读取失败先沿用上一份状态，避免一次抖动就闪回等待态。
+const TRANSIENT_FAILURE_GRACE = 2;
 
 function publicIdentityName(player) {
   const visibility = String(player?.nameVisibilityType ?? '').toUpperCase();
@@ -156,6 +158,7 @@ export class LcuReadOnly {
     this.inflight = null;
     this.lastDiscover = 0;
     this.discoverPromise = null;
+    this.transientFailures = 0;
   }
 
   /**
@@ -251,45 +254,63 @@ export class LcuReadOnly {
   }
 
   async _poll() {
-    try {
+    // 瞬时失败：已读到过客户端（available）且连续失败未超过宽限时，原样保留上一份状态与 BP 身份，
+    // 避免一次超时/连接抖动就把正在进行的选人会话说成“已退出”并清空名单（浮窗会闪、看板会断）。
+    // 连续失败超过宽限、或从未成功读到客户端时，才切到调用方给出的降级状态并清空 BP 身份。
+    const transient = fallback => {
+      this.transientFailures += 1;
+      if (this.lastState?.available && this.transientFailures <= TRANSIENT_FAILURE_GRACE) return this.lastState;
       this.bpIdentity = null;
+      return fallback;
+    };
+    const commit = (state, identity = null) => {
+      this.transientFailures = 0;
+      this.bpIdentity = identity;
+      this.lastState = state;
+      return state;
+    };
+    try {
+      // 注意：这里不再在每轮读取开始时清空 bpIdentity。读取期间服务端会并发取快照，
+      // 先清空会让 BpAlliesService 误以为已离开选人，从而中止在途请求并重建会话（对局看板每轮闪一下的根因）。
       if (!this.creds || Date.now() - this.credsAt > 15000) {
         if (!(await this.discover())) {
-          this.lastState = { available: false, active: false, phase: 'none', message: '未检测到运行中的英雄联盟客户端；打开客户端进入选人后会自动出现。', updatedAt: Date.now() };
-          return this.lastState;
+          this.transientFailures = 0;
+          return commit({ available: false, active: false, phase: 'none', message: '未检测到运行中的英雄联盟客户端；打开客户端进入选人后会自动出现。', updatedAt: Date.now() });
         }
       }
       let gf = await this.request('/lol-gameflow/v1/session');
       if (!gf.ok && (gf.status === 0 || gf.status === 401)) {
         // 客户端重启或凭据轮换后旧端口/旧令牌会连接失败或 401：先重新发现凭据再重试，而不是空凭据重试。
-        this.invalidate();
+        // 只通过 discover 更新凭据；发现失败时保留旧凭据，避免一次抖动被误判成客户端退出。
         if (await this.discover(true)) gf = await this.request('/lol-gameflow/v1/session');
         if (!gf.ok && gf.status === 0) {
-          // 重新发现后仍连不上：客户端确实已退出，如实显示等待态，不保留过期的“已发现”文案。
-          this.lastState = { available: false, active: false, phase: 'none', message: '未检测到运行中的英雄联盟客户端；打开客户端进入选人后会自动出现。', updatedAt: Date.now() };
+          // 重新发现后仍连不上：先给瞬时失败宽限，连续失败才如实显示等待态。
+          this.lastState = transient({ available: false, active: false, phase: 'none', message: '未检测到运行中的英雄联盟客户端；打开客户端进入选人后会自动出现。', updatedAt: Date.now() });
           return this.lastState;
         }
       }
       if (!gf.ok) {
         if (gf.status === 401) this.invalidate();
-        this.lastState = { available: true, active: false, phase: 'none', phaseLabel: '客户端主界面', message: '已发现客户端，但当前未进入选人阶段。排队或进入 BP 后会自动更新。', updatedAt: Date.now() };
-        return this.lastState;
+        return commit({ available: true, active: false, phase: 'none', phaseLabel: '客户端主界面', message: '已发现客户端，但当前未进入选人阶段。排队或进入 BP 后会自动更新。', updatedAt: Date.now() });
       }
       const gamePhase = String(gf.data?.phase ?? 'None');
       if (gamePhase !== 'ChampSelect') {
-        this.lastState = { available: true, active: false, phase: gamePhase, phaseLabel: PHASE_ZH[gamePhase] ?? gamePhase, message: `客户端当前：${PHASE_ZH[gamePhase] ?? gamePhase}。进入英雄选择后这里会自动显示只读 BP 建议。`, updatedAt: Date.now() };
-        return this.lastState;
+        // 客户端明确处于非选人阶段：这是权威的“已离开 BP”，立即清理身份，BpAlliesService 随之结束会话。
+        return commit({ available: true, active: false, phase: gamePhase, phaseLabel: PHASE_ZH[gamePhase] ?? gamePhase, message: `客户端当前：${PHASE_ZH[gamePhase] ?? gamePhase}。进入英雄选择后这里会自动显示只读 BP 建议。`, updatedAt: Date.now() });
       }
       const cs = await this.request('/lol-champ-select/v1/session');
       if (!cs.ok || !cs.data?.myTeam) {
-        this.lastState = { available: true, active: false, phase: 'ChampSelect', phaseLabel: '英雄选择（正在载入选人）', message: '选人刚开始或刚结束，稍等一下会自动刷新。', updatedAt: Date.now() };
+        // 选人阶段里瞬时读不到会话（刚进入/刚结束/一次超时）不能直接当成离开选人：
+        // 之前已在选人中就先沿用上一份状态；连续失败超过宽限、或从未读到过选人时才显示载入/主界面态。
+        this.lastState = transient({ available: true, active: false, phase: 'ChampSelect', phaseLabel: '英雄选择（正在载入选人）', message: '选人刚开始或刚结束，稍等一下会自动刷新。', updatedAt: Date.now() });
         return this.lastState;
       }
-      this.bpIdentity = extractBpIdentity(cs.data);
+      this.transientFailures = 0;
       this.lastState = normalizeChampSelect(cs.data, this.ctx);
+      this.bpIdentity = extractBpIdentity(cs.data);
       return this.lastState;
     } catch {
-      this.lastState = { available: false, active: false, phase: 'none', message: '暂时无法读取客户端；训练功能不受影响，会自动重试。', updatedAt: Date.now() };
+      this.lastState = transient({ available: false, active: false, phase: 'none', message: '暂时无法读取客户端；训练功能不受影响，会自动重试。', updatedAt: Date.now() });
       return this.lastState;
     }
   }

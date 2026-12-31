@@ -23,7 +23,7 @@ namespace LoLCoach.Desktop
     internal static class Program
     {
         internal const string AppTitle = "LOL Coach";
-        internal const string ExpectedVersion = "3.3.1";
+        internal const string ExpectedVersion = "3.3.2";
         internal const string UpdateManifestUrl = "https://github.com/Messiitb/LOL-Coach/releases/latest/download/update.json";
         internal const string BaseUrl = "http://127.0.0.1:8768/";
         internal const string HudUrl = "http://127.0.0.1:8768/hud.html";
@@ -1319,6 +1319,16 @@ exit 0
         private bool _escWasDown;
         private bool _shopGameLinked;
         private bool _overlayDesired;
+        private System.Windows.Forms.Timer _overlayDirectorTimer;
+        private WebView2 _directorView;
+        private bool _overlayDirectorTickRunning;
+        private bool _directorOverlayEnabled = true;
+        private bool _directorBpActive;
+        private bool _directorBpUserClosed;
+        private DateTime _directorBpInactiveSinceUtc = DateTime.MinValue;
+        private int _directorStateFailCount;
+        private const int DirectorBpCloseGraceMs = 3000;
+        private const int DirectorTickIntervalMs = 750;
         private bool _hudBriefOpen = true;
         private bool _shopOpen;
         private bool _econVisible;
@@ -1601,10 +1611,11 @@ exit 0
 
                 if (_env == null)
                 {
-                    CoreWebView2EnvironmentOptions options = null;
                     string extraArgs = Environment.GetEnvironmentVariable("LOLCOACH_WEBVIEW_EXTRA_ARGS");
-                    if (!string.IsNullOrEmpty(extraArgs))
-                        options = new CoreWebView2EnvironmentOptions(extraArgs, null, null, false, null);
+                    // 防止主窗最小化/收进托盘/被游戏遮挡时 Chromium 节流定时器；浮层与状态同步依赖稳定执行。
+                    string chromiumArgs = "--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
+                    if (!string.IsNullOrEmpty(extraArgs)) chromiumArgs += " " + extraArgs.Trim();
+                    CoreWebView2EnvironmentOptions options = new CoreWebView2EnvironmentOptions(chromiumArgs, null, null, false, null);
                     _env = await CoreWebView2Environment.CreateAsync(null, _dataDir, options);
                 }
                 if (_closing) return;
@@ -1616,6 +1627,8 @@ exit 0
                 await CreateMainWebViewAsync();
                 if (_closing) return;
                 await serverTask;
+                if (_closing) return;
+                await StartOverlayDirectorAsync();
                 if (_closing) return;
 
                 _webView.Source = new Uri(Program.BaseUrl);
@@ -2303,7 +2316,221 @@ exit 0
             if (ReferenceEquals(_bp, sender))
             {
                 _bp = null;
+                if (_directorBpActive) _directorBpUserClosed = true;
                 Log("bp window closed by user");
+            }
+        }
+
+        /// <summary>
+        /// 桌面宿主接管「局内悬浮层 + BP 浮窗」的自动开关：
+        /// 由 WinForms 计时器（不受 Chromium 后台节流影响）直接轮询 /api/state，
+        /// 不再依赖主窗口是否在前台、当前停留在哪一页或主页面 app.mjs 是否在跑。
+        /// </summary>
+        private async Task StartOverlayDirectorAsync()
+        {
+            if (_env == null || _closing) return;
+            try
+            {
+                _directorView = new WebView2();
+                _directorView.Width = 2;
+                _directorView.Height = 2;
+                _directorView.Location = new Point(-20, -20);
+                _directorView.Margin = new Padding(0);
+                _directorView.DefaultBackgroundColor = Color.Transparent;
+                _directorView.TabStop = false;
+                Controls.Add(_directorView);
+                await _directorView.EnsureCoreWebView2Async(_env);
+                if (_closing || IsDisposed) return;
+                _directorView.CoreWebView2.NavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs ev)
+                {
+                    if (!IsLocalUri(ev.Uri)) ev.Cancel = true;
+                };
+                _directorView.CoreWebView2.NewWindowRequested += delegate(object sender, CoreWebView2NewWindowRequestedEventArgs ev)
+                {
+                    ev.Handled = true;
+                };
+                _directorView.CoreWebView2.Navigate(Program.BaseUrl + "overlay-director.html");
+
+                // 启动先同步一次「局内悬浮」开关偏好，避免首次 tick 误判。
+                string prefRaw = await ReadDirectorOverlayPrefAsync();
+                ApplyDirectorOverlayPref(prefRaw);
+            }
+            catch (Exception ex)
+            {
+                Log("overlay director init failed: " + ex.Message);
+            }
+
+            if (_closing || IsDisposed) return;
+            if (_overlayDirectorTimer == null)
+            {
+                _overlayDirectorTimer = new System.Windows.Forms.Timer();
+                _overlayDirectorTimer.Interval = DirectorTickIntervalMs;
+                _overlayDirectorTimer.Tick += OnOverlayDirectorTick;
+            }
+            _overlayDirectorTimer.Start();
+            Log("overlay director started");
+            // 立即跑一次，避免等首个 750ms 间隔。
+            OnOverlayDirectorTick(this, EventArgs.Empty);
+        }
+
+        private async void OnOverlayDirectorTick(object sender, EventArgs e)
+        {
+            if (_closing || IsDisposed || _overlayDirectorTickRunning) return;
+            _overlayDirectorTickRunning = true;
+            try
+            {
+                Task<string> prefTask = ReadDirectorOverlayPrefAsync();
+                string json = await FetchDirectorStateAsync();
+                string prefRaw = await prefTask;
+                if (_closing || IsDisposed) return;
+                ApplyDirectorOverlayPref(prefRaw);
+                if (string.IsNullOrEmpty(json))
+                {
+                    _directorStateFailCount++;
+                    if (_directorStateFailCount % 20 == 1) Log("overlay director: state fetch failed");
+                    return;
+                }
+                _directorStateFailCount = 0;
+                ApplyDirectorState(json);
+            }
+            catch (Exception ex)
+            {
+                Log("overlay director tick failed: " + ex.Message);
+            }
+            finally
+            {
+                _overlayDirectorTickRunning = false;
+            }
+        }
+
+        private static Task<string> FetchDirectorStateAsync()
+        {
+            return Task.Run(delegate
+            {
+                try
+                {
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(Program.BaseUrl + "api/state");
+                    req.Method = "GET";
+                    req.Proxy = null;
+                    req.KeepAlive = false;
+                    req.Timeout = 2500;
+                    req.ReadWriteTimeout = 2500;
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (Stream stream = resp.GetResponseStream())
+                    {
+                        if (stream == null) return null;
+                        using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
+                            return reader.ReadToEnd();
+                    }
+                }
+                catch
+                {
+                    return null;
+                }
+            });
+        }
+
+        private async Task<string> ReadDirectorOverlayPrefAsync()
+        {
+            try
+            {
+                if (_directorView == null || _directorView.IsDisposed || _directorView.CoreWebView2 == null) return null;
+                Task<string> exec = _directorView.CoreWebView2.ExecuteScriptAsync("(function(){try{return window.localStorage.getItem('live-coach-overlay-v1')==='0'?'0':'1';}catch(e){return null;}})()");
+                Task finished = await Task.WhenAny(exec, Task.Delay(500));
+                if (!ReferenceEquals(finished, exec) || exec.Status != TaskStatus.RanToCompletion) return null;
+                string raw = await exec;
+                if (string.IsNullOrEmpty(raw)) return null;
+                return new JavaScriptSerializer().Deserialize<string>(raw);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private void ApplyDirectorOverlayPref(string value)
+        {
+            // 与 settings-core.js getOverlayEnabled() 一致：只有 '0' 表示关闭；null 表示本次读取失败，保持原值。
+            if (value != "0" && value != "1") return;
+            _directorOverlayEnabled = value == "1";
+        }
+
+        private void ApplyDirectorState(string json)
+        {
+            Dictionary<string, object> state;
+            try
+            {
+                JavaScriptSerializer serializer = new JavaScriptSerializer();
+                serializer.MaxJsonLength = 32 * 1024 * 1024;
+                state = serializer.Deserialize<Dictionary<string, object>>(json);
+            }
+            catch
+            {
+                return;
+            }
+            if (state == null) return;
+
+            string mode = state.ContainsKey("mode") && state["mode"] != null ? state["mode"].ToString() : "";
+            string status = state.ContainsKey("status") && state["status"] != null ? state["status"].ToString() : "";
+            bool hasSnapshot = state.ContainsKey("snapshot") && state["snapshot"] != null;
+            bool bpActive = false;
+            object bpObj;
+            if (state.TryGetValue("bp", out bpObj) && bpObj is IDictionary)
+            {
+                IDictionary bp = (IDictionary)bpObj;
+                object activeObj = bp.Contains("active") ? bp["active"] : null;
+                if (activeObj is bool) bpActive = (bool)activeObj;
+            }
+
+            // 局内透明悬浮层：与 app.mjs overlayShouldShow() 保持同一判定。
+            bool overlayShouldShow = hasSnapshot && (status == "connected" || (mode == "demo" && status == "demo"));
+            bool wantOverlay = _directorOverlayEnabled && overlayShouldShow;
+            if (wantOverlay)
+            {
+                if (!_overlayDesired)
+                {
+                    ShowOverlay();
+                    Log("overlay director: overlay shown");
+                }
+                else if ((_overlay == null || _overlay.IsDisposed) && !_lolOverlayOpen)
+                {
+                    ShowOverlay();
+                    Log("overlay director: overlay recreated");
+                }
+            }
+            else if (_overlayDesired)
+            {
+                HideOverlay();
+                Log("overlay director: overlay hidden");
+            }
+
+            // BP 浮窗：进入选人即开，离开选人超过 3 秒宽限再关；用户在选人中途手动关窗不强行重开。
+            bool bpNow = mode == "auto" && bpActive;
+            if (bpNow)
+            {
+                if (!_directorBpActive)
+                {
+                    _directorBpActive = true;
+                    Log("overlay director: bp active");
+                }
+                _directorBpInactiveSinceUtc = DateTime.MinValue;
+                if (!_directorBpUserClosed && (_bp == null || _bp.IsDisposed))
+                {
+                    OpenBp();
+                }
+            }
+            else if (_directorBpActive)
+            {
+                if (_directorBpInactiveSinceUtc == DateTime.MinValue)
+                    _directorBpInactiveSinceUtc = DateTime.UtcNow;
+                else if ((DateTime.UtcNow - _directorBpInactiveSinceUtc).TotalMilliseconds >= DirectorBpCloseGraceMs)
+                {
+                    _directorBpActive = false;
+                    _directorBpInactiveSinceUtc = DateTime.MinValue;
+                    _directorBpUserClosed = false;
+                    Log("overlay director: bp inactive, closing bp window");
+                    if (_bp != null && !_bp.IsDisposed) CloseBp();
+                }
             }
         }
 
@@ -2344,16 +2571,23 @@ exit 0
 
         private void SendShopState()
         {
-            // 把商店开关同步给主窗口：主窗口据此显示/隐藏「装备进度」推荐板块。
-            if (_webView == null || _webView.CoreWebView2 == null) return;
+            // 把商店开关同步给主窗口与独立商店小窗（若存在）：主窗口据此显示/隐藏装备推荐板块。
+            if (_webView != null && _webView.CoreWebView2 != null)
+            {
+                try
+                {
+                    _webView.CoreWebView2.PostWebMessageAsString("shop-open:" + (_shopOpen ? "1" : "0"));
+                }
+                catch (Exception ex)
+                {
+                    Log("post shop state failed: " + ex.Message);
+                }
+            }
             try
             {
-                _webView.CoreWebView2.PostWebMessageAsString("shop-open:" + (_shopOpen ? "1" : "0"));
+                if (_shop != null && !_shop.IsDisposed) _shop.PostShopOpen(_shopOpen);
             }
-            catch (Exception ex)
-            {
-                Log("post shop state failed: " + ex.Message);
-            }
+            catch (Exception ex) { Log("post shop window state failed: " + ex.Message); }
         }
 
         private void SendLolOverlayState()
@@ -2386,6 +2620,7 @@ exit 0
             {
                 _closing = true;
                 try { if (_hotkeyTimer != null) _hotkeyTimer.Stop(); } catch { }
+                try { if (_overlayDirectorTimer != null) { _overlayDirectorTimer.Stop(); _overlayDirectorTimer.Dispose(); _overlayDirectorTimer = null; } } catch { }
                 try { if (_splashFallbackTimer != null) { _splashFallbackTimer.Stop(); _splashFallbackTimer.Dispose(); _splashFallbackTimer = null; } } catch { }
                 try { if (_revealDelayTimer != null) { _revealDelayTimer.Stop(); _revealDelayTimer.Dispose(); _revealDelayTimer = null; } } catch { }
                 try
@@ -2470,6 +2705,15 @@ exit 0
                         o.FormClosed -= OnOverlayClosed;
                         try { o.Close(); } catch { }
                         try { o.Dispose(); } catch { }
+                    }
+                }
+                catch { }
+                try
+                {
+                    if (_directorView != null)
+                    {
+                        if (!_directorView.IsDisposed) _directorView.Dispose();
+                        _directorView = null;
                     }
                 }
                 catch { }
@@ -3889,9 +4133,16 @@ exit 0
         {
             Rectangle area = Screen.FromRectangle(GameOverlayForm.CurrentGameBounds()).WorkingArea;
             int max = Math.Max(180, area.Height - 40);
-            int h = Math.Max(64, Math.Min(max, preferred));
+            int h = preferred <= 0 ? 1 : Math.Max(64, Math.Min(max, preferred));
             if (Height != h) Height = h;
             PositionShop();
+        }
+
+        internal void PostShopOpen(bool shopOpen)
+        {
+            if (_webView == null || _webView.CoreWebView2 == null) return;
+            try { _webView.CoreWebView2.PostWebMessageAsString("shop-open:" + (shopOpen ? "1" : "0")); }
+            catch { }
         }
 
         private async void OnShownHandler(object sender, EventArgs e)

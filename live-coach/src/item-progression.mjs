@@ -6,6 +6,7 @@
  */
 const ITEM_ICON = id => (id ? `/assets/build-icons/items/${id}.png` : '');
 const wholeGold = value => Math.max(0, Math.floor(Number(value) || 0));
+import { computeBigItemModel } from './big-item-route.mjs';
 
 function normalizeItemList(list) {
   const counts = new Map();
@@ -102,14 +103,14 @@ export function computeItemProgression({ route, items, owned, gold }) {
 }
 
 /**
- * 局内快照入口：own = { gold, items:[{id,count}] }，rec = 玩家选中的出装路线（compactRec 或 loadout 原始推荐），
- * shopData = { items }（public/assets/data/shop.json）。
+ * 局内快照入口（OP.GG 未就绪时的本地静态路线回退，同样只推未出大件成装）：
+ * own = { gold, items:[{id,count}] }，rec = 玩家选中的出装路线（compactRec 或 loadout 原始推荐），
+ * shopData = { items }（public/assets/data/shop.json），options = { ddragon, state }。
  */
-export function buildItemProgression(own, rec, shopData) {
-  const championName = String(rec?.championName ?? rec?.champion?.name ?? '');
+export function buildItemProgression(own, rec, shopData, options = {}) {
+  const championName = String(rec?.champion?.name ?? rec?.championName ?? '');
   const route = coreRouteOf(rec);
   const gold = wholeGold(own?.gold);
-  const items = shopData?.items ?? {};
   if (!route.length) {
     return {
       available: false, championName, currentGold: gold, build_path: [], next_recommended_buy: null,
@@ -117,24 +118,29 @@ export function buildItemProgression(own, rec, shopData) {
       note: '该英雄暂无推荐出装路线。',
     };
   }
-  const computed = computeItemProgression({ route, items, owned: own?.items ?? [], gold });
-  const next = computed.next_recommended_buy;
-  const t = computed.target;
-  const nextView = next ? {
-    ...next,
-    icon: ITEM_ICON(next.item_id),
-    price: next.is_completed_item && t ? t.price : wholeGold(items[next.item_id]?.gold),
-    target_id: t?.id ?? next.item_id, target_name: t?.name ?? next.item_name,
-    target_icon: ITEM_ICON(t?.id ?? next.item_id),
-  } : null;
-  let note = '按 LoL-desktop-overlay 的 Item Progression 逻辑：先看核心路线，再按未花金币与已拥有组件推荐下一件购买。';
-  if (computed.complete) note = '核心出装已完成；下一件购买以当前对局与客户端商店为准。';
-  else if (computed.routeEmpty === false && computed.build_path.length === 0) note = '该英雄暂无推荐出装路线。';
-  else if (nextView && nextView.is_completed_item && nextView.gold_needed <= 0) note = `现在够钱合成「${nextView.item_name}」，兵线允许时就回城把它变成装备。`;
-  else if (nextView && !nextView.is_completed_item && nextView.gold_needed <= 0) note = `现在够钱买下组件「${nextView.item_name}」；下一件成装是「${t?.name ?? ''}」。`;
+  const model = computeBigItemModel({
+    gold,
+    owned: own?.items ?? [],
+    coreSets: [{ ids: route.map(x => x.id) }],
+    shopData,
+    ddragon: options?.ddragon,
+    state: options?.state && typeof options.state === 'object' ? options.state : null,
+  });
+  // 静态路线里没有任何非鞋大件（异常数据）时不推荐
+  if (!model.anchor || !model.anchor.ids.length) {
+    return {
+      available: false, championName, currentGold: gold, build_path: [], next_recommended_buy: null,
+      target: null, complete: false, routeEmpty: true,
+      note: '该英雄暂无推荐出装路线。',
+    };
+  }
+  let note = '本地静态核心路线：只显示未出大件成装（按大件内原顺序，不含小件）。';
+  if (model.complete) note = model.bigCount >= 3 ? '已出 3 件非鞋大件成装，装备推荐关闭。' : '当前路线大件已全部出完，装备推荐关闭。';
   return {
-    available: true, championName, currentGold: gold,
-    build_path: computed.build_path, next_recommended_buy: nextView,
-    target: t, complete: computed.complete, note,
+    available: model.available, championName, currentGold: model.gold,
+    build_path: model.build_path, next_recommended_buy: model.next_recommended_buy,
+    target: model.target, complete: model.complete, routeEmpty: model.routeEmpty,
+    routeMode: 'big-only', anchor: model.anchor, bigCount: model.bigCount, bigKey: model.bigKey,
+    _reselected: Boolean(model.reselected), note,
   };
 }

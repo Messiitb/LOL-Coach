@@ -76,7 +76,7 @@ function kickLiveRecommendation(raw) {
     ensureDdragon().catch(() => {});
   } catch { /* OP.GG 预取失败不影响主流程，本轮仍用静态快照 */ }
 }
-const APP_VERSION = '3.3.1';
+const APP_VERSION = '3.3.2';
 const lcu = new LcuReadOnly(ctx);
 const lolAssistant = new LolAssistantService(ctx, lcu);
 const lolClient = new LolClientService(ctx, lcu);

@@ -16,7 +16,22 @@
   if (params.get('bpwin') === '1') return; // BP 独立浮窗不注入搜索框
 
   var PATH = location.pathname;
-  var PAGE = /lol-assistant\.html$/.test(PATH) ? 'assistant' : (/lol-vod\.html$/.test(PATH) ? 'vod' : (/clean\/index\.html$/.test(PATH) ? 'float' : 'home'));
+  function computePage() {
+    var p = location.pathname;
+    return /lol-assistant\.html$/.test(p) ? 'assistant' : (/lol-vod\.html$/.test(p) ? 'vod' : (/clean\/index\.html$/.test(p) ? 'float' : 'home'));
+  }
+  var PAGE = computePage();
+
+  // 方案 E 保活切页：主窗 01～04 之间优先走 PageTransitions 无重载方向切换，浏览器/异常环境回退原生跳转
+  function navigateSpa(href) {
+    try {
+      if (window.PageTransitions && typeof window.PageTransitions.canHandle === 'function' && window.PageTransitions.canHandle(href)) {
+        window.PageTransitions.navigate(href, { history: 'push' });
+        return true;
+      }
+    } catch (e) { /* 回退原生跳转 */ }
+    return false;
+  }
 
   var GROUP_ORDER = ['页面导航', '设置', '浮窗与悬浮层', '语音', 'LOL 助手', 'VOD 复盘台'];
   var FEATURES = [];
@@ -163,7 +178,7 @@
 
   function onHome(fn) {
     return function (f) {
-      if (PAGE !== 'home') { location.href = '/?fs=' + encodeURIComponent(f.id); return; }
+      if (PAGE !== 'home') { if (!navigateSpa('/?fs=' + encodeURIComponent(f.id))) location.href = '/?fs=' + encodeURIComponent(f.id); return; }
       fn(f);
     };
   }
@@ -179,7 +194,7 @@
   function onAssistant(tab, fn) {
     return function (f) {
       if (PAGE !== 'assistant') {
-        location.href = '/lol-assistant.html?fs=' + encodeURIComponent(f.id) + (tab ? '#' + tab : '');
+        if (!navigateSpa('/lol-assistant.html?fs=' + encodeURIComponent(f.id) + (tab ? '#' + tab : ''))) location.href = '/lol-assistant.html?fs=' + encodeURIComponent(f.id) + (tab ? '#' + tab : '');
         return;
       }
       if (tab) activateTab('assistant', tab);
@@ -191,7 +206,7 @@
   function onFloat(fn) {
     return function (f) {
       if (PAGE !== 'float') {
-        location.href = '/clean/index.html?fs=' + encodeURIComponent(f.id);
+        if (!navigateSpa('/clean/index.html?fs=' + encodeURIComponent(f.id))) location.href = '/clean/index.html?fs=' + encodeURIComponent(f.id);
         return;
       }
       fn(f);
@@ -223,7 +238,7 @@
   function onVod(tab, fn) {
     return function (f) {
       if (PAGE !== 'vod') {
-        location.href = '/lol-vod.html?fs=' + encodeURIComponent(f.id) + (tab ? '#' + tab : '');
+        if (!navigateSpa('/lol-vod.html?fs=' + encodeURIComponent(f.id) + (tab ? '#' + tab : ''))) location.href = '/lol-vod.html?fs=' + encodeURIComponent(f.id) + (tab ? '#' + tab : '');
         return;
       }
       if (tab) activateTab('vod', tab);
@@ -250,19 +265,19 @@
   // 页面导航
   add('page-home', '页面导航', '主页', '等待对局、最近战绩与客户端连接状态', 'home', 'zhuye shouye home zhanji zuijin duiju client', '前往', function () {
     if (PAGE === 'home') scrollTopSmooth();
-    else location.href = '/?view=live';
+    else if (!navigateSpa('/?view=live')) location.href = '/?view=live';
   });
   add('page-assistant', '页面导航', 'LOL 助手', '客户端与悬浮窗状态、LOL 悬浮窗和只最小化游戏窗口、本区战绩查询', 'radar', 'lol zhushou assistant fuchuang zhuangtai zhanji', '前往', function () {
     if (PAGE === 'assistant') scrollTopSmooth();
-    else location.href = '/lol-assistant.html';
+    else if (!navigateSpa('/lol-assistant.html')) location.href = '/lol-assistant.html';
   });
   add('page-vod', '页面导航', 'VOD 复盘台', '录像与截图、逐局记录、统计与趋势、方法与提示词', 'film', 'vod fupan luyin jietu jilu tongji', '前往', function () {
     if (PAGE === 'vod') scrollTopSmooth();
-    else location.href = '/lol-vod.html';
+    else if (!navigateSpa('/lol-vod.html')) location.href = '/lol-vod.html';
   });
   add('page-clean', '页面导航', '局内浮窗设置', '管理局内悬浮层、浮层里的五块内容与独立浮窗（BP 实时教练浮窗 / LOL 助手悬浮窗）', 'spark', 'junei fuchuang shezhi chunjing zhushou floating settings', '前往', function () {
     if (PAGE === 'float') scrollTopSmooth();
-    else location.href = '/clean/index.html';
+    else if (!navigateSpa('/clean/index.html')) location.href = '/clean/index.html';
   });
 
   // 设置 · 外观
@@ -532,8 +547,10 @@
 
   /* ------------------------------------------------------------------ 深链 ?fs= */
 
+  var deepLinkTimer = null;
+
   function handleDeepLink() {
-    var id = params.get('fs');
+    var id = new URLSearchParams(location.search).get('fs') || params.get('fs');
     if (!id) return;
     var feature = byId[id];
     if (!feature) return;
@@ -542,8 +559,26 @@
       url.searchParams.delete('fs');
       history.replaceState(null, '', url.pathname + (url.search || '') + (location.hash || ''));
     } catch (e) { /* 保留原地址继续执行 */ }
-    setTimeout(function () { runFeature(feature); }, 200);
+    params = new URLSearchParams(location.search);
+    clearTimeout(deepLinkTimer);
+    deepLinkTimer = setTimeout(function () {
+      if (location.hash) {
+        var h = location.hash.slice(1);
+        if (['records', 'stats', 'method', 'frames'].indexOf(h) >= 0) {
+          try { activateTab(PAGE === 'vod' ? 'vod' : 'assistant', h); } catch (e) {}
+        }
+      }
+      runFeature(feature);
+    }, 120);
   }
+
+  // 保活切页后同步功能搜索归属页（PAGE / params）与待处理的 ?fs= 深链
+  window.addEventListener('site:pagechange', function () {
+    PAGE = computePage();
+    PATH = location.pathname;
+    params = new URLSearchParams(location.search);
+    handleDeepLink();
+  });
 
   /* ------------------------------------------------------------------ 初始化 */
 

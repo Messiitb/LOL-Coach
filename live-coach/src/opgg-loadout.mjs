@@ -179,6 +179,37 @@ export function kickChampionRecommendation(ctx, championId, role = 'adc') {
   ctx.opggPending.set(key, task);
 }
 
+/**
+ * 购买/出售非鞋大件触发的后台 OP.GG 联网刷新：
+ * - 不阻塞当前快照（本地缓存立即先出结果，0ms）；
+ * - 同一 champion:role 在 minIntervalMs（默认 5 分钟）内最多强制联网刷新一次（节流 + 请求去重）；
+ * - 成功后写入 ctx.opggBuilds，供下一拍快照使用；失败静默沿用现有缓存。
+ */
+export function refreshChampionRecommendation(ctx, championId, role = 'adc', minIntervalMs = 5 * 60 * 1000, nowFn = () => Date.now()) {
+  const cid = Number(championId);
+  if (!ctx?.opggCache || !Number.isSafeInteger(cid) || cid <= 0) return false;
+  const r = roleKeyOf(role);
+  const key = entryKey(cid, r);
+  if (!ctx.opggBuilds) ctx.opggBuilds = new Map();
+  if (!ctx.opggPending) ctx.opggPending = new Map();
+  if (!ctx.opggRefreshAt) ctx.opggRefreshAt = new Map();
+  const lastAt = Number(ctx.opggRefreshAt.get(key)) || 0;
+  const now = Number(nowFn()) || Date.now();
+  if (now - lastAt < minIntervalMs) return false;
+  if (ctx.opggRefreshPending?.has?.(key)) return false;
+  if (!ctx.opggRefreshPending) ctx.opggRefreshPending = new Set();
+  ctx.opggRefreshAt.set(key, now);
+  ctx.opggRefreshPending.add(key);
+  const task = Promise.resolve()
+    .then(() => ctx.opggCache.getBuild(cid, r, { force: true }))
+    .then(entry => { if (entry?.ok) ctx.opggBuilds.set(key, entry); return entry || { ok: false }; })
+    .catch(() => null)
+    .finally(() => { ctx.opggRefreshPending.delete(key); });
+  // 不放进普通 opggPending（避免阻塞 kickChampionRecommendation 的首次预取 promise 语义），仅用于并发去重
+  void task;
+  return true;
+}
+
 /** 等待某英雄某位置的 OP.GG 出装就绪（最多 timeoutMs），用于 /api/prep 这类一次性请求。 */
 export async function ensureChampionRecommendation(ctx, championId, role = 'adc', timeoutMs = 4500) {
   const cid = Number(championId);

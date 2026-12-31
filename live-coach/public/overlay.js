@@ -142,38 +142,22 @@ function itemAlertHtml(a) {
   return `<div class="ov-alert" role="status"><span class="ov-alert-mark" aria-hidden="true">◆</span><div><small>装备与真眼提醒 · 5 秒后收起</small><strong>${esc(text)}</strong></div></div>`;
 }
 
-/* ---------- 商店推荐：按你的游戏商店键才出现，显示核心装备进度与下一件购买（Item Progression，参考 LoL-desktop-overlay） ---------- */
+/* ---------- 商店推荐：按你的游戏商店键才出现；只显示未出大件成装（锚定 OP.GG 15 套路线，套内原顺序，无小件与额外提示） ---------- */
 function shopTiles(snap) {
   const shop = (snap && snap.shop) || {}; if (!shop.available || shop.complete) return '';
-  const path = Array.isArray(shop.build_path) ? shop.build_path : [];
-  const next = shop.next_recommended_buy || null;
+  const path = (Array.isArray(shop.build_path) ? shop.build_path : []).filter(it => it && !it.owned);
+  if (!path.length) return '';
   const gold = Math.round(Number(shop.currentGold ?? snap?.own?.gold) || 0);
-  const targetId = String(next?.target_id ?? shop.target?.id ?? '');
-  const affordable = next ? Number(next.gold_needed) <= 0 : false;
-  const tile = (it, cls, label) => {
-    const src = iconSrc(it && it.icon || '');
-    const img = src ? `<img src="${esc(src)}" alt="" draggable="false">` : '<span class="shop-no-icon" aria-hidden="true"></span>';
-    return `<span class="shop-icon ${esc(cls)}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${img}</span>`;
-  };
-  const rows = path.map(it => {
+  const rows = path.map((it, i) => {
     const name = String(it.name || '装备');
-    const label = `${name} · ${it.owned ? '已拥有' : '未拥有'}`;
-    const cls = `shop-path-icon${it.owned ? ' is-owned' : ' is-todo'}${String(it.id) === targetId ? ' is-current' : ''}`;
-    return `<span class="shop-path-cell" title="${esc(label)}">${tile(it, cls, label)}<i class="shop-owned-mark" aria-hidden="true">${it.owned ? '✔' : '○'}</i></span>`;
+    const price = Math.round(Number(it.price) || 0);
+    const label = price > 0 ? `${name} · ${price} 金` : name;
+    const cls = `shop-path-icon${i === 0 ? ' is-current' : ''}`;
+    const src = iconSrc(it.icon || '');
+    const img = src ? `<img src="${esc(src)}" alt="" draggable="false">` : '<span class="shop-no-icon" aria-hidden="true"></span>';
+    return `<span class="shop-path-cell" title="${esc(label)}"><span class="shop-icon ${esc(cls)}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${img}</span></span>`;
   }).join('');
-  let nextHtml = '';
-  if (next) {
-    const name = String(next.item_name || '装备');
-    const status = affordable ? (next.is_completed_item ? '可合成整件' : '可买下组件') : `还差 ${Math.max(0, Math.round(Number(next.gold_needed) || 0))} 金`;
-    const label = `下一件购买：${name}（${status}）`;
-    const cls = `is-target is-next${affordable ? ' is-buy' : ''}`;
-    nextHtml = `<div class="shop-prog-next${affordable ? ' is-ready' : ''}"><div class="shop-prog-next-kicker">下一件购买 <span>NEXT PURCHASE</span></div><div class="shop-prog-next-main">${tile(next, cls, label)}<div><strong>${esc(name)}</strong><small class="${affordable ? 'is-ready' : 'is-farm'}">${esc(status)}</small><small class="shop-prog-gold">当前金币 ${esc(gold)}</small></div></div></div>`;
-  }
-  if (!rows && !nextHtml) return '';
-  const sit = shop.situation || null;
-  const sitText = sit && sit.estimated ? `敌方护甲估算 均 ${sit.averageArmor} · 最高 ${sit.maxArmor}${sit.armorPressure ? ' · 护甲压力' : ''}${(sit.promoted || []).length ? ` · 提前 ${sit.promoted.join('、')}` : ''}` : '';
-  const sitHtml = sitText ? `<div class="shop-prog-note">${esc(sitText)}</div>` : '';
-  return `<section class="ov-shop" aria-label="商店推荐"><div class="shop-shell shop-progression"><div class="shop-prog-head"><b>装备进度</b><small>${esc(shop.championName || '')}${shop.championName ? ' · ' : ''}${esc(gold)} 金</small></div><div class="shop-prog-path" role="group" aria-label="核心出装路线">${rows}</div>${nextHtml}${sitHtml}</div></section>`;
+  return `<section class="ov-shop" aria-label="商店推荐"><div class="shop-shell shop-progression"><div class="shop-prog-head"><b>装备推荐</b><small>${esc(shop.championName || '')}${shop.championName ? ' · ' : ''}${esc(gold)} 金</small></div><div class="shop-prog-path" role="group" aria-label="未出大件路线">${rows}</div></div></section>`;
 }
 /* ---------- Tab 经济对比：Seraphine 风格计分板中轴徽章（按住显示，松开收起；不压暗屏幕） ---------- */
 function economyBadgeHtml(b) {

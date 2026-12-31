@@ -99,6 +99,10 @@ await test('trackerSpell：中文规范名、英文别名与未知技能', () =>
   eq(trackerSpell('SummonerSmite')?.key, '惩戒', 'rawDisplayName 原始名（SummonerSmite）映射为惩戒');
   eq(trackerSpell('SummonerFlash')?.key, '闪现');
   eq(trackerSpell('summonerheal')?.key, '治疗');
+  eq(trackerSpell('原初惩戒')?.key, '惩戒', '人机/升级版「原初惩戒」映射为惩戒');
+  eq(trackerSpell('解封的传送')?.key, '传送', '升级版「解封的传送」映射为传送');
+  eq(trackerSpell('Unleashed Teleport')?.key, '传送', '英文升级传送映射为传送');
+  eq(trackerSpell('幽灵疾步')?.key, '疾跑');
   eq(trackerSpell('未知技能'), null);
   eq(trackerSpell(''), null);
   eq(trackerSpell(null), null);

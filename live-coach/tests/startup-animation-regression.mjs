@@ -125,8 +125,8 @@ check('README 已记录启动动画与验证边界，版本号保持 3.2',
   readmeTop.includes('启动动画') && readmeTop.includes('loading.html') && readmeTop.includes('停在最后一帧')
   && readmeTop.includes('startup-animation-regression')
   && readmeTop.includes('transparent.mov') && readmeTop.includes('小透明窗')
-  && desktop.includes('internal const string ExpectedVersion = "3.3.1";')
-  && readmeTop.includes('版本：3.3.1'),
+  && desktop.includes('internal const string ExpectedVersion = "3.3.2";')
+  && readmeTop.includes('版本：3.3.2'),
   'README 或版本号未同步');
 
 console.log('STARTUP_ANIMATION_REGRESSION ' + passed + '/' + passed + ' PASS');

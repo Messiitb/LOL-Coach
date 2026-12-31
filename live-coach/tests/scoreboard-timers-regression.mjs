@@ -95,6 +95,55 @@ await test('召唤师技能名规整：中文/英文/别名/技能 ID 都能落�
   eq(canonicalSpell(null), '', 'null 返回空');
 });
 
+await test('升级版技能名（原初惩戒/解封的传送）识别，计分板槽位不前移，真实闪现点击可上报', async () => {
+  const WIDE_UP = { width: 1920, height: 1080, globalScale: 0.05, mirrored: true };
+  eq(canonicalSpell('原初惩戒'), '惩戒', '原初惩戒→惩戒');
+  eq(canonicalSpell({ key: '解封的传送' }), '传送', '解封的传送→传送');
+  eq(canonicalSpell('SummonerSmite'), '惩戒', '英文原始名 SummonerSmite');
+  eq(canonicalSpell('Unleashed Teleport'), '传送', '英文升级传送');
+  eq(canonicalSpell('雪球'), '', '未知技能仍返回空');
+  const upgraded = [
+    { unitKey: '999', championId: 999, name: '测试未知', position: 'TOP', summoners: [{ key: '未知技能', name: '未知技能', icon: '' }, { key: '闪现', name: '闪现', icon: '' }] },
+    { unitKey: '56', championId: 56, name: '魔腾', position: 'JUNGLE', summoners: [{ key: '原初惩戒', name: '原初惩戒', icon: '' }, { key: '闪现', name: '闪现', icon: '' }] },
+    { unitKey: '90', championId: 90, name: '玛尔扎哈', position: 'MIDDLE', summoners: [{ key: '解封的传送', name: '解封的传送', icon: '' }, { key: '闪现', name: '闪现', icon: '' }] },
+    { unitKey: '57', championId: 57, name: '茂凯', position: 'UTILITY', summoners: [{ key: '闪现', name: '闪现', icon: '' }, { key: '闪现', name: '闪现', icon: '' }] },
+    { unitKey: '202', championId: 202, name: '烬', position: 'BOTTOM', summoners: [{ key: '闪现', name: '闪现', icon: '' }, { key: '治疗', name: '治疗', icon: '' }] },
+  ];
+  const model = buildNativeScoreboardModel(stateFor({ gameTime: 100, enemies: upgraded }), WIDE_UP, 0);
+  eq(model.rows.map(r => r.enemyId), ['999', '56', '90', '202', '57'], '行序：上单→打野→中单→下路→辅助');
+  const noct = rowOf(model, '56');
+  eq(noct.cells.map(c => c.spellKey), ['惩戒', '闪现'], '魔腾：上格=惩戒、下格=闪现');
+  eq(noct.cells.map(c => c.placeholder), [false, false], '魔腾两格都可用');
+  const malz = rowOf(model, '90');
+  eq(malz.cells.map(c => c.spellKey), ['传送', '闪现'], '玛尔扎哈：上格=传送、下格=闪现');
+  eq(malz.cells.map(c => c.placeholder), [false, false], '玛尔扎哈两格都可用');
+  const unknown = rowOf(model, '999');
+  eq(unknown.cells.map(c => c.spellKey), ['', '闪现'], '无法识别的技能占住自己的上格，闪现不前移');
+  eq(unknown.cells.map(c => c.placeholder), [true, false], '未知技能占位、下格闪现仍可点');
+  const dup = rowOf(model, '57');
+  eq(dup.cells.map(c => c.spellKey), ['闪现', ''], '重复技能只保留第一格，第二格占位');
+  eq(dup.cells.map(c => c.placeholder), [false, true], '重复槽占位不换格');
+  // 20:20 / 20:22 实机点击（右队第 2 行魔腾、第 3 行玛尔扎哈，x≈978-984）：下格才是真实闪现。
+  const noctLower = nativeScoreboardAction(model, 981, 434, 'left');
+  eq(noctLower.type, 'report', '点魔腾下格闪现应上报');
+  eq(noctLower.payload, { action: 'report_flash', enemyId: '56', spellKey: '闪现', source: 'scoreboard' }, '魔腾下格=闪现');
+  eq(nativeScoreboardAction(model, 978, 405, 'left').payload.spellKey, '惩戒', '魔腾上格=惩戒');
+  const malzLower = nativeScoreboardAction(model, 980, 512, 'left');
+  eq(malzLower.type, 'report', '点玛尔扎哈下格闪现应上报');
+  eq(malzLower.payload, { action: 'report_flash', enemyId: '90', spellKey: '闪现', source: 'scoreboard' }, '玛尔扎哈下格=闪现');
+  eq(nativeScoreboardAction(model, 979, 477, 'left').payload.spellKey, '传送', '玛尔扎哈上格=传送');
+  // 未知技能行（上单，第 1 行 311..387）：下格真实闪现照常上报，上格未知技能无动作。
+  const unkLower = nativeScoreboardAction(model, 978, 368, 'left');
+  eq(unkLower.type, 'report', '未知技能行的下格闪现应上报');
+  eq(unkLower.payload.spellKey, '闪现', '未知技能行下格=闪现');
+  eq(nativeScoreboardAction(model, 978, 330, 'left').type, 'none', '未知技能上格不可计时');
+  // 20:20:16 重复左键同一闪现：已计时（不重复建记录）。
+  const cooling = buildNativeScoreboardModel(stateFor({ gameTime: 100, enemies: upgraded, timers: [timer({ id: 'ft-t-2', enemyId: '56', enemyUnitKey: '56', championId: 56, championName: '魔腾', spellKey: '闪现', spellName: '闪现' })] }), WIDE_UP, 0);
+  const again = nativeScoreboardAction(cooling, 984, 434, 'left');
+  eq(again.type, 'none', '已计时的闪现再点不重复');
+  eq(again.already, true, '提示正在计时');
+});
+
 await test('5×2 网格：5 名敌方 × 2 个召唤师技能，图标/头像相对路径补全', async () => {
   const model = buildScoreboardModel(stateFor({ gameTime: 100 }));
   eq(SCOREBOARD_MAX_ENEMIES, 5, '最大敌方数');

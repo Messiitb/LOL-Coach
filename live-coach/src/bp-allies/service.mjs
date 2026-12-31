@@ -162,6 +162,9 @@ export class BpAlliesService {
     }
     const bp = snap?.bp;
     const identity = snap?.identity;
+    // 快照不完整（LCU 轮询 / 凭据刷新窗口里 bp.active 为真但身份暂缺）时先保留上一轮会话、
+    // 名单与在途请求，不闪回“正在读取对局名单”；真正的离开 BP（bp.active 为假）仍走下面的清理。
+    if (bp?.active && !identity) return;
     const hasAllies = Array.isArray(identity?.allies) && identity.allies.length > 0;
     const hasEnemies = Array.isArray(identity?.enemies) && identity.enemies.length > 0;
     const active = Boolean(bp?.active && identity && (hasAllies || hasEnemies));

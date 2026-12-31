@@ -1,10 +1,12 @@
 /**
- * OP.GG 装备推荐 + 敌方护甲局势修正（纯函数，不访问网络/不读写文件）。
- * 排序只在 OP.GG 返回的候选池（核心路线各方案 + 后续装）内调整：不新增 OP.GG 没有的装备。
- * 下一件购买复用 item-progression.mjs 的 computeItemProgression（已拥有组件抵扣 / 够钱整件 / 不够钱组件）。
- * 敌方护甲为「按英雄等级基础护甲 + 可见装备护甲」的保守估算（Live Client Data 不提供敌方实时护甲面板）。
+ * OP.GG 商店大件推荐（纯函数，不访问网络/不读写文件）。
+ * - 用已出非鞋大件在 OP.GG 全量 15 套核心路线（core_items）里匹配锚定套；
+ * - 只显示未出大件成装（build_path 只放未出大件，不含已拥有 ✔/○、不含小件组件）；
+ * - 撤销属性权重与敌方护甲提权改序：严格按锚定套内 OP.GG 原顺序；
+ * - 下一件购买只推大件成装（按已买直接组件抵扣后差额计剩余合成价）。
+ * 保留 itemArmorValue / estimateEnemyArmor 导出供数据诊断使用（不参与推荐改序）。
  */
-import { computeItemProgression } from './item-progression.mjs';
+import { computeBigItemModel } from './big-item-route.mjs';
 
 const ITEM_ICON = id => (id ? `/assets/build-icons/items/${id}.png` : '');
 const wholeGold = value => Math.max(0, Math.floor(Number(value) || 0));
@@ -140,120 +142,69 @@ function buildCandidates(opgg, shopData) {
 }
 
 /**
- * 用 OP.GG 出装 + 敌方护甲局势生成商店推荐（兼容 buildItemProgression 的输出字段）。
- * options: { opggEntry, enemies:[{championId,name,level,items:[{id,count}]}], ddragon, championName }
+ * 用 OP.GG 全量核心套装生成「只含未出大件」的商店推荐。
+ * options: { opggEntry, ddragon, championName, state?, lockedAnchorIndex?, lastAddedBigId? }
  */
 export function buildShopAdviceWithOpgg(own, rec, shopData, options = {}) {
   const entry = options?.opggEntry;
   const build = entry?.build;
-  if (!build || !Array.isArray(build.core) || !build.core.length) return null;
-  const championName = String(options?.championName ?? rec?.championName ?? '');
-  const gold = wholeGold(own?.gold);
-  const items = shopData?.items ?? {};
-  const ownedCounts = new Map();
-  for (const it of Array.isArray(own?.items) ? own.items : []) {
-    const id = String(typeof it === 'string' || typeof it === 'number' ? it : it?.id ?? it?.itemID ?? '');
-    if (!id) continue;
-    ownedCounts.set(id, (ownedCounts.get(id) ?? 0) + Math.max(1, Math.floor(Number(it?.count) || 1)));
+  if (!entry || !build || !Array.isArray(build.core) || !build.core.length) return null;
+  const championName = String(options?.championName ?? rec?.champion?.name ?? rec?.championName ?? '');
+  const st = (options?.state && typeof options.state === 'object') ? options.state : null;
+  if (st) {
+    const fetchedAt = Number(entry.fetchedAt) || 0;
+    const dataUpdated = st.opggFetchedAt !== undefined && Number(st.opggFetchedAt) !== fetchedAt;
+    st.opggFetchedAt = fetchedAt;
+    // 后台节流联网刷新拿到新数据时：若此前锁的是「0 重叠兜底首套」，允许重选一次匹配已出大件；
+    // 已经按重叠锁定的路线保持稳定，不随后台刷新改序。
+    if (dataUpdated && st.lockedOverlap === 0) st.prevBigKey = null;
   }
-  const estimate = estimateEnemyArmor(options?.enemies ?? [], { ddragon: options?.ddragon, shopData });
-  const boost = estimate.armorPressure ? estimate.boost : 0;
 
-  const { candidates, bootIds } = buildCandidates(build, shopData);
-  // 丢弃本机 shop.json 与 Data Dragon 都查不到元数据的未知装备 id，避免推荐出无名称无价格的幽灵装备。
-  for (const [id, c] of [...candidates]) {
-    if (!items[c.itemId] && !options?.ddragon?.items?.[c.itemId]) candidates.delete(id);
-  }
-  // OP.GG 首选核心路线若全部不可用（版本不一致/数据缺失），交给调用方回退本地 Item Progression。
-  if (![...candidates.values()].some(c => c.category === 'core')) return null;
-  for (const c of candidates.values()) {
-    const meta = items[c.itemId] ?? {};
-    const metaDd = options?.ddragon?.items?.[c.itemId] ?? {};
-    c.itemName = String(meta.name ?? metaDd.name ?? c.itemId);
-    c.icon = ITEM_ICON(c.itemId);
-    c.gold = wholeGold(meta.gold ?? metaDd.gold);
-    c.owned = (ownedCounts.get(c.itemId) ?? 0) > 0;
-    c.pen = isArmorPenItem(c.itemId, shopData, options?.ddragon);
-    c.promoted = false;
-    c.score = c.baseScore;
-    c.reason = c.baseReason;
-    if (boost > 0 && c.pen && isCompletedItem(c.itemId, shopData, options?.ddragon)) {
-      c.score = round1(c.baseScore + boost);
-      c.promoted = true;
-      c.reason = `敌方护甲估算均值 ${estimate.average}（最高 ${estimate.max}），提权护甲穿透装`;
-    }
-  }
-  const candidateList = [...candidates.values()];
-  const byScore = (a, b) => (b.score - a.score)
-    || ((a.category === 'core' ? 0 : 1) - (b.category === 'core' ? 0 : 1))
-    || (a.rowIdx - b.rowIdx) || (a.itemIdx - b.itemIdx);
-  // 路线只在 OP.GG 的核心路线与后续装里选，排除鞋子与已购买装备不占位（已拥有的由 computeItemProgression 标 ✔）。
-  const routeCandidates = candidateList
-    .filter(c => !bootIds.has(c.itemId) && c.category !== 'boots')
-    .sort(byScore)
-    .slice(0, 3);
-  const route = routeCandidates.map(c => ({ id: c.itemId, name: items[c.itemId]?.name ?? c.itemName, gold: wholeGold(items[c.itemId]?.gold ?? c.gold) }));
-  if (!route.length) return null;
+  const model = computeBigItemModel({
+    gold: own?.gold,
+    owned: own?.items ?? [],
+    coreSets: build.core,
+    shopData,
+    ddragon: options?.ddragon,
+    state: st,
+    lockedAnchorIndex: options?.lockedAnchorIndex,
+    lastAddedBigId: options?.lastAddedBigId,
+  });
 
-  const computed = computeItemProgression({ route, items, owned: own?.items ?? [], gold });
-  const next = computed.next_recommended_buy;
-  const t = computed.target;
-  const nextView = next ? {
-    ...next,
-    icon: ITEM_ICON(next.item_id),
-    price: next.is_completed_item && t ? t.price : wholeGold(items[next.item_id]?.gold),
-    target_id: t?.id ?? next.item_id, target_name: t?.name ?? next.item_name,
-    target_icon: ITEM_ICON(t?.id ?? next.item_id),
-  } : null;
+  // OP.GG core 里没有任何本机可识别的非鞋大件成装（如版本不符全是未知 id）→ 回退本地静态路线。
+  const anyKnownBig = build.core.some(row => {
+    const ids = Array.isArray(row?.ids) ? row.ids : (Array.isArray(row) ? row : []);
+    return ids.some(id => shopData?.items?.[String(id)] || options?.ddragon?.items?.[String(id)]);
+  }) && model.anchor && model.anchor.ids.length > 0;
+  if (!anyKnownBig) return null;
 
-  let note = '';
-  if (computed.complete) note = '核心出装已完成；下一件购买以当前对局与客户端商店为准。';
-  else if (nextView && nextView.is_completed_item && nextView.gold_needed <= 0) note = `现在够钱合成「${nextView.item_name}」，兵线允许时就回城把它变成装备。`;
-  else if (nextView && !nextView.is_completed_item && nextView.gold_needed <= 0) note = `现在够钱买下组件「${nextView.item_name}」；下一件成装是「${t?.name ?? ''}」。`;
-  else if (nextView) note = `下一件目标「${t?.name ?? ''}」：按 OP.GG 核心路线与当前金币推进。`;
-  else note = '按 OP.GG 核心路线推进。';
+  if (st) st.lockedOverlap = model.anchor ? model.anchor.overlap : 0;
 
-  const promoted = routeCandidates.filter(c => c.promoted).map(c => c.itemName);
-  const situation = {
-    estimated: estimate.estimated, basis: estimate.basis,
-    averageArmor: estimate.average, maxArmor: estimate.max,
-    knownCount: estimate.knownCount, highArmorCount: estimate.highCount,
-    armorPressure: estimate.armorPressure, boost: estimate.boost,
-    promoted, enemies: estimate.enemies,
-  };
-  if (estimate.estimated && estimate.knownCount > 0) {
-    if (estimate.armorPressure) note += ` 敌方护甲估算：均值 ${estimate.average} / 最高 ${estimate.max}（${estimate.knownCount} 人，按等级与可见装备估算）${promoted.length ? `，已将 ${promoted.join('、')} 提前。` : '，但 OP.GG 候选池里没有可提前的护甲穿透成装。'}`;
-    else note += ` 敌方护甲估算：均值 ${estimate.average} / 最高 ${estimate.max}（${estimate.knownCount} 人）；暂未触发护甲穿透提前。`;
-  }
   const retrievedAt = Number.isFinite(entry.fetchedAt) ? new Date(entry.fetchedAt) : null;
-  const timeText = retrievedAt ? `${String(retrievedAt.getMonth() + 1).padStart(2, '0')}-${String(retrievedAt.getDate()).padStart(2, '0')} ${String(retrievedAt.getHours()).padStart(2, '0')}:${String(retrievedAt.getMinutes()).padStart(2, '0')}` : '';
-  const cacheLabel = entry.source === 'network' ? '实时拉取' : entry.source === 'stale' ? '旧缓存（OP.GG 暂不可用）' : '本地缓存';
-  note += ` 数据源：OP.GG ${entry.region || 'global'}/${entry.tier || 'emerald_plus'} v${entry.version || '?'}（${cacheLabel}${timeText ? `，抓取于 ${timeText}` : ''}）。`;
-
-  const ranked = candidateList
-    .filter(c => !c.owned && c.category !== 'boots')
-    .sort(byScore)
-    .slice(0, 12)
-    .map((c, idx) => ({
-      rank: idx + 1, itemId: c.itemId, itemName: c.itemName, icon: c.icon, gold: c.gold,
-      category: c.category, score: round1(c.score), pickRate: Number(c.pickRate) || 0,
-      promoted: Boolean(c.promoted), reason: c.reason,
-    }));
+  let note = '只显示未出大件成装：按已出大件在 OP.GG 15 套核心路线里匹配包含它们的路线，套内保持原顺序（不做属性权重改序）。';
+  if (!model.available) note = '该英雄暂无推荐出装路线。';
+  else if (model.complete) note = model.bigCount >= 3 ? '已出 3 件非鞋大件成装，装备推荐关闭。' : '当前匹配路线的 3 件大件已全部出完，装备推荐关闭。';
 
   return {
-    available: true, championName, currentGold: gold,
-    build_path: computed.build_path,
-    next_recommended_buy: nextView,
-    target: t,
-    complete: computed.complete,
-    routeEmpty: false,
+    available: model.available,
+    championName,
+    currentGold: model.gold,
+    build_path: model.build_path,
+    next_recommended_buy: model.next_recommended_buy,
+    target: model.target,
+    complete: model.complete,
+    routeEmpty: model.routeEmpty,
+    routeMode: 'big-only',
     note,
+    anchor: model.anchor,
+    lastAddedBigId: model.lastAddedBigId != null ? String(model.lastAddedBigId) : null,
+    bigCount: model.bigCount,
+    bigKey: model.bigKey,
+    _reselected: Boolean(model.reselected),
     source: {
-      provider: 'opgg', region: entry.region || 'global', tier: entry.tier || 'emerald_plus',
-      version: entry.version || '', fetchedAt: retrievedAt ? retrievedAt.toISOString() : null,
+      provider: 'opgg', region: entry.region || build.region || 'global', tier: entry.tier || build.tier || 'emerald_plus',
+      version: entry.version || build.version || '', fetchedAt: retrievedAt ? retrievedAt.toISOString() : null,
       cache: entry.source || 'cache', stale: Boolean(entry.stale), error: entry.error || '',
     },
-    situation,
-    ranked,
   };
 }

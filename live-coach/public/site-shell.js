@@ -95,6 +95,13 @@
       return;
     }
 
+    /* 方案 E 保活切换：主窗 01～04 页之间同文档方向推页，不做整页重载/截图 */
+    if (window.PageTransitions && window.PageTransitions.canHandle(url)) {
+      event.preventDefault();
+      window.PageTransitions.navigate(url, { history: 'push' });
+      return;
+    }
+
     event.preventDefault();
     go(url);
   }, true);

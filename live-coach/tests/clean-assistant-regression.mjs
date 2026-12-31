@@ -154,7 +154,7 @@ async function main() {
     check('测试服务器就绪', ready);
     if (ready) {
       const health = await (await fetch(base + '/api/health')).json();
-      check('版本为 3.3.1', health.version === '3.3.1');
+      check('版本为 3.3.2', health.version === '3.3.2');
 
       const st = await (await fetch(base + '/api/clean/state')).json();
       const s = st?.data;
@@ -240,7 +240,7 @@ async function main() {
   const usage = read(path.join(root, 'README-使用说明.md'));
   check('live-coach/README 记录纯净助手移植与归属/测试结果', /纯净助手/.test(readme) && /lol-clean-assistant/.test(readme) && /MIT/.test(readme) && /OP\.GG/.test(readme) && /clean-data/.test(readme) && /3\.2 修订（2026-12-30 续）/.test(readme));
   check('README-使用说明 顶部记录纯净助手移植', /纯净助手/.test(usage) && /lol-clean-assistant/.test(usage) && /MIT/.test(usage) && /OP\.GG/.test(usage) && /3\.2 修订（2026-12-30 续）/.test(usage));
-  check('版本号为 3.3.1', /版本：3\.3/.test(readme) && /v3\.3/.test(usage));
+  check('版本号为 3.3.2', /版本：3\.3/.test(readme) && /v3\.3/.test(usage));
 
   console.log(`CLEAN_ASSISTANT_REGRESSION ${pass}/${pass + fail} passed, ${fail} failed`);
   if (fail) process.exitCode = 1;

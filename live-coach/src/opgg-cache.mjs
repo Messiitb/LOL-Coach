@@ -81,19 +81,29 @@ export function createOpggCache({
     } catch (err) { log(`opgg cache write failed: ${err?.message || err}`); }
   }
 
-  async function load(championId, role) {
+  async function load(championId, role, opts = {}) {
     const key = `${championId}:${role}`;
+    const force = Boolean(opts?.force);
     let disk = null;
     const cachedMem = mem.get(key);
-    if (validEntry(cachedMem)) {
-      if (now() - cachedMem.fetchedAt < ttlMs) return { ok: true, ...cachedMem, source: 'cache', stale: false };
-      disk = cachedMem;
-    }
-    if (!validEntry(disk)) {
-      disk = await readDisk(championId, role);
-      if (validEntry(disk)) {
-        mem.set(key, disk);
-        if (now() - disk.fetchedAt < ttlMs) return { ok: true, ...disk, source: 'cache', stale: false };
+    if (!force) {
+      if (validEntry(cachedMem)) {
+        if (now() - cachedMem.fetchedAt < ttlMs) return { ok: true, ...cachedMem, source: 'cache', stale: false };
+        disk = cachedMem;
+      }
+      if (!validEntry(disk)) {
+        disk = await readDisk(championId, role);
+        if (validEntry(disk)) {
+          mem.set(key, disk);
+          if (now() - disk.fetchedAt < ttlMs) return { ok: true, ...disk, source: 'cache', stale: false };
+        }
+      }
+    } else {
+      // force：跳过 TTL 立即联网；失败时仍沿用内存或磁盘里的旧缓存兜底
+      if (validEntry(cachedMem)) disk = cachedMem;
+      else {
+        const d = await readDisk(championId, role);
+        if (validEntry(d)) disk = d;
       }
     }
     try {
@@ -102,7 +112,7 @@ export function createOpggCache({
       const payload = await fetchJson(url);
       const version = String(payload?.meta?.version ?? '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 24) || 'unknown';
       const build = normalizeBuild(payload?.data || {}, Number(championId), position, { region: dirRegion, tier: dirTier }, version);
-      const entry = { fetchedAt: now(), version, region: dirRegion, tier: dirTier, championId: Number(championId), role, build };
+      const entry = { fetchedAt: now(), version, region: dirRegion, tier: dirTier, championId: Number(championId), role, coreRowsFull: true, build };
       if (!validEntry(entry)) throw new Error('OP.GG 返回的数据里没有可用的出装路线');
       mem.set(key, entry);
       await writeDisk(entry);
@@ -121,14 +131,17 @@ export function createOpggCache({
 
   return {
     /** 获取某英雄某位置的 OP.GG 出装：{ok, source:'network'|'cache'|'stale', stale, error?, version, fetchedAt, build}。 */
-    getBuild(championId, role = 'adc') {
+    getBuild(championId, role = 'adc', options = {}) {
       const cid = Number(championId);
       const r = ROLE_TO_POSITION[role] ? role : 'adc';
       if (!Number.isSafeInteger(cid) || cid <= 0) return Promise.resolve({ ok: false, error: '无效的英雄', championId: cid, role: r });
       const key = `${cid}:${r}`;
-      if (pending.has(key)) return pending.get(key);
-      const task = load(cid, r).finally(() => { pending.delete(key); });
-      pending.set(key, task);
+      const force = Boolean(options?.force || options?.refresh);
+      // force 请求不与普通预取共用普通缓存命中；若已有 force 在飞则复用同一 Promise 去重。
+      const pendingKey = force ? `${key}:force` : key;
+      if (pending.has(pendingKey)) return pending.get(pendingKey);
+      const task = load(cid, r, { force }).finally(() => { pending.delete(pendingKey); });
+      pending.set(pendingKey, task);
       return task;
     },
     /** 仅用于诊断/测试：清空进程内内存缓存（磁盘缓存保留）。 */

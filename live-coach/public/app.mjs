@@ -36,6 +36,11 @@ let bpFloatPage = 'rec';
 let bpFloatResetScroll = false;
 let bpFloatFocusPage = null;
 let bpFloatRaw = false;
+/* BP 浮窗开关：单次瞬时读不到选人状态（bpNow 短暂为 false）不关窗也不重开，确认离开选人超过宽限期才关。 */
+let bpWindowOpen = false;
+let bpWasActive = false;
+let bpInactiveSince = 0;
+const BP_CLOSE_GRACE_MS = 3000;
 const BP_FLOAT_PAGES = [
   { id: 'rec', num: '01', label: '推荐BP' },
   { id: 'lanes', num: '02', label: '对位分路' },
@@ -166,7 +171,7 @@ function setView(name) {
   if (!allowed.includes(name)) return;
   currentView = name;
   if (name !== 'live') setEconomyOverlay(false);
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('is-active', t.dataset.view === name));
+  document.querySelectorAll('.tab[data-view]').forEach(t => t.classList.toggle('is-active', t.dataset.view === name));
   document.querySelectorAll('[data-view-panel]').forEach(panel => { panel.hidden = panel.dataset.viewPanel !== name; });
   const note = $('navNote');
   if (note) note.textContent = name === 'bp' ? 'BP → 对局 → 复盘 · 自动衔接' : '只读本机 · 无需登录';
@@ -175,7 +180,7 @@ function setView(name) {
   if (name === 'live' || name === 'bp') window.scrollTo({ top: 0, behavior: 'auto' });
   if (name === 'bp') { bpSignature = ''; syncBp(); }
 }
-document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', async () => {
+document.querySelectorAll('.tab[data-view]').forEach(tab => tab.addEventListener('click', async () => {
   const view = tab.dataset.view;
   if (view === 'live' && serverState?.mode === 'demo' && serverState?.status === 'demo-ended') {
     try { await post('/api/mode', { mode: 'auto' }); } catch (e) { toast(e.message); }
@@ -871,12 +876,19 @@ async function poll() {
     syncLive();
     if (!compactStandalone) syncOverlay(next);
     if (!compactStandalone) screenCoach?.sync();
+    if (bpNow) { bpWasActive = true; bpInactiveSince = 0; }
+    else if (bpWasActive && !bpInactiveSince) bpInactiveSince = Date.now();
     if (bpNow && !bpPrev) {
-      if (!compactStandalone && desktopBridge && typeof desktopBridge.postMessage === 'function') {
+      if (!compactStandalone && !bpWindowOpen && desktopBridge && typeof desktopBridge.postMessage === 'function') {
+        bpWindowOpen = true;
         try { desktopBridge.postMessage('bp-window-show'); } catch { /* 打不开侧浮窗也不打断主页 */ }
       }
     }
     else if (!bpNow && bpPrev) {
+      if (!bpInactiveSince) bpInactiveSince = Date.now();
+    }
+    if (!bpNow && bpWasActive && bpInactiveSince && Date.now() - bpInactiveSince >= BP_CLOSE_GRACE_MS) {
+      bpWasActive = false; bpInactiveSince = 0; bpWindowOpen = false;
       if (bpStandalone) { closeBpStandalone(); }
       else if (desktopBridge && typeof desktopBridge.postMessage === 'function') {
         try { desktopBridge.postMessage('bp-window-close'); } catch { /* 关不掉独立窗也不影响主流程 */ }
@@ -1030,17 +1042,16 @@ function bpfLanesHtml(state) {
 }
 function bpfHistoryHtml(state) {
   const bp = state?.bp;
-  const head = (chip, meta, title = '当前对局 · 双方九人') => `<header class="bpf-head"><div><span class="bpf-kicker">对局看板</span><strong>${title}</strong></div><div class="bpf-head-side"><span class="bpf-chip">${esc(chip)}</span><span class="bpf-meta">${esc(meta)}</span></div></header>`;
-  if (state?.mode === 'demo') return `${head('本机只读', '演示模式')}${bpfWaitHtml('演示模式不读取玩家战绩', '退出演示后，当前对局双方玩家（我方四人 + 敌方五人，不含你自己）的近期战绩会显示在这里。')}`;
-  if (!bp?.available) return `${head('本机只读', '等待客户端')}${bpfWaitHtml('等待英雄联盟客户端', bp?.message || '进入英雄选择后，这里会显示当前对局双方玩家（我方四人 + 敌方五人，不含你自己）的近期战绩。')}`;
-  if (!bp.active) return `${head('本机只读', bp?.phaseLabel || '等待选人')}${bpfWaitHtml(bp?.phaseLabel || '等待英雄选择', bp?.message || '进入下一场英雄选择后，这里会显示当前对局双方玩家（我方四人 + 敌方五人，不含你自己）的近期战绩。')}`;
+  const head = (chip, meta, title = '当前对局 · 我方四人') => `<header class="bpf-head"><div><span class="bpf-kicker">对局看板</span><strong>${title}</strong></div><div class="bpf-head-side"><span class="bpf-chip">${esc(chip)}</span><span class="bpf-meta">${esc(meta)}</span></div></header>`;
+  if (state?.mode === 'demo') return `${head('本机只读', '演示模式')}${bpfWaitHtml('演示模式不读取玩家战绩', '退出演示后，当前对局我方四人（不含你自己）的近期战绩会显示在这里。')}`;
+  if (!bp?.available) return `${head('本机只读', '等待客户端')}${bpfWaitHtml('等待英雄联盟客户端', bp?.message || '进入英雄选择后，这里会显示当前对局我方四人（不含你自己）的近期战绩。')}`;
+  if (!bp.active) return `${head('本机只读', bp?.phaseLabel || '等待选人')}${bpfWaitHtml(bp?.phaseLabel || '等待英雄选择', bp?.message || '进入下一场英雄选择后，这里会显示当前对局我方四人（不含你自己）的近期战绩。')}`;
   const data = bp?.alliesRecent || null;
-  if (!data) return `${head('本机只读', '准备中')}${bpfWaitHtml('正在读取对局名单', '选人刚开始，稍等片刻就会显示当前对局双方玩家的近期战绩。')}`;
+  if (!data) return `${head('本机只读', '准备中')}${bpfWaitHtml('正在读取对局名单', '选人刚开始，稍等片刻就会显示当前对局我方四人的近期战绩。')}`;
   const provider = data.provider || {};
   const chip = provider.label || '本机只读';
   const allyList = (Array.isArray(data.allies) ? data.allies : []).filter(p => p && !p.isSelf);
-  const enemyList = (Array.isArray(data.enemies) ? data.enemies : []).filter(p => p && !p.isSelf);
-  if (!allyList.length && !enemyList.length) return `${head(chip, '等待名单')}${bpfWaitHtml('等待对局名单', '双方玩家信息还没有公开，亮了英雄之后这里会自动刷新。')}`;
+  if (!allyList.length) return `${head(chip, '等待名单')}${bpfWaitHtml('等待对局名单', '我方队友信息还没有公开，亮了英雄之后这里会自动刷新。')}`;
   const statusText = p => {
     if (p.visibility === 'hidden' || p.status === 'hidden') return '玩家信息已隐藏';
     if (p.errorCode === 'ANONYMOUS_IDENTITY' || p.visibility === 'anonymous') return '未公开身份，无法查询';
@@ -1100,10 +1111,10 @@ function bpfHistoryHtml(state) {
     }
     return `<article class="cb-card">${headLine}${body}</article>`;
   };
-  const group = (side, title, list, extra = '') => list.length ? `<section class="cb-block" data-team="${side}"><div class="cb-block-head"><h3><span class="cb-dot${side === 'enemy' ? ' is-enemy' : ''}"></span>${title}</h3><small>${list.length} 人${extra}</small></div><div class="cb-cards">${list.map(cardHtml).join('')}</div></section>` : '';
-  const anyScope = [...allyList, ...enemyList].find(p => p.scope?.windowLabel)?.scope;
+  const group = (side, title, list, extra = '') => list.length ? `<section class="cb-block" data-team="${side}"><div class="cb-block-head"><h3><span class="cb-dot"></span>${title}</h3><small>${list.length} 人${extra}</small></div><div class="cb-cards">${list.map(cardHtml).join('')}</div></section>` : '';
+  const anyScope = allyList.find(p => p.scope?.windowLabel)?.scope;
   const meta = `${anyScope?.windowLabel || '近 10 局'} · ${anyScope?.queueLabel || '单双排优先'}`;
-  return `${head(chip, meta)}${group('ally', '我方队伍', allyList, ' · 不含自己')}${group('enemy', '敌方队伍', enemyList)}<p class="bpf-foot">只读取本机客户端当前可见的双方玩家近期战绩（不含自己），只展示近期英雄头像、KDA 与胜负；不保存身份信息、不上传。${provider.degraded ? ' 数据源暂时降级，部分玩家可能显示缓存或稍后重试。' : ''}</p>`;
+  return `${head(chip, meta)}${group('ally', '我方队伍', allyList, ' · 不含自己')}<p class="bpf-foot">只读取本机客户端当前可见的我方队友近期战绩（不含自己、不显示敌方），只展示近期英雄头像、KDA 与胜负；不保存身份信息、不上传。${provider.degraded ? ' 数据源暂时降级，部分玩家可能显示缓存或稍后重试。' : ''}</p>`;
 }
 function bpfRecHtml(state) {
   const bp = state?.bp;
@@ -1187,6 +1198,7 @@ function renderBpFloat(state, out, opts = {}) {
   const prevBody = out.querySelector('.bpf-body');
   const prevPanel = out.querySelector('.bpf-panel');
   const prevScroll = window.scrollY || document.documentElement.scrollTop || 0;
+  const prevPageId = out.dataset.bpfPage || '';
   const pageChanged = out.dataset.bpfPage !== bpFloatPage;
   const enter = !prevPanel || pageChanged;
   let content;
@@ -1204,12 +1216,24 @@ function renderBpFloat(state, out, opts = {}) {
   }
   if (prevPanel && prevBody && !pageChanged) {
     // 同一页签的数据刷新（选人进度 / 对局看板数据到达）只就地更新面板内容，不重建页签、不重播入场动画，避免浮窗闪动
-    prevPanel.innerHTML = content;
+    // 内容没有变化时连 innerHTML 都不动，避免轮询引发无意义重绘造成闪动。
+    if (prevPanel.__bpfContent !== content) {
+      prevPanel.innerHTML = content;
+      prevPanel.__bpfContent = content;
+    }
     out.dataset.bpfPage = bpFloatPage;
   } else {
     const tabs = BP_FLOAT_PAGES.map(p => `<button class="bpf-tab${p.id === bpFloatPage ? ' is-active' : ''}" type="button" role="tab" id="bpfTab-${p.id}" data-bp-page="${p.id}" aria-selected="${p.id === bpFloatPage ? 'true' : 'false'}" aria-controls="bpfPanel" tabindex="${p.id === bpFloatPage ? '0' : '-1'}"><span class="bpf-tab-num">${p.num}</span>${p.label}</button>`).join('');
     out.innerHTML = `<nav class="bpf-tabs" role="tablist" aria-label="BP 实时教练页面">${tabs}</nav><div class="bpf-body" id="bpfBody"><div class="bpf-panel${enter ? ' is-enter' : ''}" id="bpfPanel" role="tabpanel" aria-labelledby="bpfTab-${bpFloatPage}">${content}</div></div>`;
     out.dataset.bpfPage = bpFloatPage;
+  const freshPanel = out.querySelector('.bpf-panel');
+    if (freshPanel) freshPanel.__bpfContent = content;
+    if (freshPanel && enter) {
+      // 方案 E 方向推页：按页签序号前后方向决定横推方向（只做 GPU transform/opacity，不截屏）
+      const prevIdx = BP_FLOAT_PAGES.findIndex(p => p.id === prevPageId);
+      const nextIdx = BP_FLOAT_PAGES.findIndex(p => p.id === bpFloatPage);
+      freshPanel.classList.add(prevIdx >= 0 && nextIdx < prevIdx ? 'bpf-dir-prev' : 'bpf-dir-next');
+    }
   }
   try { window.scrollTo(0, bpFloatResetScroll || opts.page ? 0 : prevScroll); } catch { /* noop */ }
   bpFloatResetScroll = false;
@@ -1225,7 +1249,7 @@ function bpSignatureOf(state) {
   const bp = state?.bp;
   const ar = bp?.alliesRecent;
   const arSig = ar ? [ar.sessionId, ar.provider?.id, ar.provider?.degraded,
-    (Array.isArray(ar.allies) ? ar.allies : []).concat(Array.isArray(ar.enemies) ? ar.enemies : []).map(p => [
+    (Array.isArray(ar.allies) ? ar.allies : []).filter(p => p && !p.isSelf).map(p => [
       p.slot, p.status, p.displayName, p.championId, p.championIcon, p.errorCode,
       p.recent ? [p.recent.games, p.recent.wins, p.recent.winRate, p.recent.kda] : null,
       p.recentGames ? p.recentGames.map(g => [g.championId, g.kills, g.deaths, g.assists, g.win]) : null,
@@ -1584,7 +1608,7 @@ function syncLive() {
   if (flashDock) flashDock.hidden = !showFlash;
   if (!showLive) { updateIdle(); return; }
   if (showFlash) { renderFlashTargets(); renderFlashList(); updateFlashClocks(); }
-  const sig = JSON.stringify([state.mode, state.status, state.snapshot.gameTime, state.snapshot.own?.hpPct, state.snapshot.own?.manaPct, state.snapshot.own?.gold, state.snapshot.own?.level, state.snapshot.own?.scores, state.snapshot.own?.items?.map(i => [i.id, i.count]), state.feed?.length, state.timers, state.demoProgress, state.nowPlan?.tone, state.nowPlan?.title, state.nowPlan?.detail, state.nowPlan?.steps, state.marks?.map(m => [m.id, m.ready]), state.snapshot.shop?.currentGold, state.snapshot.shop?.build_path?.map(p => [p.id, p.owned]), state.snapshot.shop?.next_recommended_buy && [state.snapshot.shop.next_recommended_buy.item_id, state.snapshot.shop.next_recommended_buy.item_name, state.snapshot.shop.next_recommended_buy.gold_needed, state.snapshot.shop.next_recommended_buy.is_completed_item], state.snapshot.shop?.complete, state.snapshot.shop?.note, state.snapshot.shop?.situation && [state.snapshot.shop.situation.averageArmor, state.snapshot.shop.situation.maxArmor, state.snapshot.shop.situation.armorPressure, state.snapshot.shop.situation.promoted?.join(',')], state.snapshot.shop?.source?.fetchedAt, shopOpen, state.snapshot.enemyWatch?.length, state.skillAdvice?.nextKey, state.skillAdvice?.level, state.skillAdvice?.justLevelled, state.assistant]);
+  const sig = JSON.stringify([state.mode, state.status, state.snapshot.gameTime, state.snapshot.own?.hpPct, state.snapshot.own?.manaPct, state.snapshot.own?.gold, state.snapshot.own?.level, state.snapshot.own?.scores, state.snapshot.own?.items?.map(i => [i.id, i.count]), state.feed?.length, state.timers, state.demoProgress, state.nowPlan?.tone, state.nowPlan?.title, state.nowPlan?.detail, state.nowPlan?.steps, state.marks?.map(m => [m.id, m.ready]), state.snapshot.shop?.currentGold, state.snapshot.shop?.build_path?.map(p => [p.id, p.price]), state.snapshot.shop?.complete, state.snapshot.shop?.source?.fetchedAt, shopOpen, state.snapshot.enemyWatch?.length, state.skillAdvice?.nextKey, state.skillAdvice?.level, state.skillAdvice?.justLevelled, state.assistant]);
   if (sig !== liveSignature) { liveSignature = sig; renderLive(); }
   else updateMarkClocks();
 }
@@ -2338,17 +2362,11 @@ function renderLive() {
   const skillCard = skill ? `<section class="skill-coach-card${skill.justLevelled ? ' is-level-up' : ''}" aria-label="升级加点建议"><div class="skill-coach-icon" aria-hidden="true">＋</div><div class="skill-coach-main"><div class="skill-coach-kicker">升级加点 · ${esc(skill.source)}${skill.justLevelled ? '<em>刚刚升级</em>' : ''}${skill.points > 0 ? `<span>有 ${esc(skill.points)} 点可用</span>` : ''}</div><h3>${skill.isMax ? '技能点已加满' : `${skill.justLevelled ? '升级了，' : '下一级优先 '}${esc(skill.key)} · ${esc(skill.name)}`}</h3><p>${esc(skill.detail)}</p><div class="skill-coach-foot"><div class="skill-level-badges" aria-label="自己当前技能等级">${skillLevelBadges}</div><small>${skill.isMax ? esc(skill.tip) : `推荐顺序 ${esc(skill.orderText)} · ${skill.verified ? '进入对局后仍可按对线压力调整' : '暂无人工核对表，仅供参考'}`}</small></div></div></section>` : '';
   const shop = snap.shop || {};
   const shopGold = Math.round(Number(shop.currentGold ?? own.gold) || 0);
-  const shopPath = Array.isArray(shop.build_path) ? shop.build_path : [];
-  const shopNext = shop.next_recommended_buy || null;
-  const shopTargetId = String(shopNext?.target_id ?? shop.target?.id ?? '');
-  const shopNextAffordable = shopNext ? Number(shopNext.gold_needed) <= 0 : false;
-  const shopNextStatus = shopNext ? (shopNextAffordable ? (shopNext.is_completed_item ? '可合成整件 · Ready to complete!' : '可买下组件 · Ready to buy!') : `还差 ${Math.round(Number(shopNext.gold_needed) || 0)} 金 · Need more`) : '';
-  const shopPathHtml = shopPath.map((it, i) => `<div class="shop-prog-row${it.owned ? ' is-owned' : ''}${String(it.id) === shopTargetId ? ' is-current' : ''}"><span class="shop-prog-idx">${i + 1}</span>${it.icon ? `<img src="${esc(iconSrc(it.icon))}" alt="" draggable="false">` : ''}<span class="shop-prog-name">${esc(it.name || '')}</span><small>${esc(it.price ?? '')} 金</small><em aria-label="${it.owned ? '已拥有' : '未拥有'}">${it.owned ? '✔' : '○'}</em></div>`).join('');
-  const shopNextHtml = shopNext
-    ? `<div class="shop-prog-next${shopNextAffordable ? ' is-ready' : ''}"><div class="shop-prog-next-kicker">下一件购买 <span>NEXT PURCHASE</span></div><div class="shop-prog-next-main"><span class="shop-prog-next-icon">${shopNext.icon ? `<img src="${esc(iconSrc(shopNext.icon))}" alt="" draggable="false">` : ''}</span><div><strong>${esc(shopNext.item_name || '')}</strong><small class="${shopNextAffordable ? 'is-ready' : 'is-farm'}">${esc(shopNextStatus)}</small>${!shopNext.is_completed_item && shopNext.target_name ? `<small class="shop-prog-target">核心目标：${esc(shopNext.target_name)}</small>` : ''}</div></div></div>`
-    : '';
-  const showShopCard = shopOpen && shop.available && !shop.complete;
-  const shopCard = showShopCard ? `<section class="side-card shop-card"><div class="side-card-head">◆ 装备进度 <span class="build-live-patch">Item Progression · 路线 + 下一件购买</span></div><div class="side-card-body"><div class="shop-wallet-row"><span>当前金币 <b>${shopGold}</b></span><small>${esc(shop.championName || '')}${shop.championName ? ' · ' : ''}核心路线与下一件购买</small></div>${shopPath.length ? `<div class="shop-prog-path">${shopPathHtml}</div>` : ''}${shopNextHtml}${!shopPath.length && !shopNext ? `<p class="note">${esc(shop.note || '该英雄暂无推荐出装路线。')}</p>` : ''}<p class="note">${esc(shop.note || '按 OP.GG 核心路线与当前金币计算。')} 实际价格与购买以客户端为准。</p></div></section>` : '';
+  const shopPath = (Array.isArray(shop.build_path) ? shop.build_path : []).filter(it => it && !it.owned);
+  const shopPathHtml = shopPath.map((it, i) => `<div class="shop-prog-row${i === 0 ? ' is-current' : ''}"><span class="shop-prog-idx">${i + 1}</span>${it.icon ? `<img src="${esc(iconSrc(it.icon))}" alt="${esc(it.name || '')}" draggable="false">` : ''}<span class="shop-prog-name">${esc(it.name || '')}</span><small>${esc(it.price ?? '')} 金</small></div>`).join('');
+  // 装备推荐板块只在游戏商店打开且尚未完成核心出装时显示；只列未出大件成装，按套内原顺序。
+  const showShopCard = shopOpen && shop.available && !shop.complete && shopPath.length > 0;
+  const shopCard = showShopCard ? `<section class="side-card shop-card" aria-label="未出大件装备推荐"><div class="side-card-head">◆ 装备推荐 <span class="build-live-patch">未出大件路线</span></div><div class="side-card-body"><div class="shop-wallet-row"><span>当前金币 <b>${shopGold}</b></span><small>${esc(shop.championName || '')}</small></div><div class="shop-prog-path">${shopPathHtml}</div></div></section>` : '';
   const marks = Array.isArray(state.marks) ? state.marks : [];
   const watchList = Array.isArray(snap.enemyWatch) ? snap.enemyWatch : [];
   const markFor = (champId, kind, key) => marks.find(m => String(m.championId) === String(champId) && m.kind === kind && m.key === String(key));

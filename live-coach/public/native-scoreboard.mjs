@@ -23,7 +23,7 @@
  * 倒计时只用游戏时钟（服务端 flash 中的 gameTime / readyAtGameTime），本模块不读 Date.now()。
  */
 import { normalizeFlashState, flashTimerView } from './flash-ui-core.mjs';
-import { canonicalSpell, SCOREBOARD_SPELL_ICONS } from './scoreboard-ui-core.mjs';
+import { canonicalSpell, SCOREBOARD_SPELL_ICONS, SCOREBOARD_SPELLS_PER_ENEMY } from './scoreboard-ui-core.mjs';
 
 export const NATIVE_SCOREBOARD_GEOMETRY = Object.freeze({
   // 2026-12-30 实机截图（1920×1080，GlobalScale=0.05，MirroredScoreboard=1）标定：
@@ -132,22 +132,24 @@ function collectSpells(enemy, watch) {
     : (Array.isArray(enemy && enemy.summoners) ? enemy.summoners : []);
   const spells = [];
   const seen = new Set();
-  for (const s of raw) {
-    const spellKey = canonicalSpell(s);
-    if (!spellKey || seen.has(spellKey)) continue;
+  // 原生计分板行内上格为 summonerSpellOne（第一个技能），下格为 summonerSpellTwo（第二个技能）。
+  // 必须按原始槽位逐个落位：无法识别或重复的技能占住自己的槽（disabled），不能把后面的技能前移换格，
+  // 否则玩家点真实位置的闪现会落到 placeholder 上「点了没反应」。
+  for (let slot = 0; slot < SCOREBOARD_SPELLS_PER_ENEMY; slot += 1) {
+    const s = raw[slot];
+    const spellKey = s === undefined || s === null ? '' : canonicalSpell(s);
+    if (!spellKey || seen.has(spellKey)) {
+      spells.push({ slot, spellKey: '', spellName: '', spellIcon: '', placeholder: true });
+      continue;
+    }
     seen.add(spellKey);
     spells.push({
-      slot: spells.length,
+      slot,
       spellKey,
       spellName: spellKey,
       spellIcon: spellIconOf(s, spellKey),
       placeholder: false,
     });
-    if (spells.length >= 2) break;
-  }
-  // 原生计分板行内上格为 summonerSpellOne（第一个技能），下格为 summonerSpellTwo（第二个技能）。
-  while (spells.length < 2) {
-    spells.push({ slot: spells.length, spellKey: '', spellName: '', spellIcon: '', placeholder: true });
   }
   return spells;
 }

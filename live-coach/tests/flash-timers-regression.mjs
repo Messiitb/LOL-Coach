@@ -8,9 +8,11 @@ import { fileURLToPath } from 'node:url';
 import { CoachSession } from '../src/coach-core.mjs';
 import {
   FlashTimerStore, computeFlashCooldownSec, formatFlashClock, parseGameTimeInput,
+  canonicalSpellName,
   FLASH_BASE_COOLDOWN_SEC, FLASH_URGENT_SECONDS, FLASH_READY_DISPLAY_MS, FLASH_ADJUST_STEP_SEC,
 } from '../src/flash-timers.mjs';
 import { createFlashClient, flashTimerView, normalizeFlashState, flashClockText, EMPTY_FLASH_STATE } from '../public/flash-ui-core.mjs';
+import { buildEnemyWatch } from '../src/decision-engine.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const COACH_DIR = join(HERE, '..');
@@ -184,6 +186,49 @@ await test('没带闪现 / 无法确认目标时不建计时', () => {
   const noSnap = store.report({ enemyId: '202' }, { snapshot: null, now: T0 });
   assert(!noSnap.ok && noSnap.code === 'FLASH_UNCONFIRMED', '没有对局信息应拒绝');
   eq(store.publicState(T0).timers.length, 0);
+});
+
+await test('升级版技能名（原初惩戒/解封的传送）：可规整、enemyWatch 用规范名、上报不被误拒', () => {
+  eq(canonicalSpellName('原初惩戒', ''), '惩戒', '原初惩戒→惩戒');
+  eq(canonicalSpellName('解封的传送', ''), '传送', '解封的传送→传送');
+  eq(canonicalSpellName('SummonerSmite', ''), '惩戒', 'rawDisplayName SummonerSmite→惩戒');
+  eq(canonicalSpellName('SummonerFlash', ''), '闪现', 'rawDisplayName SummonerFlash→闪现');
+  eq(canonicalSpellName('Unleashed Teleport', ''), '传送', '英文升级传送→传送');
+  eq(canonicalSpellName('雪球', ''), '雪球', '未知技能仍返回原文');
+  const builds = { summonerSpells: {
+    4: { name: '闪现', cooldown: [300, 300], icon: 'assets/build-icons/spells/4.png' },
+    11: { name: '惩戒', cooldown: [15, 15], icon: 'assets/build-icons/spells/11.png' },
+    12: { name: '传送', cooldown: [360, 360], icon: 'assets/build-icons/spells/12.png' },
+  } };
+  const watch = buildEnemyWatch([
+    { championId: 56, apiId: 'Nocturne', name: '魔腾', position: 'JUNGLE', summoners: ['原初惩戒', '闪现'] },
+    { championId: 90, apiId: 'Malzahar', name: '玛尔扎哈', position: 'MIDDLE', summoners: ['解封的传送', '闪现'] },
+  ], builds);
+  eq(watch[0].summoners.map(s => s.key), ['惩戒', '闪现'], 'enemyWatch 把原初惩戒规范为惩戒并保持槽序');
+  eq(watch[0].summoners[0].cooldownSec, 15, '惩戒取到基础冷却');
+  eq(watch[0].summoners[0].tracked, true, '惩戒可跟踪');
+  eq(watch[1].summoners.map(s => s.key), ['传送', '闪现'], 'enemyWatch 把解封的传送规范为传送');
+  const store = new FlashTimerStore({ sessionId: 's-up' });
+  const enemies = [
+    { championId: 56, apiId: 'Nocturne', name: '魔腾', position: 'JUNGLE', portrait: '' },
+    { championId: 90, apiId: 'Malzahar', name: '玛尔扎哈', position: 'MIDDLE', portrait: '' },
+  ];
+  const snap = snapshot(300, { enemies, enemyWatch: watch });
+  const flick = store.report({ enemyId: '56', spellKey: '闪现', source: 'scoreboard' }, { snapshot: snap, now: T0 });
+  assert(flick.ok, `魔腾闪现应成功：${flick.message}`);
+  eq(flick.record.spellKey, '闪现', '魔腾闪现技能名');
+  eq(flick.record.cooldownSec, 300, '闪现仍是 300s');
+  const smite = store.report({ enemyId: '56', spellKey: '惩戒', source: 'scoreboard' }, { snapshot: snap, now: T0 });
+  assert(smite.ok, `魔腾惩戒应成功：${smite.message}`);
+  eq(smite.record.spellKey, '惩戒', '惩戒技能名');
+  eq(smite.record.cooldownSec, 15, '惩戒基础冷却 15s');
+  const rawSmite = store.report({ enemyId: '56', spellKey: '原初惩戒', source: 'scoreboard' }, { snapshot: snap, now: T0 + 20000 });
+  assert(rawSmite.ok, `原始名 原初惩戒 也应规整后成功：${rawSmite.message}`);
+  eq(rawSmite.record.spellKey, '惩戒', '原初惩戒规整为惩戒');
+  const tp = store.report({ enemyId: '90', spellKey: '传送', source: 'scoreboard' }, { snapshot: snap, now: T0 });
+  assert(tp.ok, `玛尔扎哈传送应成功：${tp.message}`);
+  eq(tp.record.spellKey, '传送', '传送技能名');
+  eq(tp.record.cooldownSec, 360, '传送基础冷却 360s');
 });
 
 /* ============ 二、手动修正与上下界 ============ */

@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>装备推荐新逻辑 · 交互预览（仅未出大件路线）</title>
+<style>
+:root {
+  --bg: #0b1220;
+  --panel: #101b2d;
+  --panel2: #0d1726;
+  --line: rgba(148,168,195,.16);
+  --text: #eef3fb;
+  --ink: #eef3fb;
+  --muted: #9eafc4;
+  --dim: #6e8198;
+  --gold: #e7b95b;
+  --gold2: #f5d58d;
+  --teal: #4fc1b0;
+  --red: #ff756f;
+  --blue: #70b7ff;
+  --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --num: "Bahnschrift", "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: radial-gradient(1200px 600px at 80% -10%, rgba(231,185,91,.07), transparent 60%), var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; line-height: 1.5; }
+button, select, input { font-family: var(--sans); }
+
+.topbar { padding: 18px 24px 14px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; background: rgba(16,27,45,.8); }
+.topbar h1 { margin: 0; font-size: 20px; letter-spacing: .02em; color: var(--gold2); }
+.topbar .sub { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(79,193,176,.35); background: rgba(79,193,176,.08); color: var(--teal); font-size: 11.5px; }
+.badge.warn { border-color: rgba(231,185,91,.35); background: rgba(231,185,91,.08); color: var(--gold2); }
+
+.layout { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 16px; padding: 16px 24px 32px; align-items: start; }
+@media (max-width: 1180px) { .layout { grid-template-columns: 1fr; } }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 14px; overflow: hidden; }
+.panel-h { padding: 11px 14px; border-bottom: 1px solid var(--line); font-weight: 700; color: var(--gold); font-size: 13px; display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,.015); }
+.panel-h small { color: var(--dim); font-weight: 400; font-size: 11px; }
+.panel-b { padding: 12px 14px; }
+
+.champ-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.champ-btn { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); cursor: pointer; text-align: left; font-size: 12px; }
+.champ-btn:hover { border-color: rgba(231,185,91,.45); }
+.champ-btn.active { border-color: var(--gold); background: rgba(231,185,91,.1); color: var(--gold2); font-weight: 700; }
+
+.btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn { padding: 6px 10px; border-radius: 7px; border: 1px solid rgba(148,168,195,.24); background: #152238; color: var(--text); font-size: 11.5px; cursor: pointer; transition: .15s; }
+.btn:hover { border-color: rgba(231,185,91,.55); background: #1a2a44; }
+.btn.gold { border-color: rgba(231,185,91,.55); background: rgba(231,185,91,.13); color: var(--gold2); font-weight: 600; }
+.btn.teal { border-color: rgba(79,193,176,.5); background: rgba(79,193,176,.1); color: var(--teal); font-weight: 600; }
+.btn.red { border-color: rgba(255,117,111,.4); background: rgba(255,117,111,.08); color: var(--red2, #ff9b8e); }
+.btn.sm { padding: 4px 7px; font-size: 11px; }
+
+.kbd { display: inline-block; padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); font: 600 10px var(--num); color: var(--gold2); }
+
+.field-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.field-row label { color: var(--muted); font-size: 11.5px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+input[type=number] { width: 96px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--gold2); font: 600 12px var(--num); }
+
+.bag-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
+.bag-slot { position: relative; aspect-ratio: 1; border-radius: 8px; border: 1px dashed rgba(148,168,195,.25); background: rgba(7,14,24,.5); display: flex; align-items: center; justify-content: center; }
+.bag-slot.filled { border-style: solid; cursor: pointer; }
+.bag-slot.filled:hover::after { content: '× 卖'; position: absolute; inset: auto 0 0 0; background: rgba(12,8,8,.85); color: #ffb4ae; font-size: 10px; text-align: center; border-radius: 0 0 8px 8px; }
+.bag-slot img { width: 86%; height: 86%; object-fit: contain; border-radius: 6px; }
+.bag-slot .tag { position: absolute; left: 2px; top: 1px; font-size: 8.5px; padding: 0 3px; border-radius: 3px; background: rgba(0,0,0,.72); line-height: 1.35; }
+.bag-slot .tag.leg { color: var(--gold2); }
+.bag-slot .tag.small { color: var(--muted); }
+.bag-slot .tag.boot { color: var(--blue); }
+.bag-slot .slot-idx { color: rgba(255,255,255,.14); font: 700 14px var(--num); }
+
+.pool-tabs { display: flex; gap: 5px; margin-bottom: 8px; }
+.pool-tab { flex: 1; padding: 5px 4px; font-size: 11px; text-align: center; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); cursor: pointer; }
+.pool-tab.active { color: var(--gold2); border-color: rgba(231,185,91,.45); background: rgba(231,185,91,.08); }
+.pool-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; max-height: 268px; overflow-y: auto; padding-right: 2px; }
+.pool-item { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 3px; border-radius: 7px; border: 1px solid rgba(148,168,195,.14); background: rgba(7,14,24,.42); cursor: pointer; text-align: center; }
+.pool-item:hover { border-color: var(--gold); background: rgba(231,185,91,.08); }
+.pool-item img { width: 34px; height: 34px; border-radius: 5px; }
+.pool-item .nm { font-size: 10px; color: var(--text); line-height: 1.25; height: 25px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.pool-item .pr { font: 600 9.5px var(--num); color: var(--gold); }
+
+.debug-box { font-size: 11.5px; color: var(--muted); }
+.kv { display: grid; grid-template-columns: 92px 1fr; gap: 4px 8px; margin-bottom: 8px; }
+.kv b { color: var(--text); font-weight: 600; }
+.kv span { color: var(--text); word-break: break-all; }
+.pill { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 600; }
+.pill.ok { background: rgba(79,193,176,.14); color: var(--teal); }
+.pill.off { background: rgba(255,117,111,.14); color: #ff9b8e; }
+.pill.gold { background: rgba(231,185,91,.16); color: var(--gold2); }
+pre.json-view { margin: 4px 0 0; padding: 8px 9px; border-radius: 8px; background: #070e18; border: 1px solid var(--line); color: #b8d3f5; font: 10.5px/1.5 Consolas, monospace; overflow-x: auto; max-height: 180px; }
+.log-list { margin: 0; padding: 0; list-style: none; font-size: 11px; color: var(--muted); max-height: 132px; overflow-y: auto; }
+.log-list li { padding: 3px 0; border-bottom: 1px dashed rgba(148,168,195,.08); }
+
+/* ===== 右侧三处真实界面模拟 ===== */
+.stage-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.stage-block { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.stage-h { padding: 11px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.stage-h h3 { margin: 0; font-size: 13.5px; color: var(--gold2); }
+.stage-h small { color: var(--dim); font-size: 11px; font-weight: 400; margin-left: 8px; }
+.stage-b { padding: 14px 16px; }
+
+/* 模拟峡谷画面（承载 商店面板 + HUD + 主浮层） */
+.rift-scene { position: relative; height: 430px; border-radius: 12px; overflow: hidden; border: 1px solid rgba(112,183,255,.22); background:
+  radial-gradient(circle at 30% 30%, rgba(49,102,88,.32), transparent 45%),
+  radial-gradient(circle at 75% 70%, rgba(38,76,120,.32), transparent 50%),
+  linear-gradient(135deg, #152b2a 0%, #0f2232 55%, #102338 100%); }
+.rift-scene::before { content: ''; position: absolute; inset: 0; opacity: .13; background-image: linear-gradient(rgba(255,255,255,.18) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.18) 1px, transparent 1px); background-size: 44px 44px; pointer-events: none; }
+.scene-caption { position: absolute; left: 14px; top: 12px; color: rgba(210,230,255,.55); font-size: 11px; }
+
+/* 模拟游戏商店面板 */
+.mock-game-shop { position: absolute; left: 24px; top: 42px; width: 330px; border-radius: 10px; border: 1px solid rgba(231,185,91,.42); background: rgba(9,20,37,.94); box-shadow: 0 18px 40px rgba(0,0,0,.45); padding: 10px 12px 12px; }
+.mock-game-shop .mgs-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid rgba(231,185,91,.2); margin-bottom: 8px; }
+.mock-game-shop .mgs-head b { color: var(--gold2); font-size: 12px; }
+.mock-game-shop .mgs-close { width: 24px; height: 24px; border-radius: 5px; border: 1px solid rgba(255,117,111,.45); background: rgba(255,117,111,.14); color: #ffb4ae; font-size: 14px; cursor: pointer; line-height: 1; }
+.mock-game-shop .mgs-close:hover { background: rgba(255,117,111,.3); }
+.mock-game-shop .mgs-body { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; opacity: .75; }
+.mock-game-shop .mgs-body img { width: 100%; aspect-ratio: 1; border-radius: 4px; }
+.mock-game-shop .mgs-foot { margin-top: 8px; color: var(--dim); font-size: 10.5px; text-align: center; }
+
+/* 底部 HUD */
+.mock-hud { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 10px; border: 1px solid rgba(160,204,244,.25); background: rgba(6,17,32,.88); }
+.hud-bag { display: flex; gap: 4px; }
+.hud-cell { width: 30px; height: 30px; border-radius: 5px; border: 1px solid rgba(160,204,244,.22); background: rgba(255,255,255,.04); display: grid; place-items: center; }
+.hud-cell img { width: 26px; height: 26px; border-radius: 4px; }
+.hud-shop-btn { display: flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 7px; border: 1px solid rgba(231,185,91,.55); background: rgba(231,185,91,.14); color: var(--gold2); cursor: pointer; font-size: 11.5px; font-weight: 700; }
+.hud-shop-btn:hover { background: rgba(231,185,91,.26); }
+.hud-gold { color: var(--gold); font: 700 12px var(--num); }
+
+/* 预览标注（非产品内容，可关闭） */
+.preview-note-slot { border: 1px dashed rgba(255,190,90,.35); background: rgba(20,22,30,.55); border-radius: 10px; padding: 10px 12px; color: #d8b26a; font-size: 11px; text-align: center; }
+.preview-note-slot.code { font-family: Consolas, monospace; font-size: 10px; color: #c7a15c; margin-top: 4px; }
+.ov-anchor { position: absolute; right: 18px; top: 18px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+
+/* 主浮层：直接搬运真实 styles.css 类样式 */
+.game-overlay-body { position: relative; }
+.ov-shop { padding: 10px 11px 11px; border: 1px solid rgba(160,204,244,.26); border-radius: 12px; background: rgba(5,23,44,.92); box-shadow: 0 10px 30px rgba(0,0,0,.32); width: auto; }
+.shop-shell { display: flex; flex-direction: column; gap: 8px; color: var(--ink); font-family: var(--sans); }
+.shop-progression { display: flex; flex-direction: column; gap: 8px; }
+.shop-prog-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.shop-prog-head b { color: var(--gold2); font-size: 12px; letter-spacing: .04em; }
+.shop-prog-head small { color: var(--muted); font-size: 10px; }
+.shop-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 3px; border-radius: 9px; border: 1px solid rgba(148,168,195,.24); background: rgba(8,15,27,.88); box-shadow: 0 4px 12px rgba(0,0,0,.32); }
+.shop-icon img { width: 36px; height: 36px; border-radius: 6px; object-fit: contain; }
+.shop-path-icon.is-current { border-color: rgba(231,185,91,.92); box-shadow: 0 0 0 1px rgba(231,185,91,.45), 0 0 14px rgba(231,185,91,.28); }
+.game-overlay-body .ov-shop .shop-progression { width: auto; min-width: 90px; }
+.game-overlay-body .shop-prog-path { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 8px; justify-content: center; }
+.shop-path-cell { position: relative; display: inline-flex; flex: none; }
+
+/* 主窗口卡片：直接搬运真实 styles.css 类样式 */
+.live-side { width: 340px; max-width: 100%; }
+.side-card { border: 1px solid rgba(148,168,195,.16); border-radius: 13px; background: linear-gradient(180deg, rgba(18,31,52,.96), rgba(12,22,38,.96)); box-shadow: 0 8px 24px rgba(0,0,0,.24); overflow: hidden; }
+.side-card-head { padding: 12px 16px 4px; color: var(--gold); font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 7px; justify-content: space-between; }
+.side-card-head .tag-sub { font-size: 10px; color: var(--dim); font-weight: 400; }
+.side-card-body { padding: 8px 16px 14px; }
+.shop-prog-path { display: flex; flex-direction: column; gap: 6px; }
+.shop-prog-row { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border: 1px solid rgba(148,168,195,.14); border-radius: 9px; background: rgba(7,14,24,.34); }
+.shop-prog-row.is-current { border-color: rgba(231,185,91,.48); background: rgba(231,185,91,.07); }
+.shop-prog-idx { flex: none; width: 15px; text-align: center; color: var(--dim); font: 600 11px var(--num); }
+.shop-prog-row.is-current .shop-prog-idx { color: var(--gold2); }
+.shop-prog-row > img { width: 30px; height: 30px; flex: none; border-radius: 6px; border: 1px solid rgba(255,255,255,.12); object-fit: contain; background: rgba(255,255,255,.04); }
+.shop-prog-name { flex: 1; min-width: 0; color: var(--text); font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shop-prog-row > small { flex: none; color: var(--gold); font: 600 10.5px var(--num); }
+
+.split-2 { display: grid; grid-template-columns: minmax(0,1fr) 330px; gap: 14px; }
+@media (max-width: 900px) { .split-2 { grid-template-columns: 1fr; } }
+
+.opgg-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.opgg-table th, .opgg-table td { padding: 4px 6px; border-bottom: 1px solid rgba(148,168,195,.1); text-align: left; }
+.opgg-table th { color: var(--dim); font-weight: 500; }
+.opgg-table tr.active td { background: rgba(231,185,91,.1); color: var(--gold2); }
+.set-ico { display: inline-flex; gap: 3px; vertical-align: middle; }
+.set-ico img { width: 22px; height: 22px; border-radius: 4px; }
+.set-ico img.leg-ok { border: 1px solid rgba(231,185,91,.5); }
+.set-ico img.leg-no { opacity: .35; filter: grayscale(1); }
+
+.selftest-ok { color: var(--teal); font-weight: 700; }
+.selftest-fail { color: var(--red); font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <h1>装备推荐新逻辑 · 交互预览</h1>
+    <p class="sub">只改本预览文件（<code>D:\deepseek\previews\shop-preview.html</code>），未触碰仓库正式代码与服务。真实装备图标为本地图片，双击本 HTML 可直接离线打开。</p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <span class="badge">OP.GG 真实数据 16.24 · emerald_plus · 15 套全量</span>
+    <span class="badge warn">纯未出大件 · 无小件 · 无提示文案</span>
+  </div>
+</div>
+
+<div class="layout">
+  <!-- 左侧控制台 -->
+  <div>
+    <div class="panel">
+      <div class="panel-h">① 英雄 / 分路（决定 OP.GG 15 套来源）<small id="heroKeyLabel"></small></div>
+      <div class="panel-b">
+        <div class="champ-btns" id="champBtns"></div>
+        <div class="field-row">
+          <label><input type="checkbox" id="showHeaderChk" checked> 显示卡片原有标题与金币</label>
+          <label><input type="checkbox" id="showGhostChk" checked> 显示隐藏占位标注（仅预览）</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-h">② 模拟商店开关（Q16 方案 A 确定性事件）<small>支持键盘 P / Esc</small></div>
+      <div class="panel-b">
+        <div class="btn-row" style="margin-bottom:8px">
+          <button class="btn gold" id="shopToggleBig" style="flex:1;padding:9px"></button>
+        </div>
+        <div class="btn-row">
+          <button class="btn sm" data-evt="hotkey">按商店键 <span class="kbd">P</span>（翻转）</button>
+          <button class="btn sm" data-evt="esc">按 <span class="kbd">Esc</span>（关）</button>
+          <button class="btn sm" data-evt="hudBtn">点 HUD 商店图标（翻转）</button>
+          <button class="btn sm red" data-evt="closeX">点商店右上 ×（关）</button>
+          <button class="btn sm" data-evt="blur">游戏失去前台（关）</button>
+        </div>
+        <div class="kv" style="margin-top:10px;margin-bottom:0">
+          <b>推送消息</b><span id="msgStateText"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-h">③ 场景一键演示<small>自动打开商店便于观察</small></div>
+      <div class="panel-b">
+        <div class="btn-row" id="presetBtns">
+          <button class="btn sm gold" data-preset="empty">0. 开局空装(3件)</button>
+          <button class="btn sm" data-preset="smallOnly">1. 只买小件(不变)</button>
+          <button class="btn sm gold" data-preset="step1">2. 出第1件大件(3→2)</button>
+          <button class="btn sm gold" data-preset="step2">3. 出第2件大件(2→1)</button>
+          <button class="btn sm" data-preset="offRoute">4. 偏离路线换套匹配</button>
+          <button class="btn sm" data-preset="routeDone">4b. 按路线全部出完</button>
+          <button class="btn sm red" data-preset="offRoute3">5. 非鞋大件满3件关闭</button>
+          <button class="btn sm" data-preset="sellOne">6. 满3件隐藏态（再点背包格卖1件→恢复）</button>
+          <button class="btn sm" data-preset="bootsEtc">7. 鞋+药水+真眼(0大件)</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-h">④ 手动装备栏（点格子卖掉 / 点下方购买）<small id="bagCountLabel"></small></div>
+      <div class="panel-b">
+        <div class="bag-grid" id="bagGrid"></div>
+        <div class="field-row" style="margin-top:0;margin-bottom:6px">
+          <label>金币 <input type="number" id="goldInput" min="0" value="3000"></label>
+          <button class="btn sm" id="addGoldBtn">+1000</button>
+          <button class="btn sm teal" id="fundTargetBtn">补足第1件大件金币</button>
+          <button class="btn sm red" id="clearBagBtn">清空背包</button>
+        </div>
+        <div class="field-row" style="margin-top:0;margin-bottom:10px">
+          <label><input type="checkbox" id="autoFundChk" checked> 购买金币不足时自动补足（关掉可测攒钱过程）</label>
+        </div>
+        <div class="pool-tabs" id="poolTabs">
+          <div class="pool-tab active" data-tab="route">当前路线大件</div>
+          <div class="pool-tab" data-tab="offRoute">其他大件</div>
+          <div class="pool-tab" data-tab="components">小件/中间件</div>
+          <div class="pool-tab" data-tab="bootsConsumables">鞋/药水/眼</div>
+        </div>
+        <div class="pool-grid" id="poolGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右侧模拟展示 -->
+  <div class="stage-col">
+    <div class="stage-block">
+      <div class="stage-h">
+        <div><h3>A. 游戏内主浮层 + 游戏商店面板联动 <small>浮层条件：<code>overlay-shop</code> 开 且 <code>shop.available &amp;&amp; !shop.complete</code></small></h3></div>
+        <div style="font-size:11px;color:var(--muted)" id="ovStateText"></div>
+      </div>
+      <div class="stage-b">
+        <div class="rift-scene game-overlay-body" id="riftScene">
+          <div class="scene-caption">模拟峡谷画面 · 右下角/右上角浮层随商店开关实时显隐</div>
+          <div id="mockShopMount"></div>
+          <div class="ov-anchor" id="ovAnchor"></div>
+          <div class="mock-hud">
+            <div class="hud-bag" id="hudBag"></div>
+            <span class="hud-gold" id="hudGold">0 G</span>
+            <button class="hud-shop-btn" data-evt="hudBtn" title="模拟点击游戏内商店按钮">🏪 商店 [P]</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="split-2">
+      <div class="stage-block">
+        <div class="stage-h"><div><h3>B. 主窗口「装备进度」卡 <small>桌面壳推送 <code>shop-open:1/0</code></small></h3></div></div>
+        <div class="stage-b" style="display:flex;justify-content:center;background:radial-gradient(ellipse at center, rgba(32,58,94,.18), transparent 70%)">
+          <div class="live-side" id="mainCardMount"></div>
+        </div>
+      </div>
+      <div class="stage-block">
+        <div class="stage-h"><div><h3>C. 独立商店小窗 <code>shop.js</code> <small>同套未出大件逻辑</small></h3></div></div>
+        <div class="stage-b" style="display:flex;justify-content:center">
+          <div class="live-side" style="width:100%" id="shopJsMount"></div>
+        </div>
+        <div style="padding:0 16px 12px;color:var(--dim);font-size:10.5px;line-height:1.55">
+          注：当前桌面壳 C# 未实例化独立窗口（内容逻辑仍按 <code>shop.js</code> 同步规则渲染）；独立窗内部 <code>complete</code> 时直接清空，窗口显隐由壳控制。
+        </div>
+      </div>
+    </div>
+
+    <div class="stage-block">
+      <div class="stage-h"><h3>实时计算过程 &amp; 语音字段（后端透明面板，不在游戏卡片里显示）</h3><small id="triggerText"></small></div>
+      <div class="stage-b debug-box">
+        <div class="kv">
+          <b>当前非鞋大件</b><span id="dbgBigs"></span>
+          <b>被排除的小件/鞋</b><span id="dbgExcluded"></span>
+          <b>Q4 选套结果</b><span id="dbgAnchor"></span>
+          <b>甲方案剔除已出</b><span id="dbgFilter"></span>
+          <b>关闭判定 complete</b><span id="dbgComplete"></span>
+          <b>Q4 匹配的候选套</b><span id="dbgMatches" style="font-size:11px"></span>
+        </div>
+        <div style="margin-top:6px;color:var(--gold2);font-weight:600">后端 <code>next_recommended_buy</code>（仅给装备语音播报用，UI 不渲染，绝不包含小件）：</div>
+        <pre class="json-view" id="dbgNextJson"></pre>
+        <div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap">
+          <button class="btn sm teal" id="runSelfTestBtn">运行内置规则自检（13 组断言）</button>
+          <span id="selfTestSummary"></span>
+        </div>
+        <pre class="json-view" id="selfTestOut" style="display:none"></pre>
+      </div>
+    </div>
+
+    <div class="stage-block">
+      <div class="stage-h"><h3>OP.GG 全量 15 套候选（本英雄当前分路真实返回）<small>小灰图标 = 非大件（如棘刺背心）会被自动过滤，不进入推荐</small></h3></div>
+      <div class="stage-b" style="max-height:330px;overflow-y:auto">
+        <table class="opgg-table" id="opggTable"></table>
+      </div>
+    </div>
+
+    <div class="stage-block">
+      <div class="stage-h"><h3>事件与桌面消息日志<small>最近 15 条</small></h3></div>
+      <div class="stage-b"><ul class="log-list" id="logList"></ul></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DATA = {"version":"16.24.1","generatedAt":"2026-12-31T13:46:04.073Z","champions":[{"id":222,"pos":"ADC","role":"adc","name":"金克丝","title":"暴走萝莉","label":"金克丝 · ADC 下路","version":"16.24","core":[{"ids":[2523,3085,3031],"play":563,"win":298,"winRate":52.93,"pickRate":0.391},{"ids":[2523,3085,3036],"play":166,"win":89,"winRate":53.61,"pickRate":0.1153},{"ids":[3032,3085,3031],"play":88,"win":53,"winRate":60.23,"pickRate":0.0611},{"ids":[6672,3085,3031],"play":76,"win":38,"winRate":50,"pickRate":0.0528},{"ids":[2523,3046,3031],"play":71,"win":49,"winRate":69.01,"pickRate":0.0493},{"ids":[2523,3085,3033],"play":39,"win":20,"winRate":51.28,"pickRate":0.0271},{"ids":[3032,3085,3036],"play":38,"win":22,"winRate":57.89,"pickRate":0.0264},{"ids":[6672,3046,3031],"play":37,"win":21,"winRate":56.76,"pickRate":0.0257},{"ids":[6672,3085,3036],"play":30,"win":16,"winRate":53.33,"pickRate":0.0208},{"ids":[2523,3031,3085],"play":23,"win":12,"winRate":52.17,"pickRate":0.016},{"ids":[3032,3031,3036],"play":17,"win":10,"winRate":58.82,"pickRate":0.0118},{"ids":[2523,3031,3036],"play":16,"win":8,"winRate":50,"pickRate":0.0111},{"ids":[2523,3046,3036],"play":14,"win":7,"winRate":50,"pickRate":0.0097},{"ids":[3032,3031,3085],"play":13,"win":6,"winRate":46.15,"pickRate":0.009},{"ids":[6672,3046,2523],"play":13,"win":11,"winRate":84.62,"pickRate":0.009}],"boots":[{"ids":[3006],"play":97643,"win":49903,"winRate":51.11,"pickRate":0.9315},{"ids":[3008],"play":5628,"win":3038,"winRate":53.98,"pickRate":0.0537},{"ids":[3047],"play":759,"win":390,"winRate":51.38,"pickRate":0.0072},{"ids":[3009],"play":399,"win":187,"winRate":46.87,"pickRate":0.0038},{"ids":[3111],"play":376,"win":182,"winRate":48.4,"pickRate":0.0036}],"last":[{"ids":[3085],"play":13650,"win":7217,"winRate":52.87,"pickRate":0.7516},{"ids":[2523],"play":12916,"win":6624,"winRate":51.29,"pickRate":0.7112},{"ids":[3031],"play":12006,"win":6895,"winRate":57.43,"pickRate":0.6611},{"ids":[3036],"play":7007,"win":4012,"winRate":57.26,"pickRate":0.3858},{"ids":[1038],"play":3461,"win":1885,"winRate":54.46,"pickRate":0.1906},{"ids":[3032],"play":3457,"win":1851,"winRate":53.54,"pickRate":0.1903},{"ids":[6672],"play":2458,"win":1209,"winRate":49.19,"pickRate":0.1353},{"ids":[3046],"play":1876,"win":1064,"winRate":56.72,"pickRate":0.1033},{"ids":[3026],"play":1675,"win":1053,"winRate":62.87,"pickRate":0.0922},{"ids":[3033],"play":1544,"win":855,"winRate":55.38,"pickRate":0.085},{"ids":[3072],"play":1128,"win":648,"winRate":57.45,"pickRate":0.0621},{"ids":[3123],"play":558,"win":226,"winRate":40.5,"pickRate":0.0307},{"ids":[3139],"play":430,"win":272,"winRate":63.26,"pickRate":0.0237},{"ids":[3140],"play":397,"win":251,"winRate":63.22,"pickRate":0.0219},{"ids":[6676],"play":341,"win":195,"winRate":57.18,"pickRate":0.0188},{"ids":[3094],"play":259,"win":140,"winRate":54.05,"pickRate":0.0143},{"ids":[6673],"play":168,"win":97,"winRate":57.74,"pickRate":0.0093},{"ids":[3095],"play":138,"win":76,"winRate":55.07,"pickRate":0.0076},{"ids":[3156],"play":134,"win":71,"winRate":52.99,"pickRate":0.0074},{"ids":[3153],"play":69,"win":42,"winRate":60.87,"pickRate":0.0038},{"ids":[3134],"play":60,"win":37,"winRate":61.67,"pickRate":0.0033},{"ids":[6695],"play":55,"win":30,"winRate":54.55,"pickRate":0.003},{"ids":[3143],"play":50,"win":24,"winRate":48,"pickRate":0.0028},{"ids":[3814],"play":33,"win":18,"winRate":54.55,"pickRate":0.0018},{"ids":[3091],"play":24,"win":14,"winRate":58.33,"pickRate":0.0013},{"ids":[3157],"play":22,"win":10,"winRate":45.45,"pickRate":0.0012},{"ids":[6665],"play":20,"win":10,"winRate":50,"pickRate":0.0011},{"ids":[2504],"play":19,"win":10,"winRate":52.63,"pickRate":0.001},{"ids":[6697],"play":15,"win":10,"winRate":66.67,"pickRate":0.0008},{"ids":[6333],"play":10,"win":5,"winRate":50,"pickRate":0.0006}]},{"id":412,"pos":"SUPPORT","role":"support","name":"锤石","title":"魂锁典狱长","label":"锤石 · 辅助","version":"16.24","core":[{"ids":[3190,3109,3050],"play":155,"win":92,"winRate":59.35,"pickRate":0.1701},{"ids":[3190,3109,3222],"play":62,"win":42,"winRate":67.74,"pickRate":0.0681},{"ids":[3190,3109,3110],"play":49,"win":32,"winRate":65.31,"pickRate":0.0538},{"ids":[3190,3050,3109],"play":46,"win":30,"winRate":65.22,"pickRate":0.0505},{"ids":[3190,3109,3075],"play":44,"win":27,"winRate":61.36,"pickRate":0.0483},{"ids":[3190,3109,2524],"play":39,"win":23,"winRate":58.97,"pickRate":0.0428},{"ids":[3190,3050,3075],"play":38,"win":20,"winRate":52.63,"pickRate":0.0417},{"ids":[3190,3222,3109],"play":25,"win":16,"winRate":64,"pickRate":0.0274},{"ids":[3190,3050,3110],"play":24,"win":12,"winRate":50,"pickRate":0.0263},{"ids":[3190,3110,3075],"play":18,"win":10,"winRate":55.56,"pickRate":0.0198},{"ids":[3190,3110,3050],"play":16,"win":7,"winRate":43.75,"pickRate":0.0176},{"ids":[3190,2524,3109],"play":14,"win":9,"winRate":64.29,"pickRate":0.0154},{"ids":[3190,3110,3109],"play":13,"win":6,"winRate":46.15,"pickRate":0.0143},{"ids":[3222,3190,3109],"play":12,"win":5,"winRate":41.67,"pickRate":0.0132},{"ids":[3190,3109,2504],"play":11,"win":7,"winRate":63.64,"pickRate":0.0121}],"boots":[{"ids":[3009],"play":85621,"win":45031,"winRate":52.59,"pickRate":0.6306},{"ids":[3158],"play":20366,"win":10693,"winRate":52.5,"pickRate":0.15},{"ids":[3111],"play":15420,"win":7661,"winRate":49.68,"pickRate":0.1136},{"ids":[3047],"play":14309,"win":7078,"winRate":49.47,"pickRate":0.1054},{"ids":[3020],"play":41,"win":20,"winRate":48.78,"pickRate":0.0003}],"last":[{"ids":[3190],"play":21580,"win":11069,"winRate":51.29,"pickRate":0.87},{"ids":[3876],"play":12291,"win":6473,"winRate":52.66,"pickRate":0.4955},{"ids":[3869],"play":11857,"win":5878,"winRate":49.57,"pickRate":0.478},{"ids":[3109],"play":11842,"win":6535,"winRate":55.18,"pickRate":0.4774},{"ids":[3050],"play":6565,"win":3484,"winRate":53.07,"pickRate":0.2647},{"ids":[3110],"play":3706,"win":2007,"winRate":54.16,"pickRate":0.1494},{"ids":[3076],"play":3110,"win":1556,"winRate":50.03,"pickRate":0.1254},{"ids":[3222],"play":2656,"win":1510,"winRate":56.85,"pickRate":0.1071},{"ids":[3075],"play":2182,"win":1205,"winRate":55.22,"pickRate":0.088},{"ids":[2524],"play":1990,"win":1130,"winRate":56.78,"pickRate":0.0802},{"ids":[2504],"play":1056,"win":557,"winRate":52.75,"pickRate":0.0426},{"ids":[3143],"play":386,"win":177,"winRate":45.85,"pickRate":0.0156},{"ids":[3107],"play":331,"win":199,"winRate":60.12,"pickRate":0.0133},{"ids":[2525],"play":315,"win":159,"winRate":50.48,"pickRate":0.0127},{"ids":[8020],"play":200,"win":98,"winRate":49,"pickRate":0.0081},{"ids":[4401],"play":154,"win":89,"winRate":57.79,"pickRate":0.0062},{"ids":[4005],"play":143,"win":77,"winRate":53.85,"pickRate":0.0058},{"ids":[3877],"play":138,"win":71,"winRate":51.45,"pickRate":0.0056},{"ids":[2065],"play":121,"win":74,"winRate":61.16,"pickRate":0.0049},{"ids":[3742],"play":112,"win":66,"winRate":58.93,"pickRate":0.0045},{"ids":[6665],"play":96,"win":54,"winRate":56.25,"pickRate":0.0039},{"ids":[3084],"play":72,"win":34,"winRate":47.22,"pickRate":0.0029},{"ids":[3916],"play":70,"win":34,"winRate":48.57,"pickRate":0.0028},{"ids":[3870],"play":50,"win":27,"winRate":54,"pickRate":0.002},{"ids":[3065],"play":49,"win":26,"winRate":53.06,"pickRate":0.002},{"ids":[3871],"play":47,"win":23,"winRate":48.94,"pickRate":0.0019},{"ids":[3070],"play":31,"win":18,"winRate":58.06,"pickRate":0.0012},{"ids":[1082],"play":28,"win":14,"winRate":50,"pickRate":0.0011},{"ids":[3083],"play":19,"win":15,"winRate":78.95,"pickRate":0.0008},{"ids":[3121],"play":16,"win":10,"winRate":62.5,"pickRate":0.0006}]},{"id":238,"pos":"MID","role":"mid","name":"劫","title":"影流之主","label":"劫 · MID 中单","version":"16.24","core":[{"ids":[6699,2520,3036],"play":220,"win":120,"winRate":54.55,"pickRate":0.1884},{"ids":[6699,2520,6696],"play":81,"win":52,"winRate":64.2,"pickRate":0.0693},{"ids":[6699,2520,6694],"play":67,"win":39,"winRate":58.21,"pickRate":0.0574},{"ids":[6699,2520,6695],"play":63,"win":30,"winRate":47.62,"pickRate":0.0539},{"ids":[6699,2520,3814],"play":60,"win":34,"winRate":56.67,"pickRate":0.0514},{"ids":[6699,6696,3036],"play":50,"win":29,"winRate":58,"pickRate":0.0428},{"ids":[6692,6699,3036],"play":25,"win":12,"winRate":48,"pickRate":0.0214},{"ids":[6699,6692,3036],"play":18,"win":11,"winRate":61.11,"pickRate":0.0154},{"ids":[6699,6696,2520],"play":18,"win":10,"winRate":55.56,"pickRate":0.0154},{"ids":[6699,6695,2520],"play":17,"win":7,"winRate":41.18,"pickRate":0.0146},{"ids":[6699,6696,6694],"play":16,"win":8,"winRate":50,"pickRate":0.0137},{"ids":[6699,2520,3033],"play":15,"win":8,"winRate":53.33,"pickRate":0.0128},{"ids":[6692,3071,3161],"play":15,"win":6,"winRate":40,"pickRate":0.0128},{"ids":[6697,6696,2517],"play":14,"win":7,"winRate":50,"pickRate":0.012},{"ids":[6692,6699,6695],"play":12,"win":4,"winRate":33.33,"pickRate":0.0103}],"boots":[{"ids":[3158],"play":54923,"win":27387,"winRate":49.86,"pickRate":0.6877},{"ids":[3111],"play":15459,"win":7322,"winRate":47.36,"pickRate":0.1936},{"ids":[3008],"play":6291,"win":3249,"winRate":51.65,"pickRate":0.0788},{"ids":[3047],"play":2964,"win":1433,"winRate":48.35,"pickRate":0.0371},{"ids":[3009],"play":207,"win":109,"winRate":52.66,"pickRate":0.0026}],"last":[{"ids":[6699],"play":12778,"win":6442,"winRate":50.41,"pickRate":0.888},{"ids":[2520],"play":7273,"win":3827,"winRate":52.62,"pickRate":0.5054},{"ids":[3036],"play":5292,"win":2931,"winRate":55.39,"pickRate":0.3678},{"ids":[6696],"play":4631,"win":2584,"winRate":55.8,"pickRate":0.3218},{"ids":[6692],"play":3145,"win":1540,"winRate":48.97,"pickRate":0.2186},{"ids":[6695],"play":2818,"win":1423,"winRate":50.5,"pickRate":0.1958},{"ids":[3814],"play":2614,"win":1527,"winRate":58.42,"pickRate":0.1817},{"ids":[3134],"play":2080,"win":948,"winRate":45.58,"pickRate":0.1445},{"ids":[6697],"play":1835,"win":885,"winRate":48.23,"pickRate":0.1275},{"ids":[6694],"play":1772,"win":950,"winRate":53.61,"pickRate":0.1231},{"ids":[2517],"play":1370,"win":829,"winRate":60.51,"pickRate":0.0952},{"ids":[3156],"play":589,"win":317,"winRate":53.82,"pickRate":0.0409},{"ids":[6676],"play":474,"win":271,"winRate":57.17,"pickRate":0.0329},{"ids":[6333],"play":337,"win":192,"winRate":56.97,"pickRate":0.0234},{"ids":[3033],"play":300,"win":149,"winRate":49.67,"pickRate":0.0208},{"ids":[3071],"play":292,"win":159,"winRate":54.45,"pickRate":0.0203},{"ids":[3026],"play":253,"win":152,"winRate":60.08,"pickRate":0.0176},{"ids":[3142],"play":236,"win":125,"winRate":52.97,"pickRate":0.0164},{"ids":[3123],"play":159,"win":51,"winRate":32.08,"pickRate":0.011},{"ids":[3161],"play":151,"win":91,"winRate":60.26,"pickRate":0.0105},{"ids":[3179],"play":134,"win":71,"winRate":52.99,"pickRate":0.0093},{"ids":[1038],"play":83,"win":62,"winRate":74.7,"pickRate":0.0058},{"ids":[6698],"play":72,"win":36,"winRate":50,"pickRate":0.005},{"ids":[3140],"play":63,"win":30,"winRate":47.62,"pickRate":0.0044},{"ids":[6609],"play":42,"win":18,"winRate":42.86,"pickRate":0.0029},{"ids":[3139],"play":30,"win":11,"winRate":36.67,"pickRate":0.0021},{"ids":[3077],"play":13,"win":5,"winRate":38.46,"pickRate":0.0009},{"ids":[3143],"play":13,"win":1,"winRate":7.69,"pickRate":0.0009},{"ids":[6673],"play":11,"win":6,"winRate":54.55,"pickRate":0.0008},{"ids":[3074],"play":8,"win":4,"winRate":50,"pickRate":0.0006}]},{"id":54,"pos":"TOP","role":"top","name":"墨菲特","title":"熔岩巨兽","label":"墨菲特 · 坦克上单","version":"16.24","core":[{"ids":[3068,3075,3110],"play":2189,"win":1265,"winRate":57.79,"pickRate":0.0515},{"ids":[3118,4646,4645],"play":1762,"win":941,"winRate":53.41,"pickRate":0.0415},{"ids":[3068,3075,2504],"play":1492,"win":803,"winRate":53.82,"pickRate":0.0351},{"ids":[3068,3110,3075],"play":1167,"win":715,"winRate":61.27,"pickRate":0.0275},{"ids":[3068,3110,2504],"play":1104,"win":643,"winRate":58.24,"pickRate":0.026},{"ids":[3076,3068,3075,3110],"play":1022,"win":598,"winRate":58.51,"pickRate":0.024},{"ids":[3068,3075,6665],"play":1003,"win":582,"winRate":58.03,"pickRate":0.0236},{"ids":[3068,3110,6665],"play":737,"win":444,"winRate":60.24,"pickRate":0.0173},{"ids":[3076,3068,3075,2504],"play":666,"win":376,"winRate":56.46,"pickRate":0.0157},{"ids":[3068,2504,3075],"play":576,"win":313,"winRate":54.34,"pickRate":0.0136},{"ids":[3118,3068,3075],"play":555,"win":308,"winRate":55.5,"pickRate":0.0131},{"ids":[3076,3068,3110,3075],"play":549,"win":329,"winRate":59.93,"pickRate":0.0129},{"ids":[6664,3075,3110],"play":482,"win":275,"winRate":57.05,"pickRate":0.0113},{"ids":[3118,3068,2504],"play":472,"win":248,"winRate":52.54,"pickRate":0.0111},{"ids":[3118,4646,3089],"play":461,"win":276,"winRate":59.87,"pickRate":0.0108}],"boots":[{"ids":[3047],"play":81591,"win":43147,"winRate":52.88,"pickRate":0.6291},{"ids":[3111],"play":32619,"win":16267,"winRate":49.87,"pickRate":0.2515},{"ids":[3020],"play":11547,"win":5892,"winRate":51.03,"pickRate":0.089},{"ids":[3158],"play":2996,"win":1574,"winRate":52.54,"pickRate":0.0231},{"ids":[3009],"play":858,"win":471,"winRate":54.9,"pickRate":0.0066}],"last":[{"ids":[3068],"play":6320,"win":3351,"winRate":53.02,"pickRate":0.4931},{"ids":[3075],"play":5359,"win":2932,"winRate":54.71,"pickRate":0.4181},{"ids":[3110],"play":4590,"win":2602,"winRate":56.69,"pickRate":0.3581},{"ids":[3118],"play":3545,"win":1767,"winRate":49.84,"pickRate":0.2766},{"ids":[2504],"play":3280,"win":1776,"winRate":54.15,"pickRate":0.2559},{"ids":[3076],"play":2291,"win":1084,"winRate":47.32,"pickRate":0.1787},{"ids":[6664],"play":2211,"win":1102,"winRate":49.84,"pickRate":0.1725},{"ids":[6665],"play":1938,"win":1113,"winRate":57.43,"pickRate":0.1512},{"ids":[3143],"play":1434,"win":793,"winRate":55.3,"pickRate":0.1119},{"ids":[4646],"play":1018,"win":520,"winRate":51.08,"pickRate":0.0794},{"ids":[3050],"play":702,"win":407,"winRate":57.98,"pickRate":0.0548},{"ids":[4645],"play":581,"win":303,"winRate":52.15,"pickRate":0.0453},{"ids":[2502],"play":522,"win":311,"winRate":59.58,"pickRate":0.0407},{"ids":[6662],"play":440,"win":253,"winRate":57.5,"pickRate":0.0343},{"ids":[1082],"play":400,"win":213,"winRate":53.25,"pickRate":0.0312},{"ids":[3089],"play":272,"win":146,"winRate":53.68,"pickRate":0.0212},{"ids":[3157],"play":246,"win":138,"winRate":56.1,"pickRate":0.0192},{"ids":[8020],"play":217,"win":130,"winRate":59.91,"pickRate":0.0169},{"ids":[3084],"play":162,"win":81,"winRate":50,"pickRate":0.0126},{"ids":[3916],"play":151,"win":68,"winRate":45.03,"pickRate":0.0118},{"ids":[4401],"play":147,"win":78,"winRate":53.06,"pickRate":0.0115},{"ids":[3070],"play":98,"win":46,"winRate":46.94,"pickRate":0.0076},{"ids":[3041],"play":88,"win":74,"winRate":84.09,"pickRate":0.0069},{"ids":[3109],"play":87,"win":51,"winRate":58.62,"pickRate":0.0068},{"ids":[3121],"play":87,"win":53,"winRate":60.92,"pickRate":0.0068},{"ids":[6655],"play":70,"win":43,"winRate":61.43,"pickRate":0.0055},{"ids":[3065],"play":69,"win":36,"winRate":52.17,"pickRate":0.0054},{"ids":[3135],"play":65,"win":35,"winRate":53.85,"pickRate":0.0051},{"ids":[2525],"play":66,"win":43,"winRate":65.15,"pickRate":0.0051},{"ids":[2510],"play":65,"win":37,"winRate":56.92,"pickRate":0.0051}]}],"itemDb":{"1001":{"id":"1001","name":"鞋子","gold":300,"from":[],"into":["3005","3047","3008","3006","3009","3010","3020","3111","3117","3158"],"tags":["Boots"],"purchasable":true},"1004":{"id":"1004","name":"仙女护符","gold":200,"from":[],"into":["3114","3012","4642"],"tags":["ManaRegen"],"purchasable":true},"1006":{"id":"1006","name":"治疗宝珠","gold":300,"from":[],"into":["3109","3211","323109","3801"],"tags":["HealthRegen"],"purchasable":true},"1011":{"id":"1011","name":"巨人腰带","gold":900,"from":["1028"],"into":["4637","3084","2525","3039","3083","3116","3119","3143","323119","3748","6665","6609","6667","8001"],"tags":["Health"],"purchasable":true},"1018":{"id":"1018","name":"灵巧披风","gold":600,"from":[],"into":["123430","667666","3031","3086","6670","3033","3039","3508","3095","6676"],"tags":["CriticalStrike"],"purchasable":true},"1026":{"id":"1026","name":"爆裂魔杖","gold":850,"from":[],"into":["2522","3100","326621","4637","3135","3165","3115","324005","2510","3116","3118","326657","6621","6657"],"tags":["SpellDamage"],"purchasable":true},"1027":{"id":"1027","name":"蓝水晶","gold":300,"from":[],"into":["3024","3802","3803"],"tags":["Mana"],"purchasable":true},"1028":{"id":"1028","name":"红水晶","gold":400,"from":[],"into":["3742","1011","3068","2021","323222","323075","326617","323107","3012","3147","3067","3211","2502","322526","2526","3023","3044","3053","3066","3075","3152","3161","3801","3803","4401","4635","6035","6660","6662"],"tags":["Health"],"purchasable":true},"1029":{"id":"1029","name":"布甲","gold":300,"from":[],"into":["2421","2420","1031","323050","323190","2019","3193","3047","3024","3050","2524","3023","3076","3082","3105","3190"],"tags":["Armor"],"purchasable":true},"1031":{"id":"1031","name":"锁子甲","gold":800,"from":["1029"],"into":["3742","3068","323002","3109","323075","2502","3002","3075","323109","6665","6662"],"tags":["Armor"],"purchasable":true},"1033":{"id":"1033","name":"抗魔斗篷","gold":400,"from":[],"into":["1057","3140","323050","323190","3193","3050","3001","3211","2524","3155","3105","3111","3190","4632"],"tags":["SpellBlock"],"purchasable":true},"1036":{"id":"1036","name":"长剑","gold":350,"from":[],"into":["1053","4003","6701","2015","2019","2021","3077","6670","3133","2517","323004","3142","3004","2523","3032","3035","3044","3051","3155","6690","3123","3134","6699","6671","6692"],"tags":["Damage","Lane"],"purchasable":true},"1037":{"id":"1037","name":"十字镐","gold":875,"from":[],"into":["667666","3071","6333","3031","3153","6701","2020","2517","3087","6695","2523","3053","3072","3124","3181","3139","3161","6029","6035","6673","6676","6692"],"tags":["Damage"],"purchasable":true},"1038":{"id":"1038","name":"暴风之剑","gold":1300,"from":[],"into":["3031","3026","3032","3072","3095","4403","6671"],"tags":["Damage"],"purchasable":true},"1042":{"id":"1042","name":"短剑","gold":250,"from":[],"into":["1043","3086","2510","3006","3046","3051","3073","3131","3144","6631","6675","6677"],"tags":["AttackSpeed"],"purchasable":true},"1043":{"id":"1043","name":"反曲之弓","gold":700,"from":["1042"],"into":["3302","3153","3115","6672","3091","3124"],"tags":["AttackSpeed","OnHit"],"purchasable":true},"1052":{"id":"1052","name":"增幅典籍","gold":400,"from":[],"into":["3113","2421","2420","3145","124011","4637","3916","6656","3147","3146","3802","4005","2508","326616","3108","3116","3124","4630","323504","4628","4632","4635","4642","4644"],"tags":["SpellDamage"],"purchasable":true},"1053":{"id":"1053","name":"吸血鬼节杖","gold":900,"from":["1036"],"into":["3153","3146","3072","3074","3139","4403"],"tags":["Damage","LifeSteal"],"purchasable":true},"1055":{"id":"1055","name":"多兰之刃","gold":450,"from":[],"into":[],"tags":["Health","Damage","LifeSteal","SpellVamp","Lane"],"purchasable":true},"1057":{"id":"1057","name":"负极斗篷","gold":850,"from":["1033"],"into":["2504","8020","328020","3091","6665","4401"],"tags":["SpellBlock"],"purchasable":true},"1058":{"id":"1058","name":"无用大棒","gold":1200,"from":[],"into":["3157","4645","3089","3102","3128","4403"],"tags":["SpellDamage"],"purchasable":true},"2003":{"id":"2003","name":"生命药水","gold":50,"from":[],"into":[],"tags":["HealthRegen","Consumable","Lane","Jungle"],"purchasable":true},"2019":{"id":"2019","name":"钢铁印章","gold":1100,"from":["1029","1036","1029"],"into":["6333","6700","3026"],"tags":["Armor","Damage"],"purchasable":true},"2020":{"id":"2020","name":"残暴之力","gold":1337,"from":["2022","1037"],"into":["6698","2520","6699","6696"],"tags":["Damage","CooldownReduction","ArmorPenetration"],"purchasable":true},"2021":{"id":"2021","name":"掘道钻头","gold":1150,"from":["1036","1028"],"into":["2501","3053","3073","3814","3181","3161","3748","6610"],"tags":["Health","Damage"],"purchasable":true},"2022":{"id":"2022","name":"荧尘","gold":250,"from":[],"into":["2020","3024","3133","3802","3067","3057","3108","3158","4642","6660"],"tags":["CooldownReduction"],"purchasable":true},"2055":{"id":"2055","name":"控制守卫","gold":75,"from":[],"into":[],"tags":["Consumable","Lane","Stealth","Vision"],"purchasable":true},"2065":{"id":"2065","name":"舒瑞娅的战歌","gold":2200,"from":["3113","4642"],"into":[],"tags":["SpellDamage","ManaRegen","Active","CooldownReduction","NonbootsMovement","AbilityHaste"],"purchasable":true},"2420":{"id":"2420","name":"探索者的护臂","gold":1600,"from":["1052","1029","1052"],"into":["3157"],"tags":["Armor","SpellDamage","Active"],"purchasable":true},"2501":{"id":"2501","name":"霸王血铠","gold":3300,"from":["2021","2021"],"into":[],"tags":["Health","Damage"],"purchasable":true},"2502":{"id":"2502","name":"无终恨意","gold":2800,"from":["1031","3067","1028"],"into":[],"tags":["Health","Armor","CooldownReduction","AbilityHaste"],"purchasable":true},"2503":{"id":"2503","name":"黯炎火炬","gold":2800,"from":["3802","2508"],"into":[],"tags":["SpellDamage","Mana","CooldownReduction","AbilityHaste"],"purchasable":true},"2504":{"id":"2504","name":"败魔","gold":2900,"from":["3211","1057"],"into":[],"tags":["Health","SpellBlock","HealthRegen"],"purchasable":true},"2510":{"id":"2510","name":"黄昏与黎明","gold":3100,"from":["3057","1026","3067","1042"],"into":[],"tags":["Health","AttackSpeed","SpellDamage","OnHit","AbilityHaste"],"purchasable":true},"2512":{"id":"2512","name":"猎魔人弩箭","gold":2650,"from":["3086","3144"],"into":[],"tags":["CriticalStrike","AttackSpeed","NonbootsMovement","AbilityHaste"],"purchasable":true},"2517":{"id":"2517","name":"无穷饥渴","gold":3100,"from":["3133","1037","1036"],"into":[],"tags":["Damage","LifeSteal","SpellVamp","Tenacity","AbilityHaste"],"purchasable":true},"2520":{"id":"2520","name":"破垒者","gold":3000,"from":["2020","3134"],"into":[],"tags":["Damage","ArmorPenetration","AbilityHaste"],"purchasable":true},"2522":{"id":"2522","name":"实现器","gold":2800,"from":["3802","1026"],"into":[],"tags":["SpellDamage","Mana","AbilityHaste"],"purchasable":true},"2523":{"id":"2523","name":"海克斯镜片 C44","gold":2800,"from":["1037","6670","1036"],"into":[],"tags":["Damage","CriticalStrike"],"purchasable":true},"2524":{"id":"2524","name":"班德尔音管","gold":2300,"from":["3067","1029","1033"],"into":[],"tags":["Health","SpellBlock","Armor","AttackSpeed","NonbootsMovement","AbilityHaste"],"purchasable":true},"2525":{"id":"2525","name":"原生质护带","gold":2600,"from":["3067","1011"],"into":[],"tags":["Health","NonbootsMovement","Tenacity","AbilityHaste"],"purchasable":true},"3001":{"id":"3001","name":"薄暮法袍","gold":2300,"from":["3023","1033"],"into":[],"tags":["Health","SpellBlock","Armor","AbilityHaste"],"purchasable":false},"3003":{"id":"3003","name":"大天使之杖","gold":2900,"from":["3070","3802","3108"],"into":[],"tags":["SpellDamage","Mana","AbilityHaste"],"purchasable":true},"3006":{"id":"3006","name":"狂战士胫甲","gold":1100,"from":["1001","1042","1042"],"into":["3172"],"tags":["AttackSpeed","Boots"],"purchasable":true},"3008":{"id":"3008","name":"暴食胫甲","gold":1100,"from":["1001"],"into":["3168"],"tags":["LifeSteal","SpellVamp","Boots"],"purchasable":true},"3009":{"id":"3009","name":"轻灵之靴","gold":1000,"from":["1001"],"into":["3170"],"tags":["Boots"],"purchasable":true},"3020":{"id":"3020","name":"法师之靴","gold":1100,"from":["1001"],"into":["3175"],"tags":["Boots","MagicPenetration"],"purchasable":true},"3023":{"id":"3023","name":"生命水井坠饰","gold":1050,"from":["1028","1029"],"into":["3001"],"tags":["Health","Armor","AbilityHaste"],"purchasable":false},"3024":{"id":"3024","name":"冰川圆盾","gold":900,"from":["1029","1027","2022"],"into":["323110","3110"],"tags":["Armor","Mana","CooldownReduction","AbilityHaste"],"purchasable":true},"3026":{"id":"3026","name":"守护天使","gold":3200,"from":["2019","1038"],"into":[],"tags":["Armor","Damage"],"purchasable":true},"3031":{"id":"3031","name":"无尽之刃","gold":3500,"from":["1038","1037","1018"],"into":[],"tags":["CriticalStrike","Damage"],"purchasable":true},"3032":{"id":"3032","name":"育恩塔尔荒野箭","gold":3000,"from":["1038","3144","1036"],"into":[],"tags":["Damage","CriticalStrike","AttackSpeed"],"purchasable":true},"3033":{"id":"3033","name":"凡性的提醒","gold":3000,"from":["3123","3035","1018"],"into":[],"tags":["Damage","CriticalStrike","ArmorPenetration"],"purchasable":true},"3035":{"id":"3035","name":"最后的轻语","gold":1450,"from":["1036","1036"],"into":["3033","3036","6694"],"tags":["ArmorPenetration","Damage"],"purchasable":true},"3036":{"id":"3036","name":"多米尼克领主的致意","gold":3300,"from":["3035","6670"],"into":[],"tags":["Damage","CriticalStrike","ArmorPenetration"],"purchasable":true},"3042":{"id":"3042","name":"魔切","gold":2900,"from":[],"into":[],"tags":["Damage","Mana","CooldownReduction","OnHit","ArmorPenetration"],"purchasable":false},"3044":{"id":"3044","name":"净蚀","gold":1100,"from":["1028","1036"],"into":["3071","3078","3073","6630","6631"],"tags":["Health","Damage","NonbootsMovement"],"purchasable":true},"3046":{"id":"3046","name":"幻影之舞","gold":2650,"from":["1042","3086","1042"],"into":[],"tags":["CriticalStrike","AttackSpeed","NonbootsMovement"],"purchasable":true},"3047":{"id":"3047","name":"铁板靴","gold":1200,"from":["1001","1029"],"into":["3174"],"tags":["Armor","Boots"],"purchasable":true},"3050":{"id":"3050","name":"基克的聚合","gold":2200,"from":["3067","1029","1033"],"into":[],"tags":["Health","SpellBlock","Armor","AbilityHaste"],"purchasable":true},"3051":{"id":"3051","name":"缚炉之斧","gold":1200,"from":["1036","1042","1036"],"into":["3078","3302","6672"],"tags":["Damage","AttackSpeed"],"purchasable":true},"3053":{"id":"3053","name":"斯特拉克的挑战护手","gold":3200,"from":["1037","2021","1028"],"into":[],"tags":["Health","Damage","Tenacity"],"purchasable":true},"3057":{"id":"3057","name":"耀光","gold":900,"from":["2022"],"into":["3078","3100","2510","3508","6632","6662"],"tags":["OnHit","AbilityHaste"],"purchasable":true},"3065":{"id":"3065","name":"振奋盔甲","gold":2700,"from":["3211","3067"],"into":[],"tags":["Health","SpellBlock","HealthRegen","CooldownReduction","AbilityHaste"],"purchasable":true},"3067":{"id":"3067","name":"燃烧宝石","gold":800,"from":["1028","2022"],"into":["3071","8020","323050","328020","124011","323190","323222","3165","6620","3050","3109","6656","326617","323107","2502","2510","2524","2525","6617","3065","3152","3119","326620","3190","3222","323109","323119","4403","4629","4644","6630","6632","8001"],"tags":["Health","CooldownReduction","AbilityHaste"],"purchasable":true},"3068":{"id":"3068","name":"日炎圣盾","gold":2800,"from":["6660","1031","1028"],"into":[],"tags":["Health","Armor","Aura","AbilityHaste"],"purchasable":true},"3070":{"id":"3070","name":"女神之泪","gold":400,"from":[],"into":["3003","3004","2526","3119"],"tags":["Mana","ManaRegen"],"purchasable":true},"3071":{"id":"3071","name":"黑色切割者","gold":3000,"from":["3044","3067","1037"],"into":[],"tags":["Health","Damage","CooldownReduction","OnHit","NonbootsMovement","ArmorPenetration","AbilityHaste"],"purchasable":true},"3072":{"id":"3072","name":"饮血剑","gold":3400,"from":["1038","1037","1053"],"into":[],"tags":["Damage","LifeSteal"],"purchasable":true},"3073":{"id":"3073","name":"海克斯注力刚壁","gold":3000,"from":["2021","1042","3044"],"into":[],"tags":["Health","Damage","AttackSpeed","CooldownReduction","NonbootsMovement","AbilityHaste"],"purchasable":true},"3074":{"id":"3074","name":"贪欲九头蛇","gold":3300,"from":["3077","1053","3133"],"into":[],"tags":["Damage","LifeSteal","CooldownReduction","OnHit","AbilityHaste"],"purchasable":true},"3075":{"id":"3075","name":"荆棘之甲","gold":2450,"from":["3076","1031","1028"],"into":[],"tags":["Health","Armor"],"purchasable":true},"3076":{"id":"3076","name":"棘刺背心","gold":800,"from":["1029","1029"],"into":["323075","3075"],"tags":["Armor"],"purchasable":true},"3078":{"id":"3078","name":"三相之力","gold":3333,"from":["3057","3044","3051"],"into":[],"tags":["Health","Damage","AttackSpeed","CooldownReduction","OnHit","NonbootsMovement","AbilityHaste"],"purchasable":true},"3082":{"id":"3082","name":"守望者铠甲","gold":1000,"from":["1029","1029"],"into":["323110","3110","3143"],"tags":["Armor"],"purchasable":true},"3083":{"id":"3083","name":"狂徒铠甲","gold":3100,"from":["1011","1011","3801"],"into":[],"tags":["Health","HealthRegen"],"purchasable":true},"3084":{"id":"3084","name":"心之钢","gold":3000,"from":["1011","3801","1011"],"into":[],"tags":["Health","HealthRegen"],"purchasable":true},"3085":{"id":"3085","name":"卢安娜的飓风","gold":2650,"from":["3086","3144"],"into":[],"tags":["CriticalStrike","AttackSpeed","OnHit","NonbootsMovement"],"purchasable":true},"3086":{"id":"3086","name":"狂热","gold":1200,"from":["1018","1042"],"into":["2512","3094","3046","3085","4403","6671","6675"],"tags":["CriticalStrike","AttackSpeed","NonbootsMovement"],"purchasable":true},"3087":{"id":"3087","name":"斯塔缇克电刃","gold":3000,"from":["3144","3113","1037"],"into":[],"tags":["Damage","AttackSpeed","SpellDamage","OnHit","NonbootsMovement"],"purchasable":true},"3089":{"id":"3089","name":"灭世者的死亡之帽","gold":3500,"from":["1058","1058"],"into":[],"tags":["SpellDamage"],"purchasable":true},"3091":{"id":"3091","name":"智慧末刃","gold":2800,"from":["1043","1057","1043"],"into":[],"tags":["SpellBlock","AttackSpeed","OnHit","Tenacity"],"purchasable":true},"3094":{"id":"3094","name":"疾射火炮","gold":2650,"from":["3086","3144"],"into":[],"tags":["CriticalStrike","AttackSpeed","NonbootsMovement"],"purchasable":true},"3095":{"id":"3095","name":"岚切","gold":3200,"from":["1038","1018","3144"],"into":[],"tags":["Damage","CriticalStrike","AttackSpeed","NonbootsMovement"],"purchasable":true},"3100":{"id":"3100","name":"巫妖之祸","gold":2900,"from":["3057","3113","1026"],"into":[],"tags":["SpellDamage","OnHit","NonbootsMovement","AbilityHaste"],"purchasable":true},"3102":{"id":"3102","name":"女妖面纱","gold":3000,"from":["1058","4632"],"into":[],"tags":["SpellBlock","SpellDamage"],"purchasable":true},"3108":{"id":"3108","name":"恶魔法典","gold":850,"from":["1052","2022"],"into":["123430","4636","323003","3115","3003","326616","3107","3128","3137","8010","6616","4628","4629","4633"],"tags":["SpellDamage","CooldownReduction","AbilityHaste"],"purchasable":true},"3109":{"id":"3109","name":"骑士之誓","gold":2300,"from":["3067","1031","1006"],"into":[],"tags":["Health","HealthRegen","Armor","Aura","Active","CooldownReduction","AbilityHaste"],"purchasable":true},"3110":{"id":"3110","name":"冰霜之心","gold":2500,"from":["3082","3024"],"into":[],"tags":["Armor","Mana","Aura","CooldownReduction","AbilityHaste"],"purchasable":true},"3111":{"id":"3111","name":"水银之靴","gold":1250,"from":["1001","1033"],"into":["3173"],"tags":["Boots","SpellBlock","Tenacity"],"purchasable":true},"3113":{"id":"3113","name":"以太精魂","gold":900,"from":["1052"],"into":["123430","3100","2065","322065","3087","323504","3504","4629","4646"],"tags":["NonbootsMovement","SpellDamage"],"purchasable":true},"3114":{"id":"3114","name":"禁忌雕像","gold":600,"from":["1004"],"into":["124011","326621","223011","323222","323107","322526","2526","3011","326616","3107","3222","323504","3504","6616","6621"],"tags":["ManaRegen"],"purchasable":true},"3115":{"id":"3115","name":"纳什之牙","gold":2900,"from":["1043","1026","3108"],"into":[],"tags":["AttackSpeed","SpellDamage","OnHit","AbilityHaste"],"purchasable":true},"3116":{"id":"3116","name":"瑞莱的冰晶节杖","gold":2600,"from":["1026","1011","1052"],"into":[],"tags":["Health","SpellDamage","Slow"],"purchasable":true},"3118":{"id":"3118","name":"残疫","gold":2700,"from":["3802","1026"],"into":[],"tags":["SpellDamage","Mana","AbilityHaste"],"purchasable":true},"3123":{"id":"3123","name":"死刑宣告","gold":800,"from":["1036"],"into":["3033","6609"],"tags":["Damage"],"purchasable":true},"3124":{"id":"3124","name":"鬼索的狂暴之刃","gold":3000,"from":["1052","1043","1037"],"into":[],"tags":["Damage","AttackSpeed","SpellDamage","OnHit"],"purchasable":true},"3133":{"id":"3133","name":"考尔菲德的战锤","gold":1050,"from":["1036","2022","1036"],"into":["6333","126697","6697","4402","3156","2517","323004","6693","3004","3508","3074","3179","6691","6609","6610","6632","6692","6694","6696"],"tags":["Damage","CooldownReduction","AbilityHaste"],"purchasable":true},"3134":{"id":"3134","name":"锯齿短匕","gold":1000,"from":["1036","1036"],"into":["3142","667666","126697","6697","6701","6693","2520","4004","6695","3814","3131","3179","6691","6676"],"tags":["Damage","ArmorPenetration"],"purchasable":true},"3135":{"id":"3135","name":"虚空之杖","gold":3000,"from":["4630","1026"],"into":[],"tags":["MagicPenetration","SpellDamage"],"purchasable":true},"3137":{"id":"3137","name":"蜕生","gold":3000,"from":["4630","3108","3108"],"into":[],"tags":["SpellDamage","MagicPenetration","AbilityHaste"],"purchasable":true},"3139":{"id":"3139","name":"水银弯刀","gold":3200,"from":["3140","1037","1053"],"into":[],"tags":["SpellBlock","Damage","LifeSteal","Active","NonbootsMovement","Tenacity"],"purchasable":true},"3142":{"id":"3142","name":"幽梦之灵","gold":2800,"from":["3134","6690","1036"],"into":[],"tags":["Damage","Active","NonbootsMovement","ArmorPenetration"],"purchasable":true},"3143":{"id":"3143","name":"兰顿之兆","gold":2700,"from":["3082","1011"],"into":[],"tags":["Health","Armor","Active","Slow"],"purchasable":true},"3144":{"id":"3144","name":"斥候弹弓","gold":600,"from":["1042","1042"],"into":["2512","3094","3087","3032","3085","3095"],"tags":["AttackSpeed"],"purchasable":true},"3145":{"id":"3145","name":"海克斯科技发电机","gold":1100,"from":["1052","1052"],"into":["4645","4636","3146","6655","3152","4646"],"tags":["SpellDamage"],"purchasable":true},"3146":{"id":"3146","name":"海克斯科技枪刃","gold":3000,"from":["1053","3145","1052"],"into":[],"tags":["Damage","LifeSteal","SpellDamage","Active","SpellVamp"],"purchasable":true},"3152":{"id":"3152","name":"海克斯科技火箭腰带","gold":2650,"from":["3145","3067","1028"],"into":[],"tags":["Health","SpellDamage","Active","CooldownReduction","NonbootsMovement","AbilityHaste"],"purchasable":true},"3153":{"id":"3153","name":"破败王者之刃","gold":3200,"from":["1053","1043","1037"],"into":[],"tags":["Damage","AttackSpeed","LifeSteal","Slow","OnHit"],"purchasable":true},"3156":{"id":"3156","name":"玛莫提乌斯之噬","gold":3100,"from":["3155","3133"],"into":[],"tags":["SpellBlock","Damage","LifeSteal","SpellVamp","AbilityHaste"],"purchasable":true},"3157":{"id":"3157","name":"中娅沙漏","gold":3250,"from":["1058","2420"],"into":[],"tags":["Armor","SpellDamage","Active"],"purchasable":true},"3158":{"id":"3158","name":"明朗之靴","gold":900,"from":["1001","2022"],"into":["3171"],"tags":["Boots","CooldownReduction"],"purchasable":true},"3161":{"id":"3161","name":"朔极之矛","gold":3100,"from":["1037","2021","1028"],"into":[],"tags":["Health","Damage","AbilityHaste"],"purchasable":true},"3165":{"id":"3165","name":"莫雷洛秘典","gold":2850,"from":["3916","1026","3067"],"into":[],"tags":["Health","SpellDamage","CooldownReduction","AbilityHaste"],"purchasable":true},"3172":{"id":"3172","name":"炮铜胫甲","gold":1100,"from":["3006"],"into":[],"tags":["AttackSpeed","LifeSteal","NonbootsMovement"],"purchasable":true},"3179":{"id":"3179","name":"黯影阔剑","gold":2800,"from":["3134","3133"],"into":[],"tags":["Damage","Vision","CooldownReduction","ArmorPenetration","AbilityHaste"],"purchasable":true},"3181":{"id":"3181","name":"破舰者","gold":3000,"from":["2021","3066","1037"],"into":[],"tags":["Health","Damage","NonbootsMovement"],"purchasable":true},"3190":{"id":"3190","name":"钢铁烈阳之匣","gold":2200,"from":["3067","1029","1033"],"into":[],"tags":["Health","SpellBlock","Armor","Aura","Active","MagicResist","AbilityHaste"],"purchasable":true},"3211":{"id":"3211","name":"幽魂斗篷","gold":1250,"from":["1028","1033","1006"],"into":["2504","3065","6664"],"tags":["Health","HealthRegen","SpellBlock"],"purchasable":true},"3222":{"id":"3222","name":"米凯尔的祝福","gold":2300,"from":["3067","3114"],"into":[],"tags":["Health","ManaRegen","Active","CooldownReduction","Tenacity","AbilityHaste"],"purchasable":true},"3302":{"id":"3302","name":"界弓","gold":3000,"from":["3051","1043"],"into":[],"tags":["Damage","AttackSpeed","OnHit","MagicPenetration","ArmorPenetration"],"purchasable":true},"3508":{"id":"3508","name":"夺萃之镰","gold":3050,"from":["3057","3133","1018"],"into":[],"tags":["Damage","CriticalStrike","ManaRegen","CooldownReduction","OnHit","AbilityHaste"],"purchasable":true},"3742":{"id":"3742","name":"亡者的板甲","gold":2900,"from":["3066","1028","1031"],"into":[],"tags":["Health","Armor","Slow","NonbootsMovement"],"purchasable":true},"3748":{"id":"3748","name":"巨型九头蛇","gold":3300,"from":["3077","2021","1011"],"into":[],"tags":["Health","HealthRegen","Damage","OnHit"],"purchasable":true},"3801":{"id":"3801","name":"晶体护腕","gold":800,"from":["1028","1006"],"into":["3084","3083"],"tags":["Health","HealthRegen"],"purchasable":true},"3802":{"id":"3802","name":"遗失的章节","gold":1200,"from":["1052","1027","2022"],"into":["2522","323003","6656","3003","6655","2503","3118","4644"],"tags":["SpellDamage","Mana","ManaRegen","CooldownReduction","AbilityHaste"],"purchasable":true},"3814":{"id":"3814","name":"夜之锋刃","gold":3000,"from":["3134","2021"],"into":[],"tags":["Health","Damage","ArmorPenetration"],"purchasable":true},"3867":{"id":"3867","name":"异世珍藏","gold":400,"from":[],"into":["3869","3870","3871","3876","3877"],"tags":["SpellDamage","ManaRegen","Vision","GoldPer","Lane"],"purchasable":false},"3869":{"id":"3869","name":"星界据守","gold":400,"from":["3867"],"into":[],"tags":["Health","HealthRegen","ManaRegen","Vision","GoldPer","Lane"],"purchasable":true},"4005":{"id":"4005","name":"帝国指令","gold":2400,"from":["1052","4642","1052"],"into":[],"tags":["SpellDamage","ManaRegen","CooldownReduction","AbilityHaste"],"purchasable":true},"4401":{"id":"4401","name":"自然之力","gold":2800,"from":["1057","1028","3066"],"into":[],"tags":["Health","SpellBlock","NonbootsMovement"],"purchasable":true},"4628":{"id":"4628","name":"视界专注","gold":2700,"from":["3108","3108","1052"],"into":[],"tags":["SpellDamage","AbilityHaste"],"purchasable":true},"4629":{"id":"4629","name":"星界驱驰","gold":3000,"from":["3067","3113","3108"],"into":[],"tags":["Health","SpellDamage","NonbootsMovement","AbilityHaste"],"purchasable":true},"4633":{"id":"4633","name":"裂隙制造者","gold":3100,"from":["3147","3108"],"into":[],"tags":["Health","SpellDamage","CooldownReduction","SpellVamp"],"purchasable":true},"4642":{"id":"4642","name":"班德尔玻璃镜","gold":900,"from":["1004","1052","2022"],"into":["2065","322065","6620","326617","324005","4005","6617","326620"],"tags":["SpellDamage","ManaRegen","CooldownReduction","AbilityHaste"],"purchasable":true},"4645":{"id":"4645","name":"影焰","gold":3200,"from":["3145","1058"],"into":[],"tags":["SpellDamage","MagicPenetration"],"purchasable":true},"4646":{"id":"4646","name":"风暴狂涌","gold":2800,"from":["3145","3113"],"into":[],"tags":["SpellDamage","GoldPer","NonbootsMovement","MagicPenetration"],"purchasable":true},"6333":{"id":"6333","name":"死亡之舞","gold":3300,"from":["2019","1037","3133"],"into":[],"tags":["Armor","Damage","AbilityHaste"],"purchasable":true},"6609":{"id":"6609","name":"炼金朋克链锯剑","gold":3000,"from":["3123","1011","3133"],"into":[],"tags":["Health","Damage","CooldownReduction","AbilityHaste"],"purchasable":true},"6610":{"id":"6610","name":"焚天","gold":3100,"from":["2021","3133"],"into":[],"tags":["Health","Damage","CooldownReduction","AbilityHaste"],"purchasable":true},"6621":{"id":"6621","name":"黎明核心","gold":2500,"from":["1026","3114","3114"],"into":[],"tags":["SpellDamage","ManaRegen"],"purchasable":true},"6631":{"id":"6631","name":"挺进破坏者","gold":3300,"from":["3077","3044","1042"],"into":[],"tags":["Health","Damage","AttackSpeed","Slow"],"purchasable":true},"6653":{"id":"6653","name":"兰德里的折磨","gold":3000,"from":["3147","2508"],"into":[],"tags":["Health","SpellDamage"],"purchasable":true},"6655":{"id":"6655","name":"卢登的回声","gold":2750,"from":["3802","3145"],"into":[],"tags":["SpellDamage","Mana","CooldownReduction","AbilityHaste"],"purchasable":true},"6657":{"id":"6657","name":"时光之杖","gold":2600,"from":["1026","3803"],"into":[],"tags":["Health","HealthRegen","SpellDamage","Mana","ManaRegen"],"purchasable":true},"6660":{"id":"6660","name":"斑比的熔渣","gold":900,"from":["1028","2022"],"into":["3068","6664"],"tags":["Health","AbilityHaste"],"purchasable":true},"6662":{"id":"6662","name":"冰脉护手","gold":2900,"from":["3057","1028","1031"],"into":[],"tags":["Health","Armor","CooldownReduction","Slow","OnHit","AbilityHaste"],"purchasable":true},"6664":{"id":"6664","name":"璀璨回响","gold":2800,"from":["6660","3211"],"into":[],"tags":["Health","SpellBlock","HealthRegen","Aura","MagicResist","AbilityHaste"],"purchasable":true},"6665":{"id":"6665","name":"千变者贾修","gold":3200,"from":["1011","1031","1057"],"into":[],"tags":["Health","SpellBlock","Armor","MagicResist"],"purchasable":true},"6670":{"id":"6670","name":"正午箭袋","gold":1300,"from":["1036","1018"],"into":["2523","3036","6673"],"tags":["Damage","CriticalStrike"],"purchasable":true},"6672":{"id":"6672","name":"海妖杀手","gold":3000,"from":["6690","3051","1043"],"into":[],"tags":["Damage","AttackSpeed","OnHit","NonbootsMovement"],"purchasable":true},"6673":{"id":"6673","name":"不朽盾弓","gold":3000,"from":["1037","6670"],"into":[],"tags":["Damage","CriticalStrike"],"purchasable":true},"6675":{"id":"6675","name":"纳沃利烁刃","gold":2650,"from":["1042","3086","1042"],"into":[],"tags":["CriticalStrike","AttackSpeed","NonbootsMovement"],"purchasable":true},"6676":{"id":"6676","name":"收集者","gold":3000,"from":["1037","3134","1018"],"into":[],"tags":["Damage","CriticalStrike","ArmorPenetration"],"purchasable":true},"6690":{"id":"6690","name":"剑翎","gold":775,"from":["1036"],"into":["4003","6700","6672","3142"],"tags":["Damage","NonbootsMovement"],"purchasable":true},"6692":{"id":"6692","name":"星蚀","gold":2900,"from":["3133","1037","1036"],"into":[],"tags":["Damage","CooldownReduction","AbilityHaste"],"purchasable":true},"6694":{"id":"6694","name":"赛瑞尔达的怨恨","gold":3000,"from":["3133","3035"],"into":[],"tags":["Damage","CooldownReduction","ArmorPenetration","AbilityHaste"],"purchasable":true},"6695":{"id":"6695","name":"巨蛇之牙","gold":2500,"from":["3134","1037"],"into":[],"tags":["Damage","ArmorPenetration"],"purchasable":true},"6696":{"id":"6696","name":"公理圆弧","gold":2750,"from":["2020","3133"],"into":[],"tags":["Damage","ArmorPenetration","AbilityHaste"],"purchasable":true},"6697":{"id":"6697","name":"狂妄","gold":2800,"from":["3134","3133"],"into":[],"tags":["Damage","Active","CooldownReduction","ArmorPenetration","AbilityHaste"],"purchasable":true},"6698":{"id":"6698","name":"亵渎九头蛇","gold":2850,"from":["3077","2020"],"into":[],"tags":["Damage","Active","CooldownReduction","ArmorPenetration","AbilityHaste"],"purchasable":true},"6699":{"id":"6699","name":"电震涡流剑","gold":3000,"from":["2020","1036","1036"],"into":[],"tags":["Damage","Active","CooldownReduction","ArmorPenetration","AbilityHaste"],"purchasable":true},"8010":{"id":"8010","name":"放血者的诅咒","gold":2900,"from":["3147","3108"],"into":[],"tags":["Health","SpellDamage","CooldownReduction","MagicPenetration"],"purchasable":true},"8020":{"id":"8020","name":"深渊面具","gold":2650,"from":["3067","1057"],"into":[],"tags":["Health","SpellBlock","CooldownReduction","MagicResist","AbilityHaste"],"purchasable":true}},"buildPool":{"components":["1036","1037","1038","1042","1018","1028","1029","3134","3057","2020","3035","6670","3076"],"bootsConsumables":["1001","3006","3020","3047","3111","3158","3172","2003","2055"],"offRouteBig":["6676","3026","3033","6672","3032","3046","3157","3089","3190","3222","3110","6665","6697","6696","6694","3071","3161","2504"]}};
+const DB = DATA.itemDb;
+
+/* ================= 核心纯函数规则（后续正式实现可 1:1 移植到后端） ================= */
+function iconSrc(id) { return 'shop-preview-icons/' + id + '.png'; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
+
+// 鞋子判定：Boots 标签，或名字含 靴/胫甲，或由鞋子合成（如 3172 炮铜胫甲 由 3006 合成）
+function isBootItem(id, db) {
+  const e = db[String(id)];
+  if (!e) return true;
+  if ((e.tags || []).includes('Boots')) return true;
+  if (/靴|胫甲/.test(e.name || '')) return true;
+  return (e.from || []).some(f => ((db[String(f)] || {}).tags || []).includes('Boots'));
+}
+
+// 「非鞋大件成装」：由组件合成(from 非空) 且 不再合成更高级装备(into 为空) 且 非鞋 且 非药水/眼饰 且 当前可购买
+function isNonBootLegendary(id, db) {
+  const e = db[String(id)];
+  if (!e) return false;
+  return (e.from || []).length > 0
+    && (e.into || []).length === 0
+    && !isBootItem(id, db)
+    && !(e.tags || []).includes('Consumable')
+    && !(e.tags || []).includes('Vision')
+    && e.purchasable !== false;
+}
+
+// 把 OP.GG 一套原始 ids 过滤成纯大件成装 ID 列表（保持原顺序，最多 3 件）
+function legendaryIdsOfSet(ids, db) {
+  const out = [];
+  for (const rawId of (ids || [])) {
+    const k = String(rawId);
+    if (isNonBootLegendary(k, db) && !out.includes(k)) out.push(k);
+  }
+  return out.slice(0, 3);
+}
+
+// Q4 选套：在包含已出非鞋大件的套里按 覆盖数 → 含最近新出大件 → pickRate → play → 原顺序 排；全不命中回退首个有效套(core[0])
+function chooseAnchorSet(coreSets, ownedBigIds, lastAddedBigId, db) {
+  const ownedSet = new Set(ownedBigIds.map(String));
+  const candidates = [];
+  (coreSets || []).forEach((row, index) => {
+    const legIds = legendaryIdsOfSet(row.ids, db);
+    if (!legIds.length) return;
+    const overlapIds = legIds.filter(id => ownedSet.has(id));
+    candidates.push({ index, row, legIds, overlap: overlapIds.length, overlapIds, hasLastAdded: lastAddedBigId && legIds.includes(String(lastAddedBigId)) ? 1 : 0 });
+  });
+  const matched = candidates.filter(c => c.overlap >= 1);
+  if (matched.length) {
+    matched.sort((a, b) =>
+      (b.overlap - a.overlap) ||
+      (b.hasLastAdded - a.hasLastAdded) ||
+      ((b.row.pickRate || 0) - (a.row.pickRate || 0)) ||
+      ((b.row.play || 0) - (a.row.play || 0)) ||
+      (a.index - b.index)
+    );
+    const best = matched[0];
+    best.reason = `命中 ${matched.length} 套；套 #${best.index} 覆盖已出大件 ${best.overlap} 件` +
+      (best.hasLastAdded ? '（含最近新出大件）' : '') +
+      `，pickRate ${(best.row.pickRate * 100).toFixed(1)}% / play ${best.row.play} 最高优先`;
+    return { chosen: best, allCandidates: matched };
+  }
+  const fallback = candidates[0] || null;
+  if (fallback) fallback.reason = `已出非鞋大件无一命中 15 套（当前大件 ${ownedBigIds.length} 件）→ 回退首选套 core[0]（套 #${fallback.index}）`;
+  return { chosen: fallback, allCandidates: [] };
+}
+
+// 用直接组件抵扣计算「买下这件大件还差多少金」（只用于算钱给语音，不推小件）
+function remainingCostFor(targetId, bag, db) {
+  const t = db[String(targetId)];
+  if (!t) return 0;
+  const stock = {};
+  for (const slot of bag) {
+    if (String(slot.id) === String(t.id)) continue;
+    stock[String(slot.id)] = (stock[String(slot.id)] || 0) + 1;
+  }
+  let ownedValue = 0;
+  for (const fid of (t.from || [])) {
+    const k = String(fid);
+    if (stock[k] > 0) { stock[k]--; ownedValue += Number((db[k] || {}).gold) || 0; }
+  }
+  return Math.max(0, (Number(t.gold) || 0) - ownedValue);
+}
+
+// 计算整份 shop 模型
+// opts.lockedAnchorIndex: 非 null 时锁定上一次选中的套号（用于「只买小件不重选」）
+function computeShopModel({ shopOpen, gold, bag, coreSets, championName, lastAddedBigId, lockedAnchorIndex, db = DB }) {
+  const ownedIds = new Set(bag.map(s => String(s.id)));
+  const bigSlots = bag.filter(s => isNonBootLegendary(s.id, db)).map(s => String(s.id));
+  const bigKey = bigSlots.slice().sort().join(',');
+  const excluded = bag.filter(s => !isNonBootLegendary(s.id, db)).map(s => {
+    const e = db[String(s.id)] || { name: s.id };
+    return `${e.name}(${isBootItem(s.id, db) ? '鞋' : (e.into && e.into.length ? '中间件/小件' : '消耗/其它')})`;
+  });
+
+  const picked = chooseAnchorSet(coreSets, bigSlots, lastAddedBigId, db);
+  let anchor = picked.chosen;
+  let lockedUsed = false;
+  if (lockedAnchorIndex != null) {
+    const found = coreSets.map((row, index) => ({ row, index, legIds: legendaryIdsOfSet(row.ids, db) }))
+      .find(c => c.index === lockedAnchorIndex && c.legIds.length > 0);
+    if (found) { anchor = { ...found, row: found.row, reason: `非鞋大件集合未变（仅小件/金币变化）→ 保持已锁定套 #${found.index}，不重选不换序` }; lockedUsed = true; }
+  }
+
+  const anchorLegIds = anchor ? anchor.legIds : [];
+  const remainingIds = anchorLegIds.filter(id => !ownedIds.has(id));
+  const build_path = remainingIds.map(id => {
+    const e = db[id];
+    return { id: Number(id), name: e.name, price: e.gold, icon: iconSrc(id), owned: false };
+  });
+
+  const complete = bigSlots.length >= 3 || (anchorLegIds.length > 0 && remainingIds.length === 0);
+  const completeReason = bigSlots.length >= 3 ? `背包非鞋大件已达 ${bigSlots.length} 件（≥3），彻底关闭`
+    : (remainingIds.length === 0 && anchorLegIds.length > 0 ? '当前套未出大件为 0，彻底关闭' : '');
+
+  let next_recommended_buy = null;
+  if (!complete && remainingIds.length) {
+    const tid = remainingIds[0];
+    const e = db[tid];
+    const remCost = remainingCostFor(tid, bag, db);
+    next_recommended_buy = {
+      item_id: Number(tid),
+      item_name: e.name,
+      target_id: Number(tid),
+      target_name: e.name,
+      icon: iconSrc(tid),
+      is_completed_item: true,
+      price: e.gold,
+      remaining_cost: remCost,
+      gold_needed: Math.max(0, remCost - (Number(gold) || 0))
+    };
+  }
+
+  const available = anchorLegIds.length > 0;
+  return {
+    shopOpen: !!shopOpen,
+    available,
+    complete,
+    completeReason,
+    bigSlots,
+    bigKey,
+    excluded,
+    anchorIndex: anchor ? anchor.index : null,
+    anchorLegIds,
+    remainingIds,
+    build_path,
+    next_recommended_buy,
+    currentGold: Number(gold) || 0,
+    championName,
+    reasonText: anchor ? anchor.reason : '无可用 OP.GG 核心套',
+    matches: picked.allCandidates.slice(0, 6),
+    lockedUsed
+  };
+}
+
+// 三处界面可见性判定（与正式代码判定式一致）
+function visibilityFor(snapShop, shopOpen) {
+  // 主窗口 app.mjs 现有判定式：shopOpen && shop.available && !shop.complete
+  const mainShow = shopOpen && snapShop.available && !snapShop.complete;
+  // 主浮层 overlay.js：shopVisible(=overlay-shop) && shop.available && !shop.complete
+  const ovShow = shopOpen && snapShop.available && !snapShop.complete;
+  // shop.js：complete 清空；!complete && available 渲染未出大件列表
+  const shopJsShow = snapShop.available && !snapShop.complete;
+  return { mainShow, ovShow, shopJsShow };
+}
+
+/* ================= 预览交互状态 ================= */
+const App = {
+  champIdx: 0,
+  bag: [], // [{uid, id}]
+  nextUid: 1,
+  gold: 3000,
+  shopOpen: true,
+  lastAddedBigId: null,
+  lockedAnchorIndex: null,
+  prevBigKey: '',
+  lastBigChangeText: '初始计算',
+  lastToggleAt: 0,
+  showHeader: true,
+  showGhost: true,
+  poolTab: 'route',
+  autoFund: true,
+  logs: []
+};
+
+function curChamp() { return DATA.champions[App.champIdx]; }
+
+function addLog(text) {
+  const t = new Date();
+  const hh = String(t.getHours()).padStart(2, '0');
+  const mm = String(t.getMinutes()).padStart(2, '0');
+  const ss = String(t.getSeconds()).padStart(2, '0');
+  App.logs.unshift(`[${hh}:${mm}:${ss}] ${text}`);
+  if (App.logs.length > 30) App.logs.length = 30;
+}
+
+function bigKeyOfBag() {
+  return App.bag.filter(s => isNonBootLegendary(s.id, DB)).map(s => String(s.id)).sort().join(',');
+}
+
+function currentShopModel() {
+  const m = computeShopModel({
+    shopOpen: App.shopOpen,
+    gold: App.gold,
+    bag: App.bag,
+    coreSets: curChamp().core,
+    championName: curChamp().name,
+    lastAddedBigId: App.lastAddedBigId,
+    lockedAnchorIndex: App.lockedAnchorIndex,
+    db: DB
+  });
+  return m;
+}
+
+// 状态推进：仅当非鞋大件集合变化（或显式 forceReselect）才重新选套并解锁套号
+function syncModel(eventLabel, forceReselect) {
+  const newBigKey = bigKeyOfBag();
+  if (forceReselect || newBigKey !== App.prevBigKey) {
+    App.lockedAnchorIndex = null;
+    App.lastBigChangeText = `已触发重选：${eventLabel || '非鞋大件集合发生变化'}（重新在 15 套中匹配）`;
+  } else if (eventLabel) {
+    App.lastBigChangeText = `未重选：${eventLabel}（非鞋大件集合未变，保持套 #${App.lockedAnchorIndex != null ? App.lockedAnchorIndex : '-'}）`;
+  }
+  App.prevBigKey = newBigKey;
+  const model = currentShopModel();
+  App.lockedAnchorIndex = model.anchorIndex;
+  if (forceReselect || (eventLabel && newBigKey !== (syncModel._lastKey || ''))) {
+    addLog(`${eventLabel || '状态变化'} → 选套 #${model.anchorIndex != null ? model.anchorIndex : '无'}，剩余未出大件 ${model.remainingIds.length} 件，complete=${model.complete}`);
+  }
+  syncModel._lastKey = newBigKey;
+  return model;
+}
+
+/* ---------- 商店开关事件（模拟 Q16 方案 A） ---------- */
+function setShopOpen(next, source) {
+  const now = Date.now();
+  if (next !== App.shopOpen && now - App.lastToggleAt < 120) {
+    addLog(`${source} → 120ms 去抖拦截（忽略本次翻转）`);
+    renderAll(false);
+    return;
+  }
+  const changed = next !== App.shopOpen;
+  App.shopOpen = next;
+  if (changed) App.lastToggleAt = now;
+  const flag = next ? '1' : '0';
+  addLog(`${source} → 推送桌面消息 shop-open:${flag} / overlay-shop:${flag}`);
+  renderAll(false);
+}
+
+function onShopEvent(evt) {
+  if (evt === 'hotkey') setShopOpen(!App.shopOpen, `商店热键（P）按下沿`);
+  else if (evt === 'esc') {
+    if (App.shopOpen) setShopOpen(false, 'Esc 按下沿（判定商店关闭）');
+    else { addLog('Esc 按下沿（当前商店已是关闭状态，推荐栏继续隐藏）'); renderAll(false); }
+  }
+  else if (evt === 'hudBtn') setShopOpen(!App.shopOpen, '鼠标点击 HUD 商店按钮区域');
+  else if (evt === 'closeX') {
+    if (App.shopOpen) setShopOpen(false, '鼠标点击商店右上角 × 关闭区域');
+    else { addLog('商店当前未打开（无右上角 × 可点）'); renderAll(false); }
+  }
+  else if (evt === 'blur') setShopOpen(false, '游戏窗口失去前台焦点');
+}
+
+/* ---------- 购买 / 卖装备（预览模拟器：支持组件自动合成抵扣与攒钱判断） ---------- */
+function buyItem(id, opts = {}) {
+  const e = DB[String(id)];
+  if (!e) return;
+  const isLeg = isNonBootLegendary(id, DB);
+  const consumedUids = [];
+  if (isLeg && !opts.noCombine) {
+    for (const fid of (e.from || [])) {
+      const found = App.bag.find(s => String(s.id) === String(fid) && !consumedUids.includes(s.uid));
+      if (found) consumedUids.push(found.uid);
+    }
+  }
+  const credit = consumedUids.reduce((sum, uid) => {
+    const slot = App.bag.find(s => s.uid === uid);
+    return sum + (slot && DB[slot.id] ? Number(DB[slot.id].gold) || 0 : 0);
+  }, 0);
+  const netCost = opts.freeGold ? 0 : Math.max(0, (Number(e.gold) || 0) - credit);
+  const afterSlots = App.bag.length - consumedUids.length + 1;
+  if (afterSlots > 6) {
+    addLog(`背包已满 6 格：买「${e.name}」前请先点装备栏格子卖掉一件`);
+    renderAll(false);
+    return;
+  }
+  if (!opts.freeGold && App.gold < netCost) {
+    if (App.autoFund) {
+      const topUp = netCost - App.gold;
+      App.gold += topUp;
+      addLog(`金币不足，预览自动补足 ${topUp} 金后购买「${e.name}」`);
+    } else {
+      addLog(`金币不足：合成/购买「${e.name}」还差 ${netCost - App.gold} 金，未放入背包（大件集合不变）`);
+      renderAll(false);
+      return;
+    }
+  }
+  App.gold = Math.max(0, App.gold - netCost);
+  App.bag = App.bag.filter(s => !consumedUids.includes(s.uid));
+  App.bag.push({ uid: App.nextUid++, id: String(id) });
+  if (isLeg) App.lastAddedBigId = String(id);
+  const note = consumedUids.length ? `（用背包 ${consumedUids.length} 件组件合成，实付 ${netCost} 金）` : `（花 ${netCost} 金）`;
+  addLog(`购买「${e.name}」${note} → 背包：${App.bag.map(s => DB[s.id].name).join('、') || '空'}`);
+  syncModel(`购买「${e.name}」`, false);
+  renderAll(false);
+}
+
+function sellSlot(uid) {
+  const idx = App.bag.findIndex(s => s.uid === uid);
+  if (idx < 0) return;
+  const s = App.bag[idx];
+  const e = DB[s.id];
+  App.bag.splice(idx, 1);
+  App.gold += Math.round(e.gold * 0.7);
+  if (App.lastAddedBigId === String(s.id) && !App.bag.some(b => String(b.id) === String(s.id))) {
+    const legs = App.bag.filter(b => isNonBootLegendary(b.id, DB));
+    App.lastAddedBigId = legs.length ? legs[legs.length - 1].id : null;
+  }
+  addLog(`卖掉「${e.name}」→ 当前非鞋大件 ${App.bag.filter(b => isNonBootLegendary(b.id, DB)).length} 件`);
+  syncModel(`卖掉「${e.name}」`, false);
+  renderAll(false);
+}
+
+/* ---------- 预设场景 ---------- */
+function makeBag(ids) {
+  App.bag = ids.map(id => ({ uid: App.nextUid++, id: String(id) }));
+  const legs = App.bag.filter(s => isNonBootLegendary(s.id, DB)).map(s => s.id);
+  App.lastAddedBigId = legs.length ? legs[legs.length - 1] : null;
+}
+
+function applyPreset(name) {
+  App.shopOpen = true;
+  App.gold = 3000;
+  const c = curChamp();
+  const core0 = legendaryIdsOfSet(c.core[0].ids, DB); // 例如金克丝 [2523,3085,3031]
+
+  if (name === 'empty') {
+    makeBag([]);
+  } else if (name === 'smallOnly') {
+    // 买一堆小件组件：十字镐、锯齿短匕（中间件！）、布甲、红水晶
+    makeBag(['1037', '3134', '1029', '1028']);
+  } else if (name === 'step1') {
+    makeBag([core0[1]]); // 出第 1 件大件（默认出第 2 顺位的飓风，或直接出第 1 个 core0[0]？出 core0[0] 最直观「买掉排第1」→ 用 core0[0]）
+    makeBag([core0[0]]);
+  } else if (name === 'step2') {
+    makeBag([core0[0], core0[1]]);
+  } else if (name === 'offRoute') {
+    // 出 2 件不在 core[0] 同序位置的大件：第1件飓风(3085/核心第2件)，再出另一套的首件大件（偏离）
+    const base = c.core[0].ids.map(String);
+    const otherSet = c.core.find(r => !r.ids.some(x => base.includes(String(x)) && String(x) !== base[1])) || c.core[3];
+    const offIds = otherSet.ids.filter(id => legendaryIdsOfSet([id], DB).length > 0).map(String);
+    const chosen = [core0[1]];
+    for (const id of offIds) { if (id !== core0[1] && chosen.length < 2) chosen.push(id); }
+    if (chosen.length < 2) for (const r of c.core) {
+      for (const id of legendaryIdsOfSet(r.ids, DB)) { if (!chosen.includes(id) && chosen.length < 2) chosen.push(id); }
+    }
+    makeBag(chosen);
+  } else if (name === 'routeDone') {
+    // 核心三件全出（找一套尽量少的已出件：直接给 core0 三件）
+    makeBag(core0.slice(0, 3));
+  } else if (name === 'offRoute3') {
+    // 出 3 件非鞋大件，其中第 3 件刻意选路线外大件（验证「没按路线走满 3 件也关」）
+    let offThird = DATA.buildPool.offRouteBig.find(id => !core0.includes(String(id)) && isNonBootLegendary(id, DB));
+    if (!offThird) offThird = core0[2];
+    makeBag([core0[0], core0[1], offThird]);
+  } else if (name === 'sellOne') {
+    let offThird = DATA.buildPool.offRouteBig.find(id => !core0.includes(String(id)) && isNonBootLegendary(id, DB)) || core0[2];
+    makeBag([core0[0], core0[1], offThird]);
+  } else if (name === 'bootsEtc') {
+    makeBag(['3006', '3172', '2003', '2055']);
+  }
+  syncModel('应用预设场景', true);
+  renderAll(true);
+}
+
+/* ================= 渲染 ================= */
+function renderChampBtns() {
+  document.getElementById('heroKeyLabel').textContent = `${curChamp().id}:${curChamp().role}`;
+  document.getElementById('champBtns').innerHTML = DATA.champions.map((c, i) =>
+    `<button class="champ-btn${i === App.champIdx ? ' active' : ''}" data-champ="${i}">${esc(c.name)}<br><small style="color:var(--muted);font-weight:400">${esc(c.pos)} · ${c.core.length} 套</small></button>`
+  ).join('');
+}
+
+function renderShopSwitch() {
+  const b = document.getElementById('shopToggleBig');
+  b.textContent = App.shopOpen ? '🟢 商店当前：打开（点击模拟关闭）' : '⚫ 商店当前：关闭（点击模拟打开）';
+  b.className = 'btn ' + (App.shopOpen ? 'teal' : 'red');
+  b.style.flex = '1';
+  b.style.padding = '9px';
+  b.style.fontSize = '13px';
+  document.getElementById('msgStateText').innerHTML =
+    `shop-open:<span class="pill ${App.shopOpen ? 'ok' : 'off'}">${App.shopOpen ? '1' : '0'}</span> &nbsp; overlay-shop:<span class="pill ${App.shopOpen ? 'ok' : 'off'}">${App.shopOpen ? '1' : '0'}</span>`;
+}
+
+function renderBag() {
+  const html = [];
+  for (let i = 0; i < 6; i++) {
+    const s = App.bag[i];
+    if (!s) { html.push(`<div class="bag-slot"><span class="slot-idx">${i + 1}</span></div>`); continue; }
+    const e = DB[s.id];
+    const leg = isNonBootLegendary(s.id, DB);
+    const boot = isBootItem(s.id, DB);
+    const cls = leg ? 'leg' : (boot ? 'boot' : 'small');
+    const label = leg ? '大件' : (boot ? '鞋' : '小件');
+    html.push(`<div class="bag-slot filled" data-sell-uid="${s.uid}" title="${esc(e.name)}（${e.gold}金）· 点击卖掉"><img src="${iconSrc(s.id)}" alt=""><span class="tag ${cls}">${label}</span></div>`);
+  }
+  document.getElementById('bagGrid').innerHTML = html.join('');
+  const bigCount = App.bag.filter(s => isNonBootLegendary(s.id, DB)).length;
+  document.getElementById('bagCountLabel').textContent = `非鞋大件 ${bigCount}/3`;
+}
+
+function renderPool(model) {
+  document.querySelectorAll('#poolTabs .pool-tab').forEach(el => {
+    el.classList.toggle('active', el.dataset.tab === App.poolTab);
+  });
+  let ids = [];
+  if (App.poolTab === 'route') {
+    ids = model.remainingIds.slice();
+    // 把已出/当前套的其他件也放后面方便再试（标记未出/已出）
+    const extraLegs = model.anchorLegIds.filter(id => !ids.includes(id));
+    ids = ids.concat(extraLegs);
+  } else if (App.poolTab === 'offRoute') {
+    ids = DATA.buildPool.offRouteBig.filter(id => !model.remainingIds.includes(String(id)));
+  } else if (App.poolTab === 'components') {
+    ids = DATA.buildPool.components;
+  } else {
+    ids = DATA.buildPool.bootsConsumables;
+  }
+  document.getElementById('poolGrid').innerHTML = ids.map(id => {
+    const e = DB[id];
+    if (!e) return '';
+    const tag = isNonBootLegendary(id, DB) ? '' : (isBootItem(id, DB) ? ' ·鞋' : ' ·非大件');
+    return `<div class="pool-item" data-buy-id="${id}" title="${esc(e.name)} · ${e.gold}金${tag}（点击购买放入背包）">
+      <img src="${iconSrc(id)}" alt=""><span class="nm">${esc(e.name)}</span><span class="pr">${e.gold} 金${tag}</span></div>`;
+  }).join('');
+}
+
+// 游戏内模拟商店面板 + 底部 HUD
+function renderMockGameChrome() {
+  const c = curChamp();
+  if (App.shopOpen) {
+    const decorIds = c.core[0].ids.concat(c.boots[0] ? c.boots[0].ids : ['1001'], DATA.buildPool.components.slice(0, 6)).slice(0, 12);
+    document.getElementById('mockShopMount').innerHTML =
+      `<div class="mock-game-shop">
+        <div class="mgs-head"><b>🛒 游戏内商店（模拟面板）</b><button class="mgs-close" data-evt="closeX" title="点击右上角 × 关闭商店">×</button></div>
+        <div class="mgs-body">${decorIds.map(id => `<img src="${iconSrc(id)}" title="${esc((DB[String(id)]||{}).name || '')}" alt="">`).join('')}</div>
+        <div class="mgs-foot">按 P / Esc、点右上角 ×、点底部商店图标 都可关闭本商店</div>
+      </div>`;
+  } else {
+    document.getElementById('mockShopMount').innerHTML = '';
+  }
+  const cells = [];
+  for (let i = 0; i < 6; i++) {
+    const s = App.bag[i];
+    cells.push(s ? `<div class="hud-cell"><img src="${iconSrc(s.id)}" alt=""></div>` : `<div class="hud-cell"></div>`);
+  }
+  document.getElementById('hudBag').innerHTML = cells.join('');
+  document.getElementById('hudGold').textContent = App.gold + ' G';
+}
+
+// 三处真实界面 HTML
+function buildOverlayCardHtml(shop, model, showHeader) {
+  const rows = model.build_path.map((it, i) =>
+    `<span class="shop-path-cell"><span class="shop-icon shop-path-icon${i === 0 ? ' is-current' : ''}" title="${esc(it.name)}（${it.price} 金）· ${i === 0 ? '下一件（当前优先）' : '后续未出大件'}" role="img" aria-label="${esc(it.name)}"><img src="${iconSrc(it.id)}" alt="" draggable="false"></span></span>`
+  ).join('');
+  if (!rows) return '';
+  const head = showHeader ? `<div class="shop-prog-head"><b>装备进度</b><small>${esc(model.championName)} · ${model.currentGold} 金</small></div>` : '';
+  return `<section class="ov-shop" aria-label="商店推荐"><div class="shop-shell shop-progression">${head}<div class="shop-prog-path" role="group" aria-label="未出大件路线">${rows}</div></div></section>`;
+}
+
+function buildMainCardHtml(shop, model, showHeader, isShopJs) {
+  const targetId = model.next_recommended_buy ? String(model.next_recommended_buy.item_id) : '';
+  const rows = model.build_path.map((it, i) =>
+    `<div class="shop-prog-row${String(it.id) === targetId ? ' is-current' : ''}"><span class="shop-prog-idx">${i + 1}</span><img src="${iconSrc(it.id)}" alt="" draggable="false"><span class="shop-prog-name">${esc(it.name)}</span><small>${esc(it.price)} 金</small></div>`
+  ).join('');
+  if (!rows) return '';
+  if (isShopJs) {
+    return `<div class="side-card"><div class="side-card-body" style="padding-top:12px"><div class="shop-shell shop-progression">${showHeader ? `<div class="shop-prog-head"><b>装备进度 · Item Progression</b><small>${esc(model.championName)} · ${model.currentGold} 金</small></div>` : ''}<div class="shop-prog-path">${rows}</div></div></div></div>`;
+  }
+  const head = showHeader ? `<div class="side-card-head"><span>◆ 装备进度</span><span class="tag-sub">未出大件 ${model.build_path.length}</span></div>` : '';
+  const goldLine = showHeader ? `<div style="display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-bottom:8px"><span>当前金币 <b style="color:var(--gold2)">${model.currentGold}</b></span><span>${esc(model.championName)}</span></div>` : '';
+  return `<section class="side-card shop-card" aria-label="装备进度">${head}<div class="side-card-body">${goldLine}<div class="shop-prog-path">${rows}</div></div></section>`;
+}
+
+function ghostNote(reason, code) {
+  if (!App.showGhost) return '';
+  return `<div class="preview-note-slot">（预览标注）此推荐卡已隐藏：${esc(reason)}<div class="code">${esc(code)}</div></div>`;
+}
+
+function renderSurfaces(model) {
+  const vis = visibilityFor(model, App.shopOpen);
+  const hideReason = !model.available ? '无可用 OP.GG 核心路线（available=false）'
+    : model.complete ? (model.completeReason || '核心已出完 complete=true')
+    : '商店已关闭（shop-open:0）';
+
+  // A 主浮层
+  const ovHtml = vis.ovShow ? buildOverlayCardHtml(model, model, App.showHeader) : '';
+  document.getElementById('ovAnchor').innerHTML = ovHtml || ghostNote(hideReason, `shopVisible(${App.shopOpen}) && shop.available(${model.available}) && !shop.complete(${model.complete}) → false`);
+  document.getElementById('ovStateText').innerHTML = ovHtml
+    ? `<span class="pill ok">显示中</span> 未出大件 ${model.build_path.length} 件（图标从左到右 = 优先级先后）`
+    : `<span class="pill off">已隐藏</span> ${esc(hideReason)}`;
+
+  // B 主窗口
+  const mainHtml = vis.mainShow ? buildMainCardHtml(model, model, App.showHeader, false) : '';
+  document.getElementById('mainCardMount').innerHTML = mainHtml || ghostNote(hideReason, `shopOpen(${App.shopOpen}) && shop.available(${model.available}) && !shop.complete(${model.complete}) → false`);
+
+  // C shop.js（内部只判 available && !complete；独立小窗窗口显隐由桌面壳控制，商店关闭时壳隐藏整个小窗）
+  const sjHtml = App.shopOpen && vis.shopJsShow ? buildMainCardHtml(model, model, App.showHeader, true) : '';
+  const sjReason = !App.shopOpen ? '商店已关闭：桌面壳隐藏整个独立商店小窗（shop.js 本身只判 available && !complete，不监听 shop-open）'
+    : (model.completeReason || 'complete=true');
+  document.getElementById('shopJsMount').innerHTML = sjHtml || ghostNote(sjReason, App.shopOpen ? `!shop.complete(${!model.complete}) && shop.available(${model.available}) → false` : `壳窗口显隐 shopOpen(${App.shopOpen}) → 小窗窗口隐藏`);
+}
+
+function renderDebug(model) {
+  document.getElementById('triggerText').textContent = App.lastBigChangeText;
+  document.getElementById('dbgBigs').innerHTML = model.bigSlots.length
+    ? model.bigSlots.map(id => `<span class="pill gold">${esc(DB[id].name)}</span>`).join(' ') + ` <small>（共 ${model.bigSlots.length} 件）</small>`
+    : '<span style="color:var(--dim)">0 件</span>';
+  document.getElementById('dbgExcluded').textContent = model.excluded.length ? model.excluded.join('、') : '无';
+  document.getElementById('dbgAnchor').textContent = model.anchorIndex != null
+    ? `套 #${model.anchorIndex}：原始大件序列 [${model.anchorLegIds.map(id => DB[id].name).join(' → ')}] · ${model.reasonText}`
+    : model.reasonText;
+  document.getElementById('dbgFilter').innerHTML = model.remainingIds.length
+    ? `保留未出（保持套内原顺序，无权重重排）：<b style="color:var(--gold2)">${model.remainingIds.map((id, i) => `${i + 1}.${DB[id].name}`).join('  ')}</b>`
+    : '剩余未出大件为 0（不显示任何占位文字）';
+  document.getElementById('dbgComplete').innerHTML = model.complete
+    ? `<span class="pill off">true</span> ${esc(model.completeReason)}`
+    : `<span class="pill ok">false</span> 推荐栏具备显示条件（还需商店开着）`;
+  document.getElementById('dbgMatches').textContent = model.matches.length
+    ? model.matches.map(c => `#${c.index}(覆盖${c.overlap}/选取${(c.row.pickRate * 100).toFixed(1)}%)`).join('， ')
+    : '无命中套（已回退 core[0]）';
+  document.getElementById('dbgNextJson').textContent = JSON.stringify(model.next_recommended_buy, null, 2);
+}
+
+function renderOpggTable(model) {
+  const c = curChamp();
+  document.getElementById('opggTable').innerHTML =
+    `<thead><tr><th>套号</th><th>原始返回（灰=非大件被剔除）</th><th>过滤后大件路线</th><th>选取率 / 场次</th></tr></thead><tbody>` +
+    c.core.map((row, idx) => {
+      const rawIcons = row.ids.map(id => `<img src="${iconSrc(id)}" class="${isNonBootLegendary(id, DB) ? 'leg-ok' : 'leg-no'}" title="${esc(DB[String(id)] ? DB[String(id)].name : id)}">`).join('');
+      const legs = legendaryIdsOfSet(row.ids, DB);
+      const legIcons = legs.map(id => `<img src="${iconSrc(id)}" title="${esc(DB[id].name)}">`).join('');
+      return `<tr class="${model.anchorIndex === idx ? 'active' : ''}"><td>#${idx}</td><td><span class="set-ico">${rawIcons}</span></td><td><span class="set-ico">${legIcons}</span></td><td>${(row.pickRate * 100).toFixed(1)}% / ${row.play}</td></tr>`;
+    }).join('') + `</tbody>`;
+}
+
+function renderAll(syncFirst) {
+  if (syncFirst) syncModel(null, false);
+  const model = currentShopModel();
+  renderChampBtns();
+  renderShopSwitch();
+  renderBag();
+  renderPool(model);
+  renderMockGameChrome();
+  renderSurfaces(model);
+  renderDebug(model);
+  renderOpggTable(model);
+  if (document.activeElement !== document.getElementById('goldInput')) document.getElementById('goldInput').value = App.gold;
+  document.getElementById('logList').innerHTML = App.logs.slice(0, 15).map(l => `<li>${esc(l)}</li>`).join('');
+}
+
+/* ================= 自检（纯函数断言，不改界面状态） ================= */
+function runSelfTests() {
+  const results = [];
+  const assert = (name, cond, detail) => results.push({ name, pass: !!cond, detail: detail || '' });
+  const jinx = DATA.champions.find(c => c.id === 222);
+  const thresh = DATA.champions.find(c => c.id === 412);
+  const malph = DATA.champions.find(c => c.id === 54);
+  const toBag = ids => ids.map((id, i) => ({ uid: 1000 + i, id: String(id) }));
+
+  // 1 开局空装 -> 3 件 core[0]
+  let m = computeShopModel({ shopOpen: true, gold: 500, bag: [], coreSets: jinx.core, championName: '金克丝', lastAddedBigId: null, lockedAnchorIndex: null });
+  assert('1. 开局无大件回退 core[0] 出 3 件', m.anchorIndex === 0 && m.build_path.length === 3 && !m.complete, JSON.stringify(m.remainingIds));
+
+  // 2 只买小件/锯齿短匕（锯齿短匕 into 非空不算大件）-> 不变
+  m = computeShopModel({ shopOpen: true, gold: 200, bag: toBag(['1036', '1037', '3134']), coreSets: jinx.core, championName: '金克丝', lastAddedBigId: null, lockedAnchorIndex: 0 });
+  assert('2. 长剑+十字镐+锯齿短匕均不算大件，不隐藏不换套', m.bigSlots.length === 0 && m.anchorIndex === 0 && m.build_path.length === 3 && !m.complete && !['1036', '1037', '3134'].map(Number).includes(m.next_recommended_buy?.item_id), JSON.stringify(m.bigSlots));
+
+  // 3 鞋子+药水+真眼不计入非鞋大件
+  m = computeShopModel({ shopOpen: true, gold: 300, bag: toBag(['3006', '2003', '2055', '3172']), coreSets: jinx.core, championName: '金克丝', lastAddedBigId: null, lockedAnchorIndex: 0 });
+  assert('3. 普通鞋/升级鞋/药水/真眼均不计入大件数', m.bigSlots.length === 0 && m.build_path.length === 3 && !m.complete, JSON.stringify(m.excluded));
+
+  // 4 出第 1 件大件立即隐藏，3→2
+  m = computeShopModel({ shopOpen: true, gold: 0, bag: toBag(['3085']), coreSets: jinx.core, championName: '金克丝', lastAddedBigId: 3085, lockedAnchorIndex: null });
+  assert('4. 出第 1 件大件(飓风)后立即隐藏，剩 2 件未出大件', !m.build_path.some(x => x.id === 3085) && m.build_path.length === 2 && !m.complete, JSON.stringify(m.remainingIds));
+
+  // 5 偏离路线出第 2 件：飓风 + 海妖杀手 -> 切到含两者的套只剩无尽(或匹配 overlap=2 的套)
+  m = computeShopModel({ shopOpen: true, gold: 0, bag: toBag(['3085', '6672']), coreSets: jinx.core, championName: '金克丝', lastAddedBigId: 6672, lockedAnchorIndex: null });
+  assert('5. 偏离路线出 2 件已出大件，按覆盖数选套只剩 1 件未出', m.bigSlots.length === 2 && m.build_path.length === 1 && !m.build_path.some(x => x.id === 3085 || x.id === 6672), `套#${m.anchorIndex} 剩 ${m.remainingIds}`);
+
+  // 6 非鞋大件满 3 件（含路线外装备）→ complete=true
+  m = computeShopModel({ shopOpen: true, gold: 0, bag: toBag(['3085', '6672', '3026']), coreSets: jinx.core, championName: '金克丝', lastAddedBigId: 3026, lockedAnchorIndex: null });
+  assert('6. 没按当前路线走完但非鞋大件满 3 件也关闭', m.complete === true && m.next_recommended_buy === null && visibilityFor(m, true).mainShow === false && visibilityFor(m, true).ovShow === false, m.completeReason);
+
+  // 7 卖掉一件掉回 2 件 → 无状态恢复显示
+  m = computeShopModel({ shopOpen: true, gold: 0, bag: toBag(['3085', '6672']), coreSets: jinx.core, championName: '金克丝', lastAddedBigId: 6672, lockedAnchorIndex: null });
+  assert('7. 卖掉一件掉回 2 件大件后无状态恢复显示', m.complete === false && m.build_path.length > 0 && visibilityFor(m, true).mainShow === true, JSON.stringify(m.remainingIds));
+
+  // 8 核心三件全出 → complete=true 且无任何「已完成」占位数据
+  m = computeShopModel({ shopOpen: true, gold: 0, bag: toBag(['2523', '3085', '3031']), coreSets: jinx.core, championName: '金克丝', lastAddedBigId: 3031, lockedAnchorIndex: null });
+  assert('8. 核心三件套出完 complete=true 且 next=null、界面不显示', m.complete && m.next_recommended_buy === null && m.build_path.length === 0, '');
+
+  // 9 商店关闭立即隐藏，开启恢复
+  m = computeShopModel({ shopOpen: false, gold: 0, bag: toBag([]), coreSets: jinx.core, championName: '金克丝', lastAddedBigId: null, lockedAnchorIndex: null });
+  assert('9. 商店关闭时主窗口与主浮层都不显示，开启后恢复', visibilityFor(m, false).mainShow === false && visibilityFor(m, false).ovShow === false && visibilityFor(m, true).mainShow === true, '');
+
+  // 10 锤石按 support 数据匹配，不串 ADC 装
+  m = computeShopModel({ shopOpen: true, gold: 0, bag: toBag(['3109']), coreSets: thresh.core, championName: '锤石', lastAddedBigId: 3109, lockedAnchorIndex: null });
+  assert('10. 锤石辅助只推荐辅助大件（骑士之誓相关套），不混入无尽等', m.anchorIndex >= 0 && m.build_path.every(it => isNonBootLegendary(it.id, DB)) && !m.build_path.some(it => it.id === 3031), JSON.stringify(m.remainingIds));
+
+  // 11 墨菲特 OP.GG 原始 4 槽含棘刺背心(3076)，过滤后路线纯 3 大件
+  const legMalph = legendaryIdsOfSet([3076, 3068, 3075, 3110], DB);
+  assert('11. OP.GG 套里混入的棘刺背心(小件)被剔除，路线只含大件', legMalph.length === 3 && !legMalph.includes('3076') && legMalph.every(id => isNonBootLegendary(id, DB)), JSON.stringify(legMalph));
+
+  // 12 next_recommended_buy 只出大件，且组件抵扣算钱准确（无尽 3500，背包有暴风之剑 1300，剩 2200，金币 2000 差 200）
+  const bagComp = toBag(['3085', '1038']);
+  m = computeShopModel({ shopOpen: true, gold: 2000, bag: bagComp, coreSets: jinx.core, championName: '金克丝', lastAddedBigId: 3085, lockedAnchorIndex: 9 });
+  // 套 #9 = [2523, 3031, 3085] -> 未出 [2523, 3031]，第 1 个是 2523；再直接测 3031 的抵扣
+  const rem = remainingCostFor('3031', bagComp, DB);
+  const targetIsBig = m.next_recommended_buy ? isNonBootLegendary(String(m.next_recommended_buy.item_id), DB) && m.next_recommended_buy.is_completed_item === true : true;
+  assert('12. next_recommended_buy 恒为未出大件且抵扣算钱正确(3500-1300=2200)', targetIsBig && rem === 2200, `rem=${rem}, next=${m.next_recommended_buy?.item_name}`);
+
+  // 13 只买小件不重排顺序（锁定套号后即使 lastAdded 变了也保持原顺序）
+  const before = computeShopModel({ shopOpen: true, gold: 500, bag: toBag(['3085']), coreSets: jinx.core, championName: '金克丝', lastAddedBigId: 3085, lockedAnchorIndex: null });
+  const afterSmall = computeShopModel({ shopOpen: true, gold: 1200, bag: toBag(['3085', '1038', '1037']), coreSets: jinx.core, championName: '金克丝', lastAddedBigId: 3085, lockedAnchorIndex: before.anchorIndex });
+  assert('13. 已出大件未变只买小件时，路线顺序与套号保持不变', JSON.stringify(before.remainingIds) === JSON.stringify(afterSmall.remainingIds) && before.anchorIndex === afterSmall.anchorIndex, '');
+
+  return { pass: results.filter(r => r.pass).length, total: results.length, results };
+}
+window.ShopLogic = { isBootItem, isNonBootLegendary, legendaryIdsOfSet, chooseAnchorSet, computeShopModel, visibilityFor, remainingCostFor };
+window.__runSelfTests = runSelfTests;
+
+/* ================= 事件绑定 ================= */
+document.addEventListener('click', e => {
+  const t = e.target;
+  const champBtn = t.closest('[data-champ]');
+  if (champBtn) {
+    App.champIdx = Number(champBtn.dataset.champ);
+    App.bag = [];
+    App.lastAddedBigId = null;
+    App.lockedAnchorIndex = null;
+    App.prevBigKey = '';
+    App.shopOpen = true;
+    syncModel('切换英雄/分路', true);
+    addLog(`切换英雄为「${curChamp().name} · ${curChamp().pos}」，使用 ${curChamp().id}:${curChamp().role} 的 15 套数据`);
+    renderAll(true);
+    return;
+  }
+  const evtBtn = t.closest('[data-evt]');
+  if (evtBtn) { onShopEvent(evtBtn.dataset.evt); return; }
+  const presetBtn = t.closest('[data-preset]');
+  if (presetBtn) { applyPreset(presetBtn.dataset.preset); return; }
+  const tabBtn = t.closest('#poolTabs .pool-tab');
+  if (tabBtn) { App.poolTab = tabBtn.dataset.tab; renderAll(false); return; }
+  const buyEl = t.closest('[data-buy-id]');
+  if (buyEl) { buyItem(buyEl.dataset.buyId); return; }
+  const sellEl = t.closest('[data-sell-uid]');
+  if (sellEl) { sellSlot(Number(sellEl.dataset.sellUid)); return; }
+});
+
+document.getElementById('shopToggleBig').addEventListener('click', () => setShopOpen(!App.shopOpen, '点击预览商店总开关'));
+document.getElementById('showHeaderChk').addEventListener('change', e => { App.showHeader = e.target.checked; renderAll(false); });
+document.getElementById('showGhostChk').addEventListener('change', e => { App.showGhost = e.target.checked; renderAll(false); });
+document.getElementById('autoFundChk').addEventListener('change', e => { App.autoFund = e.target.checked; });
+document.getElementById('goldInput').addEventListener('change', e => {
+  App.gold = Math.max(0, Number(e.target.value) || 0);
+  syncModel(`手动修改金币为 ${App.gold}`, false);
+  renderAll(false);
+});
+document.getElementById('addGoldBtn').addEventListener('click', () => { App.gold += 1000; syncModel('增加 1000 金币', false); renderAll(false); });
+document.getElementById('fundTargetBtn').addEventListener('click', () => {
+  const m = currentShopModel();
+  if (!m.next_recommended_buy) { addLog('当前无未出大件目标，无需补足金币'); renderAll(false); return; }
+  const need = m.next_recommended_buy.gold_needed;
+  App.gold += need;
+  addLog(`补足第 1 件未出大件「${m.next_recommended_buy.item_name}」所需金币（+${need}）`);
+  syncModel('补足金币（大件未变，不重排）', false);
+  renderAll(false);
+});
+document.getElementById('clearBagBtn').addEventListener('click', () => {
+  App.bag = []; App.lastAddedBigId = null;
+  syncModel('清空背包', true);
+  renderAll(true);
+});
+document.getElementById('runSelfTestBtn').addEventListener('click', () => {
+  const res = runSelfTests();
+  document.getElementById('selfTestSummary').innerHTML = res.pass === res.total
+    ? `<span class="selftest-ok">${res.pass}/${res.total} 全部通过</span>`
+    : `<span class="selftest-fail">${res.pass}/${res.total} 通过（有失败）</span>`;
+  const out = document.getElementById('selfTestOut');
+  out.style.display = 'block';
+  out.textContent = res.results.map(r => `${r.pass ? '✅' : '❌'} ${r.name}${r.detail ? ' — ' + r.detail : ''}`).join('\n');
+});
+
+window.addEventListener('keydown', e => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  if (e.key === 'Escape') { e.preventDefault(); onShopEvent('esc'); }
+  else if (e.key === 'p' || e.key === 'P') { e.preventDefault(); onShopEvent('hotkey'); }
+});
+
+// 暴露给自动化验证脚本
+window.__previewTestHooks = {
+  App,
+  setShopOpen,
+  onShopEvent,
+  buyItem,
+  sellSlot,
+  applyPreset,
+  setChampIdx(i) { App.champIdx = i; App.bag = []; App.lastAddedBigId = null; App.lockedAnchorIndex = null; App.prevBigKey = ''; syncModel('切英雄', true); renderAll(true); },
+  snapshot() {
+    const m = currentShopModel();
+    return { shopOpen: App.shopOpen, model: m, vis: visibilityFor(m, App.shopOpen), mainHtml: document.getElementById('mainCardMount').innerHTML, ovHtml: document.getElementById('ovAnchor').innerHTML };
+  }
+};
+
+// 初始化
+App.shopOpen = true;
+addLog('预览页初始化：载入金克丝 ADC 真实 OP.GG 15 套数据，商店默认打开');
+syncModel('初始化', true);
+renderAll(true);
+</script>
+</body>
+</html>

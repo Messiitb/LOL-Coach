@@ -1,0 +1,195 @@
+{
+ "canonClicks": [
+  300,
+  1100,
+  1900
+ ],
+ "modes": {
+  "current": {
+   "mp4": "./trans-preview/bp-current.mp4",
+   "width": 280,
+   "height": 720,
+   "durationMs": 2850,
+   "clicksMs": [
+    300,
+    1100,
+    1900
+   ],
+   "clickPoints": [
+    [
+     140.0,
+     18.5
+    ],
+    [
+     227.3,
+     18.5
+    ],
+    [
+     52.7,
+     18.5
+    ]
+   ],
+   "clickLabels": [
+    "02对位分路",
+    "03对局看板",
+    "01推荐BP"
+   ],
+   "sizeMB": 0.24
+  },
+  "A": {
+   "mp4": "./trans-preview/bp-A.mp4",
+   "width": 280,
+   "height": 720,
+   "durationMs": 2850,
+   "clicksMs": [
+    300,
+    1100,
+    1900
+   ],
+   "clickPoints": [
+    [
+     140.0,
+     18.5
+    ],
+    [
+     227.3,
+     18.5
+    ],
+    [
+     52.7,
+     18.5
+    ]
+   ],
+   "clickLabels": [
+    "02对位分路",
+    "03对局看板",
+    "01推荐BP"
+   ],
+   "sizeMB": 0.28
+  },
+  "B": {
+   "mp4": "./trans-preview/bp-B.mp4",
+   "width": 280,
+   "height": 720,
+   "durationMs": 2850,
+   "clicksMs": [
+    300,
+    1100,
+    1900
+   ],
+   "clickPoints": [
+    [
+     140.0,
+     18.5
+    ],
+    [
+     227.3,
+     18.5
+    ],
+    [
+     52.7,
+     18.5
+    ]
+   ],
+   "clickLabels": [
+    "02对位分路",
+    "03对局看板",
+    "01推荐BP"
+   ],
+   "sizeMB": 0.26
+  },
+  "C": {
+   "mp4": "./trans-preview/bp-C.mp4",
+   "width": 280,
+   "height": 720,
+   "durationMs": 2850,
+   "clicksMs": [
+    300,
+    1100,
+    1900
+   ],
+   "clickPoints": [
+    [
+     140.0,
+     18.5
+    ],
+    [
+     227.3,
+     18.5
+    ],
+    [
+     52.7,
+     18.5
+    ]
+   ],
+   "clickLabels": [
+    "02对位分路",
+    "03对局看板",
+    "01推荐BP"
+   ],
+   "sizeMB": 0.27
+  },
+  "D": {
+   "mp4": "./trans-preview/bp-D.mp4",
+   "width": 280,
+   "height": 720,
+   "durationMs": 2850,
+   "clicksMs": [
+    300,
+    1100,
+    1900
+   ],
+   "clickPoints": [
+    [
+     140.0,
+     18.5
+    ],
+    [
+     227.3,
+     18.5
+    ],
+    [
+     52.7,
+     18.5
+    ]
+   ],
+   "clickLabels": [
+    "02对位分路",
+    "03对局看板",
+    "01推荐BP"
+   ],
+   "sizeMB": 0.2
+  },
+  "E": {
+   "mp4": "./trans-preview/bp-E.mp4",
+   "width": 280,
+   "height": 720,
+   "durationMs": 2850,
+   "clicksMs": [
+    300,
+    1100,
+    1900
+   ],
+   "clickPoints": [
+    [
+     140.0,
+     18.5
+    ],
+    [
+     227.3,
+     18.5
+    ],
+    [
+     52.7,
+     18.5
+    ]
+   ],
+   "clickLabels": [
+    "02对位分路",
+    "03对局看板",
+    "01推荐BP"
+   ],
+   "sizeMB": 0.28
+  }
+ }
+}

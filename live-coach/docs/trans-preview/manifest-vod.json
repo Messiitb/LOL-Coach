@@ -1,0 +1,195 @@
+{
+ "canonClicks": [
+  300,
+  1250,
+  2200
+ ],
+ "modes": {
+  "current": {
+   "mp4": "./trans-preview/vod-current.mp4",
+   "width": 1280,
+   "height": 760,
+   "durationMs": 3150,
+   "clicksMs": [
+    300,
+    1250,
+    2200
+   ],
+   "clickPoints": [
+    [
+     147.7,
+     256.6
+    ],
+    [
+     147.7,
+     333.4
+    ],
+    [
+     147.7,
+     410.1
+    ]
+   ],
+   "clickLabels": [
+    "02逐局记录Match records",
+    "03统计与趋势Summary & cha",
+    "04方法与提示词Skill & prom"
+   ],
+   "sizeMB": 1.01
+  },
+  "A": {
+   "mp4": "./trans-preview/vod-A.mp4",
+   "width": 1280,
+   "height": 760,
+   "durationMs": 3150,
+   "clicksMs": [
+    300,
+    1250,
+    2200
+   ],
+   "clickPoints": [
+    [
+     147.7,
+     256.6
+    ],
+    [
+     147.7,
+     333.4
+    ],
+    [
+     147.7,
+     410.1
+    ]
+   ],
+   "clickLabels": [
+    "02逐局记录Match records",
+    "03统计与趋势Summary & cha",
+    "04方法与提示词Skill & prom"
+   ],
+   "sizeMB": 0.95
+  },
+  "B": {
+   "mp4": "./trans-preview/vod-B.mp4",
+   "width": 1280,
+   "height": 760,
+   "durationMs": 3150,
+   "clicksMs": [
+    300,
+    1250,
+    2200
+   ],
+   "clickPoints": [
+    [
+     147.7,
+     256.6
+    ],
+    [
+     147.7,
+     333.4
+    ],
+    [
+     147.7,
+     410.1
+    ]
+   ],
+   "clickLabels": [
+    "02逐局记录Match records",
+    "03统计与趋势Summary & cha",
+    "04方法与提示词Skill & prom"
+   ],
+   "sizeMB": 0.95
+  },
+  "C": {
+   "mp4": "./trans-preview/vod-C.mp4",
+   "width": 1280,
+   "height": 760,
+   "durationMs": 3150,
+   "clicksMs": [
+    300,
+    1250,
+    2200
+   ],
+   "clickPoints": [
+    [
+     147.7,
+     256.6
+    ],
+    [
+     147.7,
+     333.4
+    ],
+    [
+     147.7,
+     410.1
+    ]
+   ],
+   "clickLabels": [
+    "02逐局记录Match records",
+    "03统计与趋势Summary & cha",
+    "04方法与提示词Skill & prom"
+   ],
+   "sizeMB": 0.92
+  },
+  "D": {
+   "mp4": "./trans-preview/vod-D.mp4",
+   "width": 1280,
+   "height": 760,
+   "durationMs": 3150,
+   "clicksMs": [
+    300,
+    1250,
+    2200
+   ],
+   "clickPoints": [
+    [
+     147.7,
+     256.6
+    ],
+    [
+     147.7,
+     333.4
+    ],
+    [
+     147.7,
+     410.1
+    ]
+   ],
+   "clickLabels": [
+    "02逐局记录Match records",
+    "03统计与趋势Summary & cha",
+    "04方法与提示词Skill & prom"
+   ],
+   "sizeMB": 0.73
+  },
+  "E": {
+   "mp4": "./trans-preview/vod-E.mp4",
+   "width": 1280,
+   "height": 760,
+   "durationMs": 3150,
+   "clicksMs": [
+    300,
+    1250,
+    2200
+   ],
+   "clickPoints": [
+    [
+     147.7,
+     256.6
+    ],
+    [
+     147.7,
+     333.4
+    ],
+    [
+     147.7,
+     410.1
+    ]
+   ],
+   "clickLabels": [
+    "02逐局记录Match records",
+    "03统计与趋势Summary & cha",
+    "04方法与提示词Skill & prom"
+   ],
+   "sizeMB": 1.07
+  }
+ }
+}

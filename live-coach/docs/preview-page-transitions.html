@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOL Coach 页面转场动画预览（同步实捕对比）</title>
+<style>
+  :root { --bg:#0d1017; --panel:#151a24; --panel2:#1b2230; --line:#2a3346; --ink:#eef2f8; --muted:#9aa7bc; --gold:#e5c078; --accent:#5b9bff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.6 "Microsoft YaHei", system-ui, -apple-system, sans-serif; }
+  a { color:var(--accent); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  .wrap { max-width:1680px; margin:0 auto; padding:20px 24px 60px; }
+  .top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+  h1 { font-size:22px; margin:0 0 4px; letter-spacing:.02em; }
+  .sub { color:var(--muted); font-size:13px; }
+  .links { display:flex; gap:10px; flex-wrap:wrap; }
+  .btn { background:var(--panel2); color:var(--ink); border:1px solid var(--line); padding:8px 14px; border-radius:9px; cursor:pointer; font:inherit; font-size:13px; transition:all .15s; }
+  .btn:hover { border-color:#4d6fa8; background:#222c3e; text-decoration:none; }
+  .btn.primary { background:#2460d8; border-color:#3b76ec; color:#fff; font-weight:600; }
+  .btn.active { background:#22478c; border-color:var(--accent); color:#fff; font-weight:600; }
+  .scene-bar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:14px; }
+  .scene-bar .lbl { color:var(--muted); font-size:12px; margin-right:4px; }
+  .scene-desc { width:100%; color:#c4cde0; font-size:12.5px; margin-top:2px; }
+  .layout-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; }
+  .mode-pills { display:flex; flex-wrap:wrap; gap:7px; margin-left:auto; }
+  .mpill { border:1px solid var(--line); background:var(--panel); color:var(--muted); padding:6px 12px; border-radius:999px; cursor:pointer; font-size:13px; }
+  .mpill.active { color:#fff; border-color:var(--accent); background:#1e3a6e; }
+  .ctrl { display:flex; flex-wrap:wrap; align-items:center; gap:8px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin-bottom:16px; }
+  .sep { width:1px; height:22px; background:var(--line); margin:0 4px; }
+  .scrub-wrap { flex:1 1 260px; display:flex; align-items:center; gap:10px; min-width:220px; }
+  input[type=range] { flex:1; accent-color:var(--accent); }
+  #timeLabel { font-variant-numeric:tabular-nums; color:var(--muted); font-size:12px; width:92px; text-align:right; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:start; }
+  .grid6 { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:10px; align-items:start; }
+  .grid6.wide { grid-template-columns:repeat(3, minmax(0,1fr)); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .card-h { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 14px; background:var(--panel2); border-bottom:1px solid var(--line); }
+  .card-h b { font-size:14px; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(91,155,255,.14); color:var(--accent); border:1px solid rgba(91,155,255,.3); white-space:nowrap; }
+  .vbox { position:relative; width:100%; background:#070708; overflow:hidden; line-height:0; }
+  .vbox video { display:block; width:100%; height:auto; }
+  .click-dot { position:absolute; width:34px; height:34px; margin-left:-17px; margin-top:-17px; border-radius:50%; border:3px solid #ffd95a; box-shadow:0 0 0 2px rgba(0,0,0,.45), 0 0 14px rgba(255,217,90,.7); pointer-events:none; opacity:0; }
+  .click-dot::after { content:''; position:absolute; inset:10px; border-radius:50%; background:#ffd95a; }
+  .click-dot.show { opacity:1; }
+  .cards6 { display:grid; grid-template-columns:repeat(auto-fit, minmax(270px,1fr)); gap:12px; margin-top:24px; }
+  .info { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; border-top:3px solid var(--c); cursor:pointer; }
+  .info.sel { box-shadow:0 0 0 1px var(--c) inset; background:#1a2232; }
+  .info h3 { margin:0 0 4px; font-size:15px; }
+  .info .meta { font-size:12px; color:var(--muted); margin-bottom:8px; }
+  .info p { margin:0; font-size:13px; color:#cfd7e6; }
+  .notes { margin-top:20px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 18px; font-size:13px; color:#c4cde0; }
+  .notes b { color:var(--gold); }
+  @media (max-width:900px) { .grid2 { grid-template-columns:1fr; } .grid6 { grid-template-columns:repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>LOL Coach 页面切换「过渡感」方案预览</h1>
+      <div class="sub">全部画面均录自真实软件页面（非设计稿假图），6 个方案已按点击时刻精确对齐，支持并排同步播放、暂停拖动与单跳循环慢放。</div>
+    </div>
+    <div class="links">
+      <a class="btn" href="/__lab" target="_blank" title="在代理后的真实页面上自己点击页签体验（需 8795 预览代理运行）">↗ 打开实时可点击实验室</a>
+      <a class="btn" href="#notes">查看实现说明与取舍</a>
+    </div>
+  </div>
+
+  <div class="scene-bar">
+    <span class="lbl">预览场景</span>
+    <div id="sceneBtns" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn active" data-sc="main">主窗 01–04 跨页跳转</button>
+      <button class="btn" data-sc="vod">03 VOD 复盘台内页签</button>
+      <button class="btn" data-sc="bp">BP 小窗 3 页签</button>
+    </div>
+    <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+      <span class="lbl">布局</span>
+      <button class="btn active" id="layCompare">双栏大图对比</button>
+      <button class="btn" id="layAll">6 方案同屏</button>
+    </div>
+    <div class="scene-desc" id="sceneDesc"></div>
+  </div>
+
+  <div class="layout-bar" id="pickBar">
+    <span class="lbl">左侧（基准）</span>
+    <select id="leftSel" class="btn" style="padding:6px 10px"></select>
+    <span style="margin:0 8px;color:var(--muted)">对比右侧</span>
+    <div class="mode-pills" id="rightPills"></div>
+  </div>
+
+  <div class="ctrl">
+    <button class="btn primary" id="playBtn">▶ 播放一轮</button>
+    <button class="btn" id="replayBtn">↺ 重播</button>
+    <div class="sep"></div>
+    <span class="lbl">单跳播放：</span>
+    <div id="hopBtns" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+    <label style="display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:12px;margin-left:4px;cursor:pointer">
+      <input type="checkbox" id="loopHop" checked> 循环本跳
+    </label>
+    <div class="sep"></div>
+    <span class="lbl">速度</span>
+    <button class="btn active" data-sp="1">1× 原速</button>
+    <button class="btn" data-sp="0.5">0.5×</button>
+    <button class="btn" data-sp="0.25">0.25× 慢放</button>
+    <div class="sep" style="flex:0 0 auto"></div>
+    <div class="scrub-wrap">
+      <input type="range" id="scrub" min="0" max="3850" step="16.67" value="0">
+      <span id="timeLabel">0.00 / 3.85s</span>
+    </div>
+  </div>
+
+  <div id="stage" class="grid2"></div>
+
+  <h2 style="font-size:17px;margin:26px 0 10px">五个过渡方案一览（点击卡片设为右侧对比方案）</h2>
+  <div class="cards6" id="infoCards"></div>
+
+  <div class="notes" id="notes">
+    <div><b>关于录屏与对齐</b>：18 段视频全部取自无头 Edge 加载真实 8768 软件页面后的逐帧实捕（BP 页为演示页签动画填充了英雄头像与我方四人战绩模拟数据）。为保证并排对比时第 1/2/3 次点击落在同一毫秒，6 个视频在三个点击区间做了小幅匀速拉伸/压缩对齐（不改变过渡曲线形状，段内偏差不超过 ±15%）。黄色圆圈表示鼠标点击发生的时刻与位置。</div>
+    <div style="margin-top:8px"><b>关于跨页加载的物理限制</b>：主窗 01→02→03 是三个独立 HTML 页面整页跳转（不是单页应用切路由）。因此「现状 / A / B / C」在新页尚未加载完成时，屏幕只能停留在淡出帧或短暂露出的深色页底上；左上角红黄绿圆点由 <code>window-chrome.js</code> 在新页 HTML 解析后才注入，首帧合成会晚一帧。**只有 D（幕布盖住整个换页过程）和 E（浏览器原生跨文档快照直接拿上一页画面做过渡）能彻底消除这个加载断档。** VOD 页内页签与 BP 小窗页签属于同页 DOM 切换，不存在跨页加载问题，五个方案都能达到纯血 60fps 丝滑过渡。</div>
+    <div style="margin-top:8px"><b>实时可点击体验</b>：点击上方「↗ 打开实时可点击实验室」可在真实页面上亲自点顶栏 01–04 或页签体验手感（由本机临时 8795 预览代理注入转场脚本，不修改任何正式文件）。</div>
+    <div style="margin-top:8px"><b>当前状态</b>：本预览为纯预览，尚未修改任何正式 <code>public/</code> 文件。请告诉我想采用哪一套（可混搭，例如「跨页用 E，VOD 和 BP 页签用 B」），确认后我再写入正式代码。</div>
+  </div>
+</div>
+
+<script>
+const DATA = {"main": {"canonClicks": [300, 1500, 2700], "modes": {"current": {"mp4": "./trans-preview/main-current.mp4", "width": 1280, "height": 760, "durationMs": 3850, "clicksMs": [300, 1500, 2700], "clickPoints": [[613.5, 34.0], [746.5, 34.0], [480.5, 34.0]], "clickLabels": ["02LOL 助手", "03VOD 复盘台", "01主页"], "sizeMB": 0.74}, "A": {"mp4": "./trans-preview/main-A.mp4", "width": 1280, "height": 760, "durationMs": 3850, "clicksMs": [300, 1500, 2700], "clickPoints": [[613.5, 34.0], [746.5, 34.0], [480.5, 34.0]], "clickLabels": ["02LOL 助手", "03VOD 复盘台", "01主页"], "sizeMB": 0.81}, "B": {"mp4": "./trans-preview/main-B.mp4", "width": 1280, "height": 760, "durationMs": 3850, "clicksMs": [300, 1500, 2700], "clickPoints": [[613.5, 34.0], [746.5, 34.0], [480.5, 34.0]], "clickLabels": ["02LOL 助手", "03VOD 复盘台", "01主页"], "sizeMB": 0.89}, "C": {"mp4": "./trans-preview/main-C.mp4", "width": 1280, "height": 760, "durationMs": 3850, "clicksMs": [300, 1500, 2700], "clickPoints": [[613.5, 34.0], [746.5, 34.0], [480.5, 34.0]], "clickLabels": ["02LOL 助手", "03VOD 复盘台", "01主页"], "sizeMB": 0.79}, "D": {"mp4": "./trans-preview/main-D.mp4", "width": 1280, "height": 760, "durationMs": 3850, "clicksMs": [300, 1500, 2700], "clickPoints": [[613.5, 34.0], [746.5, 34.0], [480.5, 34.0]], "clickLabels": ["02LOL 助手", "03VOD 复盘台", "01主页"], "sizeMB": 0.54}, "E": {"mp4": "./trans-preview/main-E.mp4", "width": 1280, "height": 760, "durationMs": 3850, "clicksMs": [300, 1500, 2700], "clickPoints": [[613.5, 34.0], [746.5, 34.0], [480.5, 34.0]], "clickLabels": ["02LOL 助手", "03VOD 复盘台", "01主页"], "sizeMB": 0.82}}}, "vod": {"canonClicks": [300, 1250, 2200], "modes": {"current": {"mp4": "./trans-preview/vod-current.mp4", "width": 1280, "height": 760, "durationMs": 3150, "clicksMs": [300, 1250, 2200], "clickPoints": [[147.7, 256.6], [147.7, 333.4], [147.7, 410.1]], "clickLabels": ["02逐局记录Match records", "03统计与趋势Summary & cha", "04方法与提示词Skill & prom"], "sizeMB": 1.01}, "A": {"mp4": "./trans-preview/vod-A.mp4", "width": 1280, "height": 760, "durationMs": 3150, "clicksMs": [300, 1250, 2200], "clickPoints": [[147.7, 256.6], [147.7, 333.4], [147.7, 410.1]], "clickLabels": ["02逐局记录Match records", "03统计与趋势Summary & cha", "04方法与提示词Skill & prom"], "sizeMB": 0.95}, "B": {"mp4": "./trans-preview/vod-B.mp4", "width": 1280, "height": 760, "durationMs": 3150, "clicksMs": [300, 1250, 2200], "clickPoints": [[147.7, 256.6], [147.7, 333.4], [147.7, 410.1]], "clickLabels": ["02逐局记录Match records", "03统计与趋势Summary & cha", "04方法与提示词Skill & prom"], "sizeMB": 0.95}, "C": {"mp4": "./trans-preview/vod-C.mp4", "width": 1280, "height": 760, "durationMs": 3150, "clicksMs": [300, 1250, 2200], "clickPoints": [[147.7, 256.6], [147.7, 333.4], [147.7, 410.1]], "clickLabels": ["02逐局记录Match records", "03统计与趋势Summary & cha", "04方法与提示词Skill & prom"], "sizeMB": 0.92}, "D": {"mp4": "./trans-preview/vod-D.mp4", "width": 1280, "height": 760, "durationMs": 3150, "clicksMs": [300, 1250, 2200], "clickPoints": [[147.7, 256.6], [147.7, 333.4], [147.7, 410.1]], "clickLabels": ["02逐局记录Match records", "03统计与趋势Summary & cha", "04方法与提示词Skill & prom"], "sizeMB": 0.73}, "E": {"mp4": "./trans-preview/vod-E.mp4", "width": 1280, "height": 760, "durationMs": 3150, "clicksMs": [300, 1250, 2200], "clickPoints": [[147.7, 256.6], [147.7, 333.4], [147.7, 410.1]], "clickLabels": ["02逐局记录Match records", "03统计与趋势Summary & cha", "04方法与提示词Skill & prom"], "sizeMB": 1.07}}}, "bp": {"canonClicks": [300, 1100, 1900], "modes": {"current": {"mp4": "./trans-preview/bp-current.mp4", "width": 280, "height": 720, "durationMs": 2850, "clicksMs": [300, 1100, 1900], "clickPoints": [[140.0, 18.5], [227.3, 18.5], [52.7, 18.5]], "clickLabels": ["02对位分路", "03对局看板", "01推荐BP"], "sizeMB": 0.24}, "A": {"mp4": "./trans-preview/bp-A.mp4", "width": 280, "height": 720, "durationMs": 2850, "clicksMs": [300, 1100, 1900], "clickPoints": [[140.0, 18.5], [227.3, 18.5], [52.7, 18.5]], "clickLabels": ["02对位分路", "03对局看板", "01推荐BP"], "sizeMB": 0.28}, "B": {"mp4": "./trans-preview/bp-B.mp4", "width": 280, "height": 720, "durationMs": 2850, "clicksMs": [300, 1100, 1900], "clickPoints": [[140.0, 18.5], [227.3, 18.5], [52.7, 18.5]], "clickLabels": ["02对位分路", "03对局看板", "01推荐BP"], "sizeMB": 0.26}, "C": {"mp4": "./trans-preview/bp-C.mp4", "width": 280, "height": 720, "durationMs": 2850, "clicksMs": [300, 1100, 1900], "clickPoints": [[140.0, 18.5], [227.3, 18.5], [52.7, 18.5]], "clickLabels": ["02对位分路", "03对局看板", "01推荐BP"], "sizeMB": 0.27}, "D": {"mp4": "./trans-preview/bp-D.mp4", "width": 280, "height": 720, "durationMs": 2850, "clicksMs": [300, 1100, 1900], "clickPoints": [[140.0, 18.5], [227.3, 18.5], [52.7, 18.5]], "clickLabels": ["02对位分路", "03对局看板", "01推荐BP"], "sizeMB": 0.2}, "E": {"mp4": "./trans-preview/bp-E.mp4", "width": 280, "height": 720, "durationMs": 2850, "clicksMs": [300, 1100, 1900], "clickPoints": [[140.0, 18.5], [227.3, 18.5], [52.7, 18.5]], "clickLabels": ["02对位分路", "03对局看板", "01推荐BP"], "sizeMB": 0.28}}}};
+const SCENES = {"main": {"title": "主窗 01–04 跨页跳转", "desc": "整页刷新场景：点击顶栏页签跨页（01 主页 → 02 LOL 助手 → 03 VOD 复盘台 → 01 主页）。重点看顶栏三色圆点与齿轮是否稳住、换页过程是否有黑底闪动或干等。", "hopLabels": ["第 1 跳：01 主页 → 02 LOL 助手", "第 2 跳：02 LOL 助手 → 03 VOD 复盘台", "第 3 跳：03 VOD 复盘台 → 01 主页"]}, "vod": {"title": "03 VOD 复盘台内页签切换", "desc": "同页页签切换（不刷新整页）：左侧 02 逐局记录 → 03 统计与趋势 → 04 方法与提示词。顶栏与左侧导航固定不动，只比较右侧内容面板过渡手感。", "hopLabels": ["第 1 跳：→ 02 逐局记录", "第 2 跳：02 逐局记录 → 03 统计与趋势", "第 3 跳：03 统计与趋势 → 04 方法与提示词"]}, "bp": {"title": "BP 小窗 3 页签切换", "desc": "280×720 BP 实时教练小窗内切换：01 推荐BP → 02 对位分路 → 03 对局看板 → 01 推荐BP（用含英雄头像与我方四人近期战绩的模拟数据展示）。页签栏固定不动，下方内容区过渡。", "hopLabels": ["第 1 跳：01 推荐BP → 02 对位分路", "第 2 跳：02 对位分路 → 03 对局看板", "第 3 跳：03 对局看板 → 01 推荐BP"]}};
+const MODES = [{"id": "current", "name": "现状对照", "tag": "当前线上效果", "dur": "主窗离场淡出再加载", "color": "#9aa5b8", "feel": "主窗点顶栏页签：整页先淡出变暗，再跳转加载新页；新页首帧渲染时左上角三色圆点尚未注入（会晚一帧出现），跨页有明显“黑一下/闪一下”的断档。VOD 与 BP 页签切换目前无统一过渡或直接硬切。"}, {"id": "A", "name": "A · 柔光浮沉", "tag": "温和 · 上浮淡入", "dur": "页签内约 200ms / 跨页约 150ms 离场", "color": "#5b9bff", "feel": "下方内容轻轻上浮 10px 并淡入，最柔和自然、不抢视线；跨页取消原先长长的黑底淡出，改为 150ms 快速轻柔淡出后立刻跳转（但整页刷新本身仍会带来极短暂底色切换）。"}, {"id": "B", "name": "B · 方向推页", "tag": "有方向感 · 推荐页签切换", "dur": "页签内约 200ms / 跨页约 150ms 离场", "color": "#38c6a3", "feel": "点右边的页签内容从左滑入，点左边的页签从右滑入，像在手机里左右翻页一样有“方向感”；位移控制在 18px 以内很轻量，不会让眼睛晃。"}, {"id": "C", "name": "C · 纯净叠化", "tag": "最克制 · 零位移", "dur": "页签内约 130ms", "color": "#c6a15b", "feel": "不加任何位移，只做 130ms 短促干净的淡入淡出。适合追求极简、完全不想画面移动的场景；缺点是“翻页”的动态感最弱。"}, {"id": "D", "name": "D · 幕布揭幕", "tag": "最有仪式感 · 跨页零闪烁", "dur": "页签内约 190ms / 跨页约 450–520ms", "color": "#8d7bff", "feel": "页签内一条极浅品牌色细幕掠过下方区域；跨页时用全屏深蓝幕布先合上（180ms），在幕布后面完成整页加载，再拉开（270ms）露出新页。是唯一把“后台加载新页”彻底藏起来的方案，圆点与黑底完全不闪；代价是比其它方案慢约 0.2 秒。"}, {"id": "E", "name": "E · 原生快照", "tag": "浏览器原生 · 跟手流畅", "dur": "约 220–290ms", "color": "#e07aa5", "feel": "直接调用浏览器内置 View Transitions（WebView2 / Edge 原生支持），把顶栏固定为不动层，内容区按方向做快照推页。没有 JS 定时器延迟、动画由浏览器合成器接管最顺滑，跨页也能做到无黑底闪烁；依赖系统开启硬件加速（未开启时会自动退化为普通切换）。"}];
+const MODE_MAP = Object.fromEntries(MODES.map(m => [m.id, m]));
+
+let state = {
+  sc: 'main',
+  layout: 'compare',
+  leftMode: 'current',
+  rightMode: 'A',
+  rate: 1,
+  playing: false,
+  loopHop: true,
+  hopRange: null, // [startMs, endMs] or null for full
+};
+
+const stage = document.getElementById('stage');
+
+function el(tag, cls, txt) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (txt !== undefined) e.textContent = txt;
+  return e;
+}
+
+function makeCard(mId, compact) {
+  const mm = MODE_MAP[mId];
+  const md = DATA[state.sc].modes[mId];
+  const card = el('div', 'card');
+  const h = el('div', 'card-h');
+  const b = el('b', null, mm.name);
+  b.style.color = mm.color;
+  h.appendChild(b);
+  h.appendChild(el('span', 'badge', mm.tag));
+  const vb = el('div', 'vbox');
+  const v = document.createElement('video');
+  v.src = md.mp4;
+  v.muted = true;
+  v.playsInline = true;
+  v.preload = 'auto';
+  v.dataset.mode = mId;
+  vb.appendChild(v);
+  const dot = el('div', 'click-dot');
+  vb.appendChild(dot);
+  card.appendChild(h);
+  card.appendChild(vb);
+  if (!compact) {
+    const f = el('div');
+    f.style.cssText = 'padding:9px 14px;font-size:12.5px;color:#c4cde0;border-top:1px solid var(--line)';
+    f.textContent = mm.dur + ' — ' + mm.feel;
+    card.appendChild(f);
+  }
+  return card;
+}
+
+function allVideos() {
+  return Array.from(stage.querySelectorAll('video'));
+}
+
+function maxDur() {
+  return DATA[state.sc].modes[state.rightMode || 'current'].durationMs;
+}
+
+function syncDots() {
+  const scData = DATA[state.sc];
+  for (const card of stage.querySelectorAll('.card')) {
+    const v = card.querySelector('video');
+    const dot = card.querySelector('.click-dot');
+    if (!v || !dot || !v.videoWidth) continue;
+    const ms = v.currentTime * 1000;
+    const md = scData.modes[v.dataset.mode];
+    dot.classList.remove('show');
+    for (let i = 0; i < md.clicksMs.length; i++) {
+      const ct = md.clicksMs[i];
+      if (ms >= ct - 30 && ms <= ct + 480) {
+        const u = (ms - (ct - 30)) / 510;
+        const pt = md.clickPoints[i];
+        dot.style.left = (pt[0] / md.width * 100) + '%';
+        dot.style.top = (pt[1] / md.height * 100) + '%';
+        dot.style.transform = 'scale(' + (1 + 0.45 * u).toFixed(3) + ')';
+        dot.classList.add('show');
+        break;
+      }
+    }
+  }
+}
+
+function renderStage() {
+  stage.innerHTML = '';
+  allVideos().forEach(v => v.pause());
+  state.playing = false;
+  document.getElementById('playBtn').textContent = '▶ 播放一轮';
+  if (state.layout === 'compare') {
+    stage.className = 'grid2';
+    const l = makeCard(state.leftMode, false);
+    const r = makeCard(state.rightMode, false);
+    stage.appendChild(l);
+    stage.appendChild(r);
+  } else {
+    const isBp = state.sc === 'bp';
+    stage.className = isBp ? 'grid6' : 'grid6 wide';
+    for (const mm of MODES) stage.appendChild(makeCard(mm.id, true));
+  }
+  document.getElementById('scrub').max = maxDur();
+  const p = document.getElementById('scrub');
+  p.value = 0;
+  document.getElementById('timeLabel').textContent = '0.00 / ' + (maxDur()/1000).toFixed(2) + 's';
+  state.hopRange = null;
+  updateHopActive();
+  for (const v of allVideos()) {
+    v.addEventListener('loadedmetadata', () => {
+      v.currentTime = 0;
+    });
+  }
+}
+
+function updateHopActive() {
+  document.querySelectorAll('#hopBtns button').forEach((b, i) => {
+    const c = DATA[state.sc].modes.current.clicksMs;
+    const st = c[i] - 180, en = c[i] + 780;
+    b.classList.toggle('active', !!(state.hopRange && Math.abs(state.hopRange[0] - st) < 1));
+  });
+}
+
+function seekAll(ms) {
+  for (const v of allVideos()) {
+    try { v.currentTime = ms / 1000; } catch (e) {}
+  }
+  document.getElementById('scrub').value = ms;
+  document.getElementById('timeLabel').textContent = (ms/1000).toFixed(2) + ' / ' + (maxDur()/1000).toFixed(2) + 's';
+}
+
+async function playRange(stMs, enMs) {
+  state.hopRange = enMs ? [stMs, enMs] : null;
+  updateHopActive();
+  for (const v of allVideos()) {
+    v.playbackRate = state.rate;
+    try { v.currentTime = stMs / 1000; } catch (e) {}
+  }
+  state.playing = true;
+  document.getElementById('playBtn').textContent = '⏸ 暂停';
+  try { await Promise.all(allVideos().map(v => v.play().catch(() => {}))); } catch (e) {}
+}
+
+function pauseAll() {
+  state.playing = false;
+  document.getElementById('playBtn').textContent = '▶ 继续播放';
+  for (const v of allVideos()) v.pause();
+}
+
+document.getElementById('playBtn').addEventListener('click', () => {
+  if (state.playing) { pauseAll(); return; }
+  // If at end, restart
+  const curMs = (allVideos()[0] ? allVideos()[0].currentTime * 1000 : 0);
+  const [s, e] = state.hopRange || [0, maxDur()];
+  if (curMs >= e - 40 || curMs < s - 50) playRange(s, e);
+  else {
+    state.playing = true;
+    document.getElementById('playBtn').textContent = '⏸ 暂停';
+    allVideos().forEach(v => { v.playbackRate = state.rate; v.play().catch(() => {}); });
+  }
+});
+document.getElementById('replayBtn').addEventListener('click', () => {
+  const [s] = state.hopRange || [0, maxDur()];
+  playRange(s, state.hopRange ? state.hopRange[1] : null);
+});
+
+document.querySelectorAll('#sceneBtns button').forEach(b => {
+  b.addEventListener('click', () => {
+    state.sc = b.dataset.sc;
+    document.querySelectorAll('#sceneBtns button').forEach(x => x.classList.toggle('active', x === b));
+    document.getElementById('sceneDesc').textContent = SCENES[state.sc].desc;
+    renderHopBtns();
+    renderStage();
+  });
+});
+
+function renderHopBtns() {
+  const box = document.getElementById('hopBtns');
+  box.innerHTML = '';
+  SCENES[state.sc].hopLabels.forEach((lb, i) => {
+    const b = el('button', 'btn', lb);
+    b.addEventListener('click', () => {
+      const ct = DATA[state.sc].modes.current.clicksMs[i];
+      playRange(Math.max(0, ct - 180), ct + 780);
+    });
+    box.appendChild(b);
+  });
+}
+
+document.getElementById('layCompare').addEventListener('click', () => {
+  state.layout = 'compare';
+  document.getElementById('layCompare').classList.add('active');
+  document.getElementById('layAll').classList.remove('active');
+  renderStage();
+});
+document.getElementById('layAll').addEventListener('click', () => {
+  state.layout = 'all';
+  document.getElementById('layAll').classList.add('active');
+  document.getElementById('layCompare').classList.remove('active');
+  renderStage();
+});
+
+const leftSel = document.getElementById('leftSel');
+MODES.forEach(m => { const o = el('option', null, m.name); o.value = m.id; leftSel.appendChild(o); });
+leftSel.value = state.leftMode;
+leftSel.addEventListener('change', () => { state.leftMode = leftSel.value; renderStage(); });
+
+const rp = document.getElementById('rightPills');
+MODES.forEach(m => {
+  const b = el('button', 'mpill' + (m.id === state.rightMode ? ' active' : ''), m.name);
+  b.dataset.m = m.id;
+  b.addEventListener('click', () => setRightMode(m.id));
+  rp.appendChild(b);
+});
+
+function setRightMode(id) {
+  state.rightMode = id;
+  if (state.layout !== 'compare') {
+    state.layout = 'compare';
+    document.getElementById('layCompare').classList.add('active');
+    document.getElementById('layAll').classList.remove('active');
+  }
+  document.querySelectorAll('#rightPills .mpill').forEach(x => x.classList.toggle('active', x.dataset.m === id));
+  document.querySelectorAll('.info').forEach(x => x.classList.toggle('sel', x.dataset.m === id));
+  renderStage();
+  playRange(0, null);
+}
+
+const infoBox = document.getElementById('infoCards');
+MODES.forEach(m => {
+  const c = el('div', 'info' + (m.id === state.rightMode ? ' sel' : ''));
+  c.dataset.m = m.id;
+  c.style.setProperty('--c', m.color);
+  c.appendChild(el('h3', null, m.name)).style.color = m.color;
+  c.appendChild(el('div', 'meta', m.tag + ' · ' + m.dur));
+  c.appendChild(el('p', null, m.feel));
+  c.addEventListener('click', () => { setRightMode(m.id); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  infoBox.appendChild(c);
+});
+
+document.getElementById('loopHop').addEventListener('change', e => { state.loopHop = e.target.checked; });
+document.querySelectorAll('[data-sp]').forEach(b => {
+  b.addEventListener('click', () => {
+    state.rate = Number(b.dataset.sp);
+    document.querySelectorAll('[data-sp]').forEach(x => x.classList.toggle('active', x === b));
+    allVideos().forEach(v => v.playbackRate = state.rate);
+  });
+});
+
+const scrub = document.getElementById('scrub');
+let scrubbing = false;
+scrub.addEventListener('pointerdown', () => { scrubbing = true; pauseAll(); });
+window.addEventListener('pointerup', () => { scrubbing = false; });
+scrub.addEventListener('input', () => { seekAll(Number(scrub.value)); });
+
+let lastTick = performance.now();
+function tick(now) {
+  const dt = now - lastTick; lastTick = now;
+  const vs = allVideos();
+  if (vs.length && state.playing && !scrubbing) {
+    const lead = vs[0];
+    const ms = lead.currentTime * 1000;
+    // Sync drift
+    for (let i = 1; i < vs.length; i++) {
+      if (Math.abs(vs[i].currentTime - lead.currentTime) > 0.045) {
+        try { vs[i].currentTime = lead.currentTime; } catch (e) {}
+      }
+    }
+    const [s, e] = state.hopRange || [0, maxDur()];
+    if (ms >= e) {
+      if (state.hopRange && state.loopHop) {
+        seekAll(s);
+      } else {
+        seekAll(e);
+        pauseAll();
+      }
+    } else if (!scrubbing) {
+      scrub.value = ms;
+      document.getElementById('timeLabel').textContent = (ms/1000).toFixed(2) + ' / ' + (maxDur()/1000).toFixed(2) + 's';
+    }
+  }
+  syncDots();
+  requestAnimationFrame(tick);
+}
+
+document.getElementById('sceneDesc').textContent = SCENES.main.desc;
+renderHopBtns();
+renderStage();
+requestAnimationFrame(tick);
+
+window.__previewPlayer = { state, playRange, seekAll };
+</script>
+</body>
+</html>

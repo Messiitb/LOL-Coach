@@ -71,9 +71,20 @@ export function trackerSpell(key) {
     // 实时接口/存档里偶尔出现原始名（rawDisplayName，如 SummonerSmite / SummonerFlash）
     summonerflash: '闪现', summonerignite: '引燃', summonerteleport: '传送', summonerheal: '治疗',
     summonerghost: '疾跑', summonerexhaust: '虚弱', summonercleanse: '净化', summonerbarrier: '屏障', summonersmite: '惩戒',
+    // 人机/升级版召唤师技能名（如「原初惩戒」「解封的传送」）
+    原初惩戒: '惩戒', 解封的传送: '传送',
   };
-  const mapped = alias[text.toLowerCase()];
-  return mapped ? spellByKey.get(mapped) : null;
+  const mapped = alias[text.toLowerCase()] || alias[text];
+  if (mapped) return spellByKey.get(mapped) || null;
+  // 带前缀/后缀的变体名（含英文原始名）按关键词回退，避免升级版技能让双招图标/计时查不到定义。
+  const lower = text.toLowerCase();
+  const byKey = TRACKER_SPELLS.find(spell => lower.includes(spell.key.toLowerCase()));
+  if (byKey) return byKey;
+  const byEn = [
+    ['teleport', '传送'], ['barrier', '屏障'], ['cleanse', '净化'], ['exhaust', '虚弱'], ['ignite', '引燃'],
+    ['clarity', '清晰术'], ['flash', '闪现'], ['ghost', '疾跑'], ['smite', '惩戒'], ['heal', '治疗'],
+  ].find(([fragment]) => lower.includes(fragment));
+  return byEn ? (spellByKey.get(byEn[1]) || null) : null;
 }
 
 /** 与 lol-cd-tracker computeHaste 相同：星界洞悉 +18，明朗之靴 +12。 */

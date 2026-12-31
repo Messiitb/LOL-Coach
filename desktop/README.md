@@ -1,6 +1,15 @@
 # LOL Coach · Windows 桌面版
 
-`LoLCoach.exe` 是「LOL Coach · 局内 ADC 教练」的独立桌面外壳（v3.3.1）。它不重新实现教练逻辑，只负责：
+`LoLCoach.exe` 是「LOL Coach · 局内 ADC 教练」的独立桌面外壳（v3.3.2）。它不重新实现教练逻辑，只负责：
+
+> v3.3.2 修订（2027-01-01）：**版本号升至 3.3.2 并重新打包发布**。`ExpectedVersion` 由 `3.3.1` 改为 `3.3.2`，与 `server.mjs` `APP_VERSION` 等统一；本次安装包收录下面两条 v3.3.1 期间完成的桌面壳改动（原生导演器接管局内悬浮层与 BP 浮窗自动显隐、`overlay-director.html` 锚点与 WebView2 后台节流关闭）以及商店推荐同步向 `ShopOverlayForm` 发送 `shop-open:1/0`、隐藏时 `ApplyPreferredHeight(0)` 收起等改动。`--update-selftest`、启动自动检查更新、取消下载与「立即重启 / 稍后下次启动替换」逻辑保持不变。验证：`desktop/build.ps1` 重新编译 `LoLCoach.exe`，全量 48 套回归通过。
+> v3.3.1 修订（2027-01-01）：**桌面壳状态同步接管局内与 BP 浮窗自动显隐（后台 / 最小化 / 托盘 / 非主页 / 游戏遮挡均正常出现）**。旧逻辑把 `overlay-show` / `overlay-hide` 与 `bp-window-open` / `bp-window-close` 放在主页 `public/app.mjs` 里，只有主窗口在前台且停在 01 主页时才稳定触发。现 `desktop/src/LoLCoachDesktop.cs` 新增导演器（`_overlayDirectorTimer` + `_directorView`）：
+> - `InitializeUiAsync` 在 `CreateMainWebViewAsync()` 与服务就绪后调用 `StartOverlayDirectorAsync()`，再照常加载主页。`_directorView` 为 2×2 隐藏子控件，加载无脚本的 `public/overlay-director.html`（拦截非本机导航与弹窗，仅用于读取同源 `localStorage` 的 `live-coach-overlay-v1` 开关）。
+> - WebView2 `CoreWebView2EnvironmentOptions` 附加 `--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows`，主 WebView 切后台/被遮挡也不再节流；导演器定时器本身是 WinForms `System.Windows.Forms.Timer`（750ms），原生 UI 线程计时不受浏览器节流影响。
+> - 每次 tick 并发 `ExecuteScriptAsync` 读取开关偏好（500ms 超时，失败保持原值）与后台线程 GET `/api/state`（2.5s 超时、禁代理/KeepAlive）。请求失败只记日志直接返回、不修改任何窗口显隐（不闪窗）。
+> - 局内透明悬浮层条件与 `app.mjs` `overlayShouldShow` 一致并受开关控制；若 `_lolOverlayOpen`（`LOL 悬浮窗` 已开）则只更新其 HUD 状态、不另开独立浮层。BP 浮窗为 `mode==='auto' && bp.active`；用户手动关窗（`OnBpClosed`）置 `_directorBpUserClosed` 本场选人不再重开，离开 `bp.active` 满 `DirectorBpCloseGraceMs`（3 秒）后才关窗并清零 `_directorBpActive`/`_directorBpUserClosed`/`_directorBpInactiveSinceUtc`。
+> - `OnFormClosing` 停止并释放计时器，`OnFormClosed` 释放 `_directorView`。
+> - 重新编译用 `desktop/build.ps1`（若 `LoLCoach.exe` 正在运行，先备份原 exe 再用相同 `csc.exe` 参数编译后替换）。回归测试：`live-coach/tests/overlay-director-regression.mjs`。
 
 > v3.3.1 修订（2026-12-31）：**版本号升至 3.3.1 并重新打包发布**。`ExpectedVersion` 改为 `3.3.1`，与 `server.mjs` `APP_VERSION`、`lol-assistant-service.mjs`、`settings-ui.js` 及三个主页面版本号统一；本版收录 v3.3 之后未发布的四项续修：① 计分板点击计时补获快速点击（`OnHotkeyTick` 同时读取 `GetAsyncKeyState` 的 0x0001 按下过位，日志标记 `(fast tap)`）与 `overlay.js` 的 `sbClickQueue` 点击排队（最多 3 个）；② OP.GG 装备推荐按英雄真实分路取数据（`/api/prep?role=`、`coach-core.mjs`、`opgg-loadout.mjs` 的 `roleFromLivePosition`/`defaultRoleForChampion`）；③ 回线提示 20:00 截止（`live-assistant.mjs` 不再输出 `timerBoard.returns`）；④ `settings.css` 顶部全局 `[hidden]{display:none!important}` 修复 02/03/04 页设置弹窗空闲态误显隐藏的更新控件。`--update-selftest` 与自动更新逻辑保持不变，桌面壳按新的 3.3.1 常量重新编译并进入 `dist\LOL-Coach-v3.3.1-win-x64.zip` 发布。
 

@@ -79,6 +79,13 @@ async function api(url, { method = 'GET', body } = {}) {
 /* ---------------- tabs ---------------- */
 function switchTab(name) {
   if (!['frames', 'records', 'stats', 'method'].includes(name)) return;
+  const order = ['frames', 'records', 'stats', 'method'];
+  const prevIdx = order.indexOf(state.tab);
+  const nextIdx = order.indexOf(name);
+  const changed = prevIdx >= 0 && prevIdx !== nextIdx;
+  const dir = changed && nextIdx < prevIdx ? -1 : 1;
+  const outgoing = changed ? (document.querySelector(`[data-lovod-panel="${state.tab}"]`) || document.querySelector('[data-lovod-panel].is-active')) : null;
+  const fromRect = outgoing && outgoing.getBoundingClientRect ? outgoing.getBoundingClientRect() : null;
   state.tab = name;
   document.querySelectorAll('[data-lovod-tab]').forEach((b) => b.classList.toggle('is-active', b.dataset.lovodTab === name));
   document.querySelectorAll('[data-lovod-panel]').forEach((p) => p.classList.toggle('is-active', p.dataset.lovodPanel === name));
@@ -86,6 +93,11 @@ function switchTab(name) {
   if (name === 'method') ensureDocs().catch(() => {});
   if (name === 'records' && state.bootstrap) renderRecords();
   window.scrollTo({ top: 0, behavior: 'auto' });
+  // 方案 E 方向推页：GPU transform + opacity 平滑过渡，不用 View Transition 截图（避免闪屏与卡顿）
+  const incoming = document.querySelector(`[data-lovod-panel="${name}"]`);
+  if (changed && outgoing && incoming && outgoing !== incoming && window.PageTransitions && typeof window.PageTransitions.animatePanelSwap === 'function') {
+    window.PageTransitions.animatePanelSwap(outgoing, incoming, dir, { fromRect });
+  }
 }
 
 /* ---------------- bootstrap / tools / videos ---------------- */

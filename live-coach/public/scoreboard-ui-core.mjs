@@ -38,7 +38,18 @@ const SPELL_ALIASES = Object.freeze({
   净化: '净化', cleanse: '净化', '1': '净化',
   惩戒: '惩戒', smite: '惩戒', '11': '惩戒',
   清晰术: '清晰术', clarity: '清晰术', '13': '清晰术',
+  // 实时接口里人机/升级版召唤师技能会带前缀（如「原初惩戒」「解封的传送」）。
+  原初惩戒: '惩戒', 解封的传送: '传送',
 });
+
+/** 变体技能名（带前缀/后缀的升级版或原始英文名）按关键词回退到规范名；长别名在前避免误匹配。 */
+const SPELL_KEYWORD_ALIASES = [
+  ['幽灵疾步', '疾跑'], ['治疗术', '治疗'], ['清晰术', '清晰术'],
+  ['闪现', '闪现'], ['引燃', '引燃'], ['点燃', '引燃'], ['治疗', '治疗'], ['传送', '传送'],
+  ['疾跑', '疾跑'], ['虚弱', '虚弱'], ['屏障', '屏障'], ['净化', '净化'], ['惩戒', '惩戒'],
+  ['teleport', '传送'], ['barrier', '屏障'], ['cleanse', '净化'], ['exhaust', '虚弱'], ['ignite', '引燃'],
+  ['clarity', '清晰术'], ['flash', '闪现'], ['ghost', '疾跑'], ['smite', '惩戒'], ['heal', '治疗'],
+];
 
 /** 召唤师技能名规整：中文别名/英文/技能 ID → 统一中文名；未知返回空串。 */
 export function canonicalSpell(raw) {
@@ -47,7 +58,11 @@ export function canonicalSpell(raw) {
   }
   const key = String(raw ?? '').trim();
   if (!key) return '';
-  return SPELL_ALIASES[key] || SPELL_ALIASES[key.toLowerCase()] || '';
+  const exact = SPELL_ALIASES[key] || SPELL_ALIASES[key.toLowerCase()];
+  if (exact) return exact;
+  const lower = key.toLowerCase();
+  const fuzzy = SPELL_KEYWORD_ALIASES.find(([fragment]) => lower.includes(fragment));
+  return fuzzy ? fuzzy[1] : '';
 }
 
 function iconSrc(value) {

@@ -1,7 +1,7 @@
 // 运行：runtime\node.exe live-coach\tests\opgg-loadout-regression.mjs
 // OP.GG 实时出装接入回归（不访问网络，全部使用脱敏 fixture）：
 // ① OP.GG 归一化 build → 教练 rec（core/boots/starter/runes/spells/followUps/sample/notice）；
-// ② OP.GG 出装 + 敌方护甲估算 → 商店推荐（候选池只来自 OP.GG，护甲压力时在候选池内提权护甲穿透成装）；
+// ② OP.GG 出装 → 商店推荐（在 OP.GG 全量 15 套核心路线按已出非鞋大件锚定，只显示未出大件、按套内原顺序、只推大件）；
 // ③ 预取编排（kick/ensure 去重）与 Live Client 自己英雄识别（国服本地化称号 + rawChampionName）；
 // ④ 完整对局快照走 OP.GG 引擎，以及前端展示文案/完成态隐藏保持。
 import fs from 'node:fs';
@@ -193,7 +193,7 @@ const result = { myAdc: jinx };
   eq(liveRecommendationKey(rawJinxSupport, ctx), { championId: 222, role: 'support' }, '真实位置优先于英雄职业：辅助位金克丝按 support 取数据');
 }
 
-// ---------- ③ 敌方护甲估算与排序修正 ----------
+// ---------- ③ 敌方护甲纯估算函数保留 + 商店推荐撤销属性权重（按套内原顺序） ----------
 const ddFake = {
   version: '16.24.1', complete: true,
   champions: {
@@ -240,67 +240,56 @@ const heavyEnemies = [
   eq(adv.source.provider, 'opgg', 'source.provider 为 opgg');
   eq([adv.source.region, adv.source.tier, adv.source.version, adv.source.cache], ['global', 'emerald_plus', '16.24', 'network'], 'source 记录 region/tier/version/cache');
   eq(adv.source.fetchedAt, new Date(FIXED_AT).toISOString(), 'source.fetchedAt 为抓取时间 ISO');
-  eq(adv.build_path.map(p => p.id), ['3036', '3031', '3085'], '护甲压力下路线把 OP.GG 候选池里的护甲穿透成装提到核心首位');
-  eq(adv.situation.promoted, ['多米尼克领主的致意'], 'situation.promoted 记录被提前的护甲穿透成装');
-  eq([adv.situation.averageArmor, adv.situation.maxArmor, adv.situation.armorPressure, adv.situation.boost], [146, 150, true, 48], 'situation 摘要数值与估算一致');
-  eq(adv.situation.estimated, true, 'situation.estimated=true');
-  eq(adv.ranked[0].itemId, '3036', '排名第一为提权后的护甲穿透成装');
-  eq([adv.ranked[0].promoted, adv.ranked[0].score], [true, 148.5], '多米尼克领主的致意 promoted=true 且分数 100.5+48=148.5（含主路线第三件 -6）');
-  ok(adv.ranked[0].reason.includes('提权护甲穿透装') && adv.ranked[0].reason.includes('均值 146'), '排名理由包含护甲均值与提权说明');
-  ok(adv.ranked.every(r => r.category !== 'boots'), 'ranked 候选不含鞋子');
-  eq(adv.ranked.map(r => r.itemId), ['3036', '3031', '3085', '2523', '3508'], 'ranked 只由 OP.GG 核心/后续装候选池组成');
-  ok(adv.note.includes('敌方护甲估算：均值 146 / 最高 150'), 'note 包含敌方护甲估算均值与最高值');
-  ok(adv.note.includes('已将 多米尼克领主的致意 提前'), 'note 说明已提前的护甲穿透成装');
-  ok(adv.note.includes('数据源：OP.GG global/emerald_plus v16.24（实时拉取'), 'note 末尾标注 OP.GG 数据源、版本与缓存状态');
-  eq(adv.next_recommended_buy?.target_id, '3036', '下一件购买目标为路线首件（多米尼克领主的致意）');
-  ok(adv.next_recommended_buy && adv.next_recommended_buy.price > 0 && adv.next_recommended_buy.item_name, '下一件购买包含组件名称与价格');
+  eq(adv.build_path.map(p => p.id), ['3031', '3085', '3036'], '敌方高护甲也不做属性权重改序：严格按锚定套（core[0]）原顺序 3031→3085→3036');
+  ok(!('situation' in adv) && !('ranked' in adv), 'shop 推荐结果不再携带 situation 与 ranked（界面无护甲提示、无权重排序）');
+  ok(!String(adv.note || '').includes('敌方护甲估算') && !String(adv.note || '').includes('核心出装已完成'), 'note 不再输出敌方护甲估算或「核心出装已完成」占位');
+  eq(adv.next_recommended_buy?.target_id, '3031', '下一件购买目标为锚定套未出首件（无尽之刃）');
+  ok(adv.next_recommended_buy && adv.next_recommended_buy.is_completed_item === true && adv.next_recommended_buy.price > 0, '下一件购买只推大件整件（is_completed_item=true）');
 
   const advNoPressure = buildShopAdviceWithOpgg(ownLow, null, shopData, { opggEntry: entry(), enemies: [], ddragon: ddFake, championName: '金克丝' });
-  eq(advNoPressure.build_path.map(p => p.id), ['3031', '3085', '3036'], '无护甲压力时按 OP.GG 基础分排序：无尽之刃(106.5) > 卢安娜(103.5) > 多米尼克(100.5)');
-  eq(advNoPressure.ranked[0].itemId, '3031', '无护甲压力时排名第一为无尽之刃');
-  eq(advNoPressure.situation.promoted, [], '无护甲压力时没有提权装备');
-  eq(advNoPressure.situation.estimated, false, '无敌人时 situation.estimated=false');
-  ok(!advNoPressure.note.includes('敌方护甲估算'), '不可估算时 note 不输出护甲估算');
-  eq(advNoPressure.note.includes('数据源：OP.GG'), true, '无护甲估算时 note 仍标注数据源');
+  eq(advNoPressure.build_path.map(p => p.id), adv.build_path.map(p => p.id), '有无敌方护甲阵容时路线与顺序完全一致（不受敌方阵容改序）');
 
-  const advLight = buildShopAdviceWithOpgg(ownLow, null, shopData, { opggEntry: entry(), enemies: [{ championId: '86', name: '盖伦', level: 1, items: [] }], ddragon: ddFake, championName: '金克丝' });
-  eq(advLight.situation.armorPressure, false, '低护甲对局不触发压力');
-  ok(advLight.note.includes('敌方护甲估算：均值 40 / 最高 40') && advLight.note.includes('暂未触发护甲穿透提前'), '可估算但未触发压力时 note 说明未提前');
+  // 第 4~15 套也能被选中：当玩家先买了只出现在后续套里的大件（如凡性的提醒 3033）
+  const coreMany = [
+    { ids: [2523, 3085, 3031], play: 5000, winRate: 0.53, pickRate: 0.65 },
+    ...Array.from({ length: 3 }, (_, i) => ({ ids: [2523, 3085, 3036], play: 1000 - i * 100, winRate: 0.5, pickRate: 0.1 - i * 0.01 })),
+    { ids: [2523, 3085, 3033], play: 200, winRate: 0.52, pickRate: 0.03 }, // 第 5 套（index=4）
+  ];
+  const deepSet = buildShopAdviceWithOpgg({ gold: 0, items: [{ id: '3033', count: 1 }] }, null, shopData, { opggEntry: entry({ core: coreMany }), enemies: [] });
+  eq([deepSet.anchor.index, deepSet.anchor.overlap, deepSet.build_path.map(p => p.id)], [4, 1, ['2523', '3085']], '已出大件只出现在第 5 套（超过旧 3 套切片）时正确锚定到第 5 套并隐藏已出大件');
 
   const owned = buildShopAdviceWithOpgg({ gold: 1200, items: [{ id: '3036', count: 1 }, { id: '3031', count: 1 }, { id: '3085', count: 1 }] }, null, shopData, { opggEntry: entry(), enemies: [], ddragon: ddFake });
   eq(owned.complete, true, '路线三件全部已拥有进入完成态');
   eq(owned.next_recommended_buy, null, '完成态不再给下一件购买');
-  ok(owned.build_path.every(p => p.owned), '完成态路线每一件都标记已拥有');
-  ok(owned.note.startsWith('核心出装已完成'), '完成态 note 以核心出装已完成开头');
-  eq(owned.ranked.map(r => r.itemId), ['2523', '3508'], 'ranked 排除已拥有的装备');
+  ok(owned.build_path.length === 0 && owned.build_path.every(p => !p.owned), '完成态未出大件列表为空（不再保留已出 ✔ 行）');
+  ok(!owned.note.startsWith('核心出装已完成'), '完成态 note 不再以「核心出装已完成」开头');
 
   const partial = buildShopAdviceWithOpgg({ gold: 0, items: [{ id: '3085', count: 1 }] }, null, shopData, { opggEntry: entry(), enemies: [] });
-  eq(partial.build_path[0].owned, false, '只拥有一件时路线首件未拥有');
-  eq(partial.build_path.find(p => p.id === '3085')?.owned, true, '已拥有的卢安娜的飓风标记 owned');
+  eq(partial.build_path.map(p => p.id), ['3031', '3036'], '只拥有一件飓风：飓风从列表移除，剩余保持套内原序 3031→3036');
+  eq(partial.build_path.every(p => p.owned === false), true, '只显示未出大件（owned 全为 false）');
   eq(partial.complete, false, '仅拥有一件不进入完成态');
 
   eq(buildShopAdviceWithOpgg(ownLow, null, shopData, { opggEntry: entry({ core: [] }) }), null, 'OP.GG core 为空时商店推荐返回 null 交给回退');
   eq(buildShopAdviceWithOpgg(ownLow, null, shopData, {}), null, '缺少 opggEntry 时返回 null 交给回退');
   eq(buildShopAdviceWithOpgg(ownLow, null, shopData, { opggEntry: entry({ core: [{ ids: [999999] }] }), enemies: [] }), null, 'OP.GG 核心全是本机未知装备时无可用候选返回 null');
 
-  // decision-engine：有 opggEntry 走 OP.GG，否则回退 item-progression
+  // decision-engine：有 opggEntry 走 OP.GG，否则回退 item-progression（回退同样只推大件）
   const wrapped = buildShopAdvisor(ownLow, null, shopData, { opggEntry: entry(), enemies: [], ddragon: ddFake });
   eq(wrapped.source?.provider, 'opgg', 'buildShopAdvisor 有 opggEntry 时走 OP.GG 商店推荐');
   const fallback = buildShopAdvisor(ownLow, null, shopData, {});
   const expectedFallback = buildItemProgression(ownLow, null, shopData);
   eq(fallback.source, undefined, 'buildShopAdvisor 无 opggEntry 时回退 item-progression（无 OP.GG source 字段）');
   eq(fallback.build_path.map(p => p.id), expectedFallback.build_path.map(p => p.id), '回退结果与 buildItemProgression 路线一致');
+  ok(fallback.build_path.every(p => p.owned === false) && (fallback.next_recommended_buy === null || fallback.next_recommended_buy.is_completed_item === true), '静态回退同样只显示未出大件、只推大件整件');
   const bad = buildShopAdvisor(ownLow, null, shopData, { opggEntry: { ok: true, build: { core: [] } } });
   eq(bad.build_path.map(p => p.id), expectedFallback.build_path.map(p => p.id), 'OP.GG 数据不可用（core 为空）时静默回退 item-progression');
 }
 
 function equalAdviceCommon(adv) {
   ok(Boolean(adv), 'buildShopAdviceWithOpgg 返回对象');
-  ok(Array.isArray(adv.build_path) && adv.build_path.length === 3, '路线为 3 件装备');
-  ok(adv.build_path.every(p => p.id && p.name && p.price > 0 && typeof p.owned === 'boolean'), '路线字段含 id/name/price/owned');
-  ok(adv.next_recommended_buy && adv.next_recommended_buy.item_id && adv.next_recommended_buy.target_id, 'next_recommended_buy 结构与 Item Progression 兼容');
-  ok(Array.isArray(adv.ranked) && adv.ranked.length > 0, 'ranked 候选列表非空');
-  ok(adv.situation && typeof adv.situation.armorPressure === 'boolean', 'situation 对象存在');
+  ok(Array.isArray(adv.build_path) && adv.build_path.length === 3, '路线为 3 件未出装备');
+  ok(adv.build_path.every(p => p.id && p.name && p.price > 0 && p.owned === false), '路线字段含 id/name/price 且 owned 全为 false');
+  ok(adv.next_recommended_buy && adv.next_recommended_buy.item_id && adv.next_recommended_buy.target_id && adv.next_recommended_buy.is_completed_item === true, 'next_recommended_buy 只指向大件整件且字段完整');
   ok(typeof adv.championName === 'string' && adv.currentGold === 500, '保留 championName / currentGold 基础字段');
 }
 
@@ -332,15 +321,16 @@ function equalAdviceCommon(adv) {
   eq(snap.own?.champion?.id, '222', '快照识别自己英雄为金克丝 222');
   eq(snap.rec?.build?.engine, 'opgg', '完整对局快照的 rec 使用 OP.GG 引擎');
   eq(snap.shop?.source?.provider, 'opgg', '完整对局快照的商店推荐来源为 OP.GG');
-  eq(snap.shop?.build_path?.map(p => p.id), ['3036', '3031', '3085'], '完整对局快照中护甲压力把多米尼克领主的致意提到路线首位');
-  eq(snap.shop?.situation?.armorPressure, true, '完整对局快照中敌方护甲压力生效');
-  eq(snap.shop?.situation?.enemies?.length, 5, '完整对局快照估算 5 名敌人的护甲');
-  ok(snap.shop?.note?.includes('敌方护甲估算'), '完整对局快照 note 包含敌方护甲估算');
+  eq(snap.shop?.build_path?.map(p => p.id), ['3031', '3085', '3036'], '完整对局快照中敌方重甲也不再提权穿甲改序（保持 OP.GG 原顺序）');
+  ok(!snap.shop?.situation, '完整对局快照 shop 不再返回 situation 护甲摘要');
+  ok(!snap.shop?.note?.includes('敌方护甲估算') && !snap.shop?.note?.includes('核心出装已完成'), '完整对局快照 note 无护甲估算与完成占位文案');
+  eq(snap.shop?.build_path?.every(p => p.owned === false), true, '完整对局快照 build_path 只含未出大件');
 
   const ctxFallback = buildContext(dataset, builds, {});
   ctxFallback.shop = shopData;
   const snapFb = normalizeLiveSnapshot(raw, ctxFallback, { mode: 'live', nowMs: Date.now() });
   ok(snapFb.shop?.available === true && snapFb.shop?.source === undefined, '无 OP.GG 缓存时商店推荐回退静态 item-progression');
+  ok(snapFb.shop?.routeMode === 'big-only' && snapFb.shop?.build_path?.every(p => p.owned === false), '静态回退路线同样只含未出大件');
   ok(snapFb.rec?.build?.engine && snapFb.rec.build.engine !== 'opgg', '无 OP.GG 缓存时 rec 回退本地出装引擎');
 }
 
@@ -386,20 +376,20 @@ function equalAdviceCommon(adv) {
   eq(snapSupport.shop?.build_path?.map(p => p.id), ['3190', '3109', '3050'], '辅助锤石商店路线使用 SUPPORT 核心而非 ADC 路线');
   ok(!snapSupport.shop?.build_path?.some(p => ['6676', '3031', '3094'].includes(p.id)), '辅助锤石不会出现 ADC 专属装备');
   ok(!String(snapSupport.shop?.note ?? '').includes('收集者'), '辅助锤石 note 不再提示 ADC 装备收集者');
+  eq(snapSupport.shop?.bigCount, 0, '辅助锤石背包里的星界据守（Vision 视野装）不计入非鞋大件数');
   eq(snapSupport.prep?.rec?.role, 'support', '辅助锤石赛前预案 rec.role 为 support');
-  eq(snapSupport.shop?.situation?.enemies?.length, 2, '辅助锤石商店护甲估算覆盖 2 名敌方下路/辅助');
+  ok(!snapSupport.shop?.situation, '辅助锤石商店推荐不再输出 situation 护甲提示');
 }
 
 {
   const shopJs = fs.readFileSync(new URL('../public/shop.js', import.meta.url), 'utf8');
   const overlayJs = fs.readFileSync(new URL('../public/overlay.js', import.meta.url), 'utf8');
   const appJs = fs.readFileSync(new URL('../public/app.mjs', import.meta.url), 'utf8');
-  ok(shopJs.includes('shop-prog-note') && shopJs.includes('shopNote'), '独立商店小窗展示 note（敌方护甲估算与数据源）');
-  ok(shopJs.includes('if (shop.complete)') && shopJs.includes("setHtml('')"), '独立商店小窗核心出装完成后仍完全隐藏');
-  ok(overlayJs.includes('敌方护甲估算') && overlayJs.includes('shop.situation'), '主浮层装备进度卡展示敌方护甲估算摘要');
-  ok(overlayJs.includes('if (!shop.available || shop.complete) return') , '主浮层核心出装完成后仍不渲染装备进度');
-  ok(appJs.includes('按 OP.GG 核心路线与当前金币计算') && appJs.includes('shop.situation.promoted'), '主窗口装备进度卡使用 OP.GG 文案并纳入局势签名');
-  ok(appJs.includes('const showShopCard = shopOpen && shop.available && !shop.complete;'), '主窗口装备进度卡仍只在商店打开且未完成时显示');
+  ok(!shopJs.includes('shop-prog-note') && !shopJs.includes('shopNote') && !shopJs.includes('下一件购买'), '独立商店小窗不展示 note 与下一件购买卡');
+  ok(shopJs.includes('shop.complete') && shopJs.includes('shop-open:1') && shopJs.includes('shop-open:0') && shopJs.includes('shop-size:'), '独立商店小窗只在商店开启且未完成时显示、关闭即清空并收起窗口');
+  ok(!overlayJs.includes('敌方护甲估算') && !overlayJs.includes('shop.situation') && !overlayJs.includes('shop-owned-mark') && !overlayJs.includes('下一件购买'), '主浮层装备推荐卡移除护甲提示、已出 ✔ 标记与下一件购买卡');
+  ok(overlayJs.includes('if (!shop.available || shop.complete) return') && overlayJs.includes('.filter(it => it && !it.owned)'), '主浮层核心出装完成后或商店关闭时不渲染，且只显示未出大件');
+  ok(appJs.includes('const showShopCard = shopOpen && shop.available && !shop.complete && shopPath.length > 0;') && !appJs.includes('shop.situation'), '主窗口装备推荐卡只在商店打开且未完成时显示，不含局势权重');
   const decisionJs = fs.readFileSync(new URL('../src/decision-engine.mjs', import.meta.url), 'utf8');
   ok(decisionJs.includes('buildShopAdviceWithOpgg') && !decisionJs.includes('build-engine/'), 'decision-engine 接入 OP.GG 商店推荐且不依赖旧 build-engine');
   const serverJs = fs.readFileSync(new URL('../server.mjs', import.meta.url), 'utf8');

@@ -245,13 +245,13 @@ check('主题适配：设置面板正文/次要文字/链接/强调色/按钮文
   && /\.settings-modal \.settings-update-row \.btn\.update-cta \{[\s\S]{0,150}background: #E60012;[\s\S]{0,80}color: #fff;/.test(css));
 
 /* ---------- 七、版本与文档 ---------- */
-check('版本统一为 3.3.1：ExpectedVersion / server APP_VERSION / 首页与前端常量',
-  desktop.includes('internal const string ExpectedVersion = "3.3.1";')
-  && server.includes("const APP_VERSION = '3.3.1';")
-  && index.includes('<b>v3.3.1</b>')
-  && ui.includes("var APP_VERSION = '3.3.1';"));
+check('版本统一为 3.3.2：ExpectedVersion / server APP_VERSION / 首页与前端常量',
+  desktop.includes('internal const string ExpectedVersion = "3.3.2";')
+  && server.includes("const APP_VERSION = '3.3.2';")
+  && index.includes('<b>v3.3.2</b>')
+  && ui.includes("var APP_VERSION = '3.3.2';"));
 check('四份文档说明新版自动更新机制（自动检查/忽略/取消/稍后/apply-update）',
-  [desktopReadme, coachReadme, rootReadme, packaging].every(t => /自动检查更新|自动更新/.test(t) && t.includes('3.3.1'))
+  [desktopReadme, coachReadme, rootReadme, packaging].every(t => /自动检查更新|自动更新/.test(t) && t.includes('3.3.2'))
   && /取消|忽略/.test(desktopReadme + rootReadme + packaging)
   && /稍后|下次启动/.test(desktopReadme + rootReadme + packaging));
 
@@ -294,11 +294,11 @@ async function runtime() {
       && uiServed.includes("postMessage('update-cancel')") && uiServed.includes("postMessage('update-restart')")
       && !uiServed.includes('setInterval') );
     const health = await (await fetch(base + '/api/health')).json();
-    check('运行时：/api/health 返回 3.3.1', health.version === '3.3.1');
+    check('运行时：/api/health 返回 3.3.2', health.version === '3.3.2');
     const checkRes = await fetch(base + '/api/update/check', { method: 'POST', headers: { 'x-live-coach': '1' } });
     const data = await checkRes.json();
     check('运行时：浏览器模式手动检查（无本机清单）ok、offline=true、无更新、不报错',
-      checkRes.status === 200 && data.ok === true && data.hasUpdate === false && data.offline === true && data.currentVersion === '3.3.1');
+      checkRes.status === 200 && data.ok === true && data.hasUpdate === false && data.offline === true && data.currentVersion === '3.3.2');
   } finally {
     try { child.kill(); } catch { /* ignore */ }
     await new Promise(r => setTimeout(r, 300));
